@@ -15,5 +15,5 @@ func (s *MailService) Inbox() ([]mail.Summary, error) {
 		Pass:     os.Getenv("TG_IMAP_PASS"),
 		StartTLS: true,
 	}
-	return mail.Inbox(acct, 50)
+	return mail.Inbox(acct, 50, 14)
 }

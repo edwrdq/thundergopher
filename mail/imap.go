@@ -44,7 +44,7 @@ func dial(a Account) (*imapclient.Client, error) {
 	return imapclient.DialTLS(a.Host, opts)
 }
 
-func Inbox(a Account, n uint32) ([]Summary, error) {
+func Inbox(a Account, n uint32, days int) ([]Summary, error) {
 	c, err := dial(a)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
@@ -66,12 +66,20 @@ func Inbox(a Account, n uint32) ([]Summary, error) {
 		return nil, nil
 	}
 
-	start := uint32(1)
-	if box.NumMessages > n {
-		start = box.NumMessages - n + 1
+	criteria := &imap.SearchCriteria{
+		Since: time.Now().AddDate(0, 0, -days),
 	}
+	found, err := c.Search(criteria, nil).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	nums := found.AllSeqNums()
+	if len(nums) == 0 {
+		return nil, nil
+	}
+
 	var seq imap.SeqSet
-	seq.AddRange(start, box.NumMessages)
+	seq.AddNum(nums...)
 	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true}).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
@@ -84,7 +92,11 @@ func Inbox(a Account, n uint32) ([]Summary, error) {
 		}
 		s := Summary{Subject: m.Envelope.Subject, Date: m.Envelope.Date}
 		if len(m.Envelope.From) > 0 {
-			s.From = m.Envelope.From[0].Addr()
+			f := m.Envelope.From[0]
+			s.From = f.Name
+			if s.From == "" {
+				s.From = f.Addr()
+			}
 		}
 		out = append(out, s)
 	}
@@ -93,5 +105,11 @@ func Inbox(a Account, n uint32) ([]Summary, error) {
 		return b.Date.Compare(a.Date)
 	})
 
+	slices.SortFunc(out, func(a, b Summary) int {
+		return b.Date.Compare(a.Date)
+	})
+	if len(out) > int(n) {
+		out = out[:n]
+	}
 	return out, nil
 }
