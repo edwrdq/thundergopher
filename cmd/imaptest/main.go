@@ -15,7 +15,7 @@ func main() {
 		Pass:     os.Getenv("TG_IMAP_PASS"),
 		StartTLS: true,
 	}
-	msgs, err := mail.Inbox(acct, 10)
+	msgs, err := mail.Inbox(acct, 25)
 	if err != nil {
 		log.Fatal(err)
 	}

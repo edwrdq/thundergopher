@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"slices"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
@@ -87,5 +88,10 @@ func Inbox(a Account, n uint32) ([]Summary, error) {
 		}
 		out = append(out, s)
 	}
+
+	slices.SortFunc(out, func(a, b Summary) int {
+		return b.Date.Compare(a.Date)
+	})
+
 	return out, nil
 }
