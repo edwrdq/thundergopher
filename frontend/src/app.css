@@ -119,3 +119,5 @@ body {
 .list li { padding: 4px 8px; cursor: pointer; }
 .list li:hover, .list li.active { background: var(--active); }
 
+.muted { color: var(--text-4); }
+.error { color: #ea6962; }
