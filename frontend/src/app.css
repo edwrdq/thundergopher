@@ -1,0 +1,121 @@
+/* default dark theme */
+:root {
+    --font: 'DM Mono', ui-monospace, monospace;
+    --gap: 12px;
+    --border-thickness: 2px;
+    --border-hover-transition: 0.2s ease;
+    --label-font-weight: 500;
+
+    --text-3: #DDC7A1;
+    --text-4: #928374; 
+    --bg-3: #5A524C;
+    --bg-4: #32302F;
+    --active: #45403D;
+    --border: #928374;
+    --border-hover: #DDC7A1;
+    --label-color: #928374; 
+}
+
+html, body, #root {
+    margin: 0;
+    height: 100%;
+}
+
+body {
+    background: var(--bg-3);
+    color: var(--text-3);
+    font-family: var(--font);
+    font-weight: 300;
+    letter-spacing: -0.05ch;
+}
+
+.layout {
+    height: 100%;
+    box-sizing: border-box;
+    padding: calc(var(--gap) * 1.5) var(--gap) var(--gap);
+    display: grid;
+    gap: calc(var(--gap) * 1.5) var(--gap);
+    grid-template-columns: 220px 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 
+        "search  search"
+        "folders mail";
+}
+
+.search {
+    width: 100%;
+    box-sizing: border-box;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-3);
+    font: inherit;
+}
+
+.compose {
+    width: 100%;
+    margin-bottom: 12px;
+    padding: 6px;
+    background: transparent;
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    font: inherit;
+    cursor: pointer;
+}
+.compose:hover { border-color: var(--border-hover); }
+
+.row {
+    display: grid;
+    grid-template-columns: 200px 1fr 70px;
+    gap: 16px;
+    padding: 6px 8px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--active);
+}
+.row:hover { background: var(--active); }
+.row .from, .row .subject {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.row .date { text-align: right; color: var(--text-4); }
+.row.unread { font-weight: 500; }
+
+.panel {
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+    overflow: visible;
+    background: var(--bg-4);
+    border: var(--border-thickness) solid var(--border);
+    transition: border-color var(--border-hover-transition);
+}
+.panel:hover {
+    border-color: var(--border-hover);
+}
+
+.panel::before {
+    content: attr(data-label);
+    position: absolute;
+    top: -0.75em;
+    left: 8px;
+    padding: 0 4px;
+    background: var(--bg-4);
+    color: var(--label-color);
+    font-weight: var(--label-font-weight);
+    transition: color var(--border-hover-transition);
+}
+.panel:hover::before {
+    color: var(--text-3);
+}
+.panel-body {
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
+    padding: 12px;
+}
+
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { padding: 4px 8px; cursor: pointer; }
+.list li:hover, .list li.active { background: var(--active); }
+
