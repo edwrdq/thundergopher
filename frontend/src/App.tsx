@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import {Events, WML} from "@wailsio/runtime";
-import {GreetService} from "../bindings/changeme";
+import {GreetService} from "../bindings/github.com/edwrdq/thundergopher";
 
 // Show the actual Wails version this project was generated against.
 const wailsVersion = "v3.1.0";

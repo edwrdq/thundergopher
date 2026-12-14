@@ -1,0 +1,91 @@
+package mail
+
+import (
+	"crypto/tls"
+	"fmt"
+	"net"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+)
+
+type Account struct {
+	Host     string
+	User     string
+	Pass     string
+	StartTLS bool
+}
+
+type Summary struct {
+	From    string
+	Subject string
+	Date    time.Time
+}
+
+func isLocal(host string) bool {
+	h, _, err := net.SplitHostPort(host)
+	if err != nil {
+		return false
+	}
+	return h == "127.0.0.1" || h == "localhost" || h == "::1"
+
+}
+
+func dial(a Account) (*imapclient.Client, error) {
+	opts := &imapclient.Options{}
+	if isLocal(a.Host) {
+		opts.TLSConfig = &tls.Config{InsecureSkipVerify: true}
+	}
+	if a.StartTLS {
+		return imapclient.DialStartTLS(a.Host, opts)
+	}
+	return imapclient.DialTLS(a.Host, opts)
+}
+
+func Inbox(a Account, n uint32) ([]Summary, error) {
+	c, err := dial(a)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
+	}
+	defer c.Close()
+
+	if err := c.Login(a.User, a.Pass).Wait(); err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	defer func() {
+		c.Logout().Wait()
+	}()
+
+	box, err := c.Select("INBOX", nil).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("select inbox: %w", err)
+	}
+	if box.NumMessages == 0 {
+		return nil, nil
+	}
+
+	start := uint32(1)
+	if box.NumMessages > n {
+		start = box.NumMessages - n + 1
+	}
+	var seq imap.SeqSet
+	seq.AddRange(start, box.NumMessages)
+	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true}).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("fetch: %w", err)
+	}
+
+	var out []Summary
+	for _, m := range msgs {
+		if m.Envelope == nil {
+			continue
+		}
+		s := Summary{Subject: m.Envelope.Subject, Date: m.Envelope.Date}
+		if len(m.Envelope.From) > 0 {
+			s.From = m.Envelope.From[0].Addr()
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
