@@ -8,12 +8,19 @@ import (
 
 type MailService struct{}
 
-func (s *MailService) Inbox() ([]mail.Summary, error) {
-	acct := mail.Account{
+func acct() mail.Account {
+	return mail.Account{
 		Host:     "127.0.0.1:1143",
 		User:     os.Getenv("TG_IMAP_USER"),
 		Pass:     os.Getenv("TG_IMAP_PASS"),
 		StartTLS: true,
 	}
-	return mail.Inbox(acct, 50, 14)
+}
+
+func (s *MailService) Inbox() ([]mail.Summary, error) {
+	return mail.Inbox(acct(), 50, 14)
+}
+
+func (s *MailService) Open(uid uint32) (*mail.Message, error) {
+	return mail.Open(acct(), uid)
 }

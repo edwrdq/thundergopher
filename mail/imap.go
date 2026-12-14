@@ -19,6 +19,7 @@ type Account struct {
 }
 
 type Summary struct {
+	UID     uint32
 	From    string
 	Subject string
 	Date    time.Time
@@ -80,7 +81,7 @@ func Inbox(a Account, n uint32, days int) ([]Summary, error) {
 
 	var seq imap.SeqSet
 	seq.AddNum(nums...)
-	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true}).Collect()
+	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true, UID: true}).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
@@ -90,7 +91,7 @@ func Inbox(a Account, n uint32, days int) ([]Summary, error) {
 		if m.Envelope == nil {
 			continue
 		}
-		s := Summary{Subject: m.Envelope.Subject, Date: m.Envelope.Date}
+		s := Summary{UID: uint32(m.UID), Subject: m.Envelope.Subject, Date: m.Envelope.Date}
 		if len(m.Envelope.From) > 0 {
 			f := m.Envelope.From[0]
 			s.From = f.Name

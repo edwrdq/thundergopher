@@ -12,3 +12,7 @@ import * as mail$0 from "./mail/models.js";
 export function Inbox(): $CancellablePromise<mail$0.Summary[] | null> {
     return $Call.ByID(2279048210);
 }
+
+export function Open(uid: number): $CancellablePromise<mail$0.Message | null> {
+    return $Call.ByID(3053166690, uid);
+}
