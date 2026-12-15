@@ -16,6 +16,8 @@ var htmlPolicy = func() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	p.AllowStyling()
 	p.AllowDataURIImages()
+	p.AllowUnsafe(true)
+	p.AllowElements("style")
 	return p
 }()
 
