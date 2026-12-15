@@ -24,3 +24,7 @@ func (s *MailService) Inbox() ([]mail.Summary, error) {
 func (s *MailService) Open(uid uint32) (*mail.Message, error) {
 	return mail.Open(acct(), uid)
 }
+
+func (s *MailService) Search(query string) ([]mail.Summary, error) {
+	return mail.Search(acct(), query, 50)
+}

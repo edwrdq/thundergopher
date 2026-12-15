@@ -22,4 +22,11 @@ func main() {
 	for _, m := range msgs {
 		fmt.Printf("%s  %-30s %s\n", m.Date.Format("Jan 02"), m.From, m.Subject)
 	}
+	res, err := mail.Search(acct, "voyage", 10)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range res {
+		fmt.Printf("%s  %-30s %s\n", m.Date.Format("Jan 02"), m.From, m.Subject)
+	}
 }

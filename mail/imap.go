@@ -114,3 +114,33 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 	return out, nil
 
 }
+
+func Search(a Account, query string, n uint32) ([]Summary, error) {
+	c, err := dial(a)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
+	}
+	defer c.Close()
+
+	if err := c.Login(a.User, a.Pass).Wait(); err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	defer func() {
+		c.Logout().Wait()
+	}()
+
+	box, err := c.Select("INBOX", nil).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("select inbox: %w", err)
+	}
+	if box.NumMessages == 0 {
+		return nil, nil
+	}
+
+	criteria := &imap.SearchCriteria{Text: []string{query}}
+	found, err := c.Search(criteria, nil).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	return summaries(c, found.AllSeqNums(), n)
+}

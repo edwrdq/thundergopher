@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Panel from "./Panel";
 import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Summary, Message } from "../bindings/github.com/edwrdq/thundergopher/mail";
@@ -32,6 +32,7 @@ function safeHtml(html: string) {
 }
 
 export default function App() {
+  const [query, setQuery] = useState("");
   const [mails, setMails] = useState<Summary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,12 +41,27 @@ export default function App() {
   const [msg, setMsg] = useState<Message | null>(null);
   const [msgError, setMsgError] = useState<string | null>(null);
 
+  // Bumped on every load; a response only lands if its id is still the latest.
+  const reqId = useRef(0);
+  const q = query.trim();
+
   useEffect(() => {
-    MailService.Inbox()
-      .then((m) => setMails(m ?? []))
-      .catch((e) => setError(String(e)))
-      .finally(() => setLoading(false));
-  }, []);
+    const id = ++reqId.current;
+    setLoading(true);
+    setError(null);
+
+    const load = () =>
+      (q ? MailService.Search(q) : MailService.Inbox())
+        .then((m) => { if (id === reqId.current) { setMails(m ?? []); setLoading(false); } })
+        .catch((e) => { if (id === reqId.current) { setError(String(e)); setLoading(false); } });
+
+    if (!q) {
+      load();
+      return;
+    }
+    const t = setTimeout(load, 350);
+    return () => clearTimeout(t);
+  }, [q]);
 
   useEffect(() => {
     if (selected === null) return;
@@ -59,24 +75,35 @@ export default function App() {
   return (
     <div className="layout">
       <Panel label="search" area="search">
-        <input className="search" placeholder="search messages..." />
+        <input
+          className="search"
+          placeholder="search messages..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }}
+        />
       </Panel>
 
       <Panel label="folders" area="folders">
         <button className="compose">compose</button>
         <ul className="list">
           {folders.map((f) => (
-            <li key={f} className={f === "inbox" ? "active" : ""}>
+            <li
+              key={f}
+              className={f === "inbox" && !q ? "active" : ""}
+              onClick={f === "inbox" ? () => setQuery("") : undefined}
+            >
               {f}
             </li>
           ))}
         </ul>
       </Panel>
 
-      <Panel label="inbox" area="mail">
-        {loading && <p className="muted">loading mail...</p>}
+      <Panel label={q ? `results: ${q}` : "inbox"} area="mail">
+        {loading && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
         {error && <p className="error">couldn't load mail: {error}</p>}
-        {mails.map((m) => (
+        {!loading && !error && q && mails.length === 0 && <p className="muted">no matches</p>}
+        {!loading && mails.map((m) => (
           <div
             key={m.UID}
             className={"row" + (m.UID === selected ? " selected" : "")}

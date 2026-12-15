@@ -16,3 +16,7 @@ export function Inbox(): $CancellablePromise<mail$0.Summary[] | null> {
 export function Open(uid: number): $CancellablePromise<mail$0.Message | null> {
     return $Call.ByID(3053166690, uid);
 }
+
+export function Search(query: string): $CancellablePromise<mail$0.Summary[] | null> {
+    return $Call.ByID(425535122, query);
+}
