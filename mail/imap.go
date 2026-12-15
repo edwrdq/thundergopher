@@ -74,7 +74,10 @@ func Inbox(a Account, n uint32, days int) ([]Summary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
-	nums := found.AllSeqNums()
+	return summaries(c, found.AllSeqNums(), n)
+}
+
+func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error) {
 	if len(nums) == 0 {
 		return nil, nil
 	}
@@ -105,12 +108,9 @@ func Inbox(a Account, n uint32, days int) ([]Summary, error) {
 	slices.SortFunc(out, func(a, b Summary) int {
 		return b.Date.Compare(a.Date)
 	})
-
-	slices.SortFunc(out, func(a, b Summary) int {
-		return b.Date.Compare(a.Date)
-	})
 	if len(out) > int(n) {
 		out = out[:n]
 	}
 	return out, nil
+
 }
