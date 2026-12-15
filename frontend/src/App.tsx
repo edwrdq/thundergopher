@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Panel from "./Panel";
+import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Summary, Message } from "../bindings/github.com/edwrdq/thundergopher/mail";
 import "./app.css";
@@ -41,9 +42,41 @@ export default function App() {
   const [msg, setMsg] = useState<Message | null>(null);
   const [msgError, setMsgError] = useState<string | null>(null);
 
+  // Keyboard cursor in the mail list; separate from the opened email.
+  const [cursor, setCursor] = useState(0);
+  const [mode, setMode] = useState<"NORMAL" | "SEARCH">("NORMAL");
+  const [help, setHelp] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const textBodyRef = useRef<HTMLPreElement>(null);
+  const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+
   // Bumped on every load; a response only lands if its id is still the latest.
   const reqId = useRef(0);
   const q = query.trim();
+
+  useEffect(() => { setCursor(0); }, [mails]);
+  useEffect(() => { rowRefs.current[cursor]?.scrollIntoView({ block: "nearest" }); }, [cursor]);
+
+  const move = (i: number) => setCursor(Math.max(0, Math.min(mails.length - 1, i)));
+  // HTML bodies live in a sandboxed (opaque-origin) iframe we can't script, so
+  // only plain-text bodies can be scrolled from here.
+  const scrollBody = (dir: number) => {
+    const el = textBodyRef.current;
+    if (el) el.scrollBy({ top: (dir * el.clientHeight) / 2 });
+  };
+
+  useKeybinds({
+    down: () => move(cursor + 1),
+    up: () => move(cursor - 1),
+    first: () => move(0),
+    last: () => move(mails.length - 1),
+    open: () => { const m = mails[cursor]; if (m) setSelected(m.UID); },
+    search: () => searchRef.current?.focus(),
+    halfDown: () => scrollBody(1),
+    halfUp: () => scrollBody(-1),
+    help: () => setHelp((h) => !h),
+    closeHelp: () => setHelp(false),
+  });
 
   useEffect(() => {
     const id = ++reqId.current;
@@ -76,11 +109,18 @@ export default function App() {
     <div className="layout">
       <Panel label="search" area="search">
         <input
+          ref={searchRef}
           className="search"
-          placeholder="search messages..."
+          placeholder="search messages... (/)"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }}
+          onFocus={() => setMode("SEARCH")}
+          onBlur={() => setMode("NORMAL")}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            if (!q) setQuery("");
+            e.currentTarget.blur();
+          }}
         />
       </Panel>
 
@@ -103,11 +143,12 @@ export default function App() {
         {loading && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
         {error && <p className="error">couldn't load mail: {error}</p>}
         {!loading && !error && q && mails.length === 0 && <p className="muted">no matches</p>}
-        {!loading && mails.map((m) => (
+        {!loading && mails.map((m, i) => (
           <div
             key={m.UID}
-            className={"row" + (m.UID === selected ? " selected" : "")}
-            onClick={() => setSelected(m.UID)}
+            ref={(el) => { rowRefs.current[i] = el; }}
+            className={"row" + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
+            onClick={() => { setCursor(i); setSelected(m.UID); }}
           >
             <div className="row-top">
               <span className="from">{m.From}</span>
@@ -143,11 +184,34 @@ export default function App() {
                 srcDoc={safeHtml(msg.HTML)}
               />
             ) : (
-              <pre className="body text">{msg.Text}</pre>
+              <pre ref={textBodyRef} className="body text">{msg.Text}</pre>
             )}
           </div>
         )}
       </Panel>
+
+      <div className="status" style={{ gridArea: "status" }}>
+        <span className="mode">{mode}</span>
+        <span className="muted">? for keys</span>
+      </div>
+
+      {help && (
+        <div className="help-backdrop" onClick={() => setHelp(false)}>
+          <div className="help" onClick={(e) => e.stopPropagation()}>
+            <h2>keys</h2>
+            <table>
+              <tbody>
+                {keymap.map((b) => (
+                  <tr key={b.keys}>
+                    <td className="help-keys">{formatKeys(b.keys)}</td>
+                    <td>{b.desc}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

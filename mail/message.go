@@ -9,7 +9,15 @@ import (
 	"github.com/emersion/go-imap/v2"
 	_ "github.com/emersion/go-message/charset"
 	gomail "github.com/emersion/go-message/mail"
+	"github.com/microcosm-cc/bluemonday"
 )
+
+var htmlPolicy = func() *bluemonday.Policy {
+	p := bluemonday.UGCPolicy()
+	p.AllowStyling()
+	p.AllowDataURIImages()
+	return p
+}()
 
 type Message struct {
 	From     string
@@ -71,7 +79,7 @@ func Open(a Account, uid uint32) (*Message, error) {
 			b, _ := io.ReadAll(p.Body)
 			switch ct {
 			case "text/html":
-				out.HTML = string(b)
+				out.HTML = htmlPolicy.Sanitize(string(b))
 			case "text/plain":
 				out.Text = string(b)
 			}

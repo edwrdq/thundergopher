@@ -14,6 +14,7 @@
     --border: #928374;
     --border-hover: #DDC7A1;
     --label-color: #928374;
+    --backdrop: rgba(0, 0, 0, 0.5);
 }
 
 html, body, #root {
@@ -37,10 +38,11 @@ body {
     display: grid;
     gap: calc(var(--gap) * 1.5) var(--gap);
     grid-template-columns: 200px minmax(260px, 1fr) minmax(0, 1.6fr);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto 1fr auto;
     grid-template-areas:
         "search  search search"
-        "folders mail   reader";
+        "folders mail   reader"
+        "status  status status";
 }
 
 
@@ -114,10 +116,8 @@ body {
     border-left: 2px solid transparent;
 }
 .row:hover { background: var(--active); }
-.row.selected {
-    background: var(--active);
-    border-left-color: var(--border-hover);
-}
+.row.selected { background: var(--active); }
+.row.cursor { border-left-color: var(--border-hover); }
 .row-top {
     display: flex;
     justify-content: space-between;
@@ -173,6 +173,31 @@ body {
     overflow-wrap: anywhere;
     overflow: auto;
 }
+
+/* ---------- status line + key help ---------- */
+.status {
+    display: flex;
+    justify-content: space-between;
+    margin-top: calc(var(--gap) * -0.75);
+    font-size: 0.85em;
+}
+.status .mode { color: var(--label-color); font-weight: var(--label-font-weight); }
+
+.help-backdrop {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--backdrop);
+}
+.help {
+    background: var(--bg-4);
+    border: var(--border-thickness) solid var(--border);
+    padding: 12px 16px;
+}
+.help h2 { margin: 0 0 8px; font-size: 1em; font-weight: var(--label-font-weight); }
+.help td { padding: 2px 8px 2px 0; }
+.help-keys { color: var(--text-4); white-space: nowrap; }
 
 /* ---------- misc ---------- */
 .muted { color: var(--text-4); }
