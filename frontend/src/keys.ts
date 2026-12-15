@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 export type Action =
   | "down" | "up" | "first" | "last" | "open"
-  | "search" | "halfDown" | "halfUp" | "help" | "closeHelp";
+  | "search" | "halfDown" | "halfUp" | "loadRemote" | "help" | "closeHelp";
 
 export type Bind = { keys: string; action: Action; desc: string };
 
@@ -19,6 +19,7 @@ export const keymap: Bind[] = [
   { keys: "/", action: "search", desc: "search" },
   { keys: "C-d", action: "halfDown", desc: "scroll message down (plain text only)" },
   { keys: "C-u", action: "halfUp", desc: "scroll message up (plain text only)" },
+  { keys: "i", action: "loadRemote", desc: "load remote content in this email" },
   { keys: "?", action: "help", desc: "toggle this help" },
   { keys: "Escape", action: "closeHelp", desc: "close help / leave search" },
 ];

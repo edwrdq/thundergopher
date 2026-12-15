@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
 import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
@@ -26,10 +26,23 @@ function fullDate(iso: string) {
 }
 
 
-function safeHtml(html: string) {
-  const csp = `<meta http-equiv="Content-Security-Policy"
-    content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'">`;
-  return csp + html;
+// Remote URLs in src=, srcset=, background= or CSS url(...). Detection only
+// decides whether to show the banner; the CSP is what actually blocks loads, so
+// a miss here just means no banner, never a leak.
+const remoteRe =
+  /\b(?:src|srcset|background)\s*=\s*["']?[^"'>]*?https?:\/\/|url\(\s*(?:["']|&quot;|&#0*39;)?\s*https?:\/\//i;
+
+function hasRemoteContent(html: string) {
+  return remoteRe.test(html);
+}
+
+// Remote content stays blocked unless the user allowed it for this one message.
+// Even then: default-src 'none', and no scripts, frames or connect-src.
+function safeHtml(html: string, allowRemote: boolean) {
+  const policy = allowRemote
+    ? "default-src 'none'; img-src data: cid: https:; style-src 'unsafe-inline' https:; font-src https:"
+    : "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'";
+  return `<meta http-equiv="Content-Security-Policy" content="${policy}">` + html;
 }
 
 export default function App() {
@@ -41,6 +54,9 @@ export default function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [msg, setMsg] = useState<Message | null>(null);
   const [msgError, setMsgError] = useState<string | null>(null);
+  // Per-message permission to load remote content; reset on every open.
+  const [allowRemote, setAllowRemote] = useState(false);
+  const hasRemote = useMemo(() => !!msg?.HTML && hasRemoteContent(msg.HTML), [msg]);
 
   // Keyboard cursor in the mail list; separate from the opened email.
   const [cursor, setCursor] = useState(0);
@@ -74,6 +90,7 @@ export default function App() {
     search: () => searchRef.current?.focus(),
     halfDown: () => scrollBody(1),
     halfUp: () => scrollBody(-1),
+    loadRemote: () => { if (msg && hasRemote) setAllowRemote(true); },
     help: () => setHelp((h) => !h),
     closeHelp: () => setHelp(false),
   });
@@ -100,6 +117,7 @@ export default function App() {
     if (selected === null) return;
     setMsg(null);
     setMsgError(null);
+    setAllowRemote(false);
     MailService.Open(selected)
       .then(setMsg)
       .catch((e) => setMsgError(String(e)));
@@ -176,12 +194,18 @@ export default function App() {
                 <span className="muted small">{fullDate(String(msg.Date))}</span>
               </div>
             </header>
+            {hasRemote && !allowRemote && (
+              <div className="remote-banner">
+                <span>Remote content blocked to protect your privacy</span>
+                <button onClick={() => setAllowRemote(true)}>load remote content (i)</button>
+              </div>
+            )}
             {msg.HTML ? (
               <iframe
                 className="body"
                 title="email body"
                 sandbox=""
-                srcDoc={safeHtml(msg.HTML)}
+                srcDoc={safeHtml(msg.HTML, allowRemote)}
               />
             ) : (
               <pre ref={textBodyRef} className="body text">{msg.Text}</pre>

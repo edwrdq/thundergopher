@@ -158,6 +158,29 @@ body {
 .meta-from { overflow-wrap: anywhere; }
 
 
+.remote-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: -6px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    color: var(--text-4);
+    font-size: 0.8em;
+}
+.remote-banner button {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    background: transparent;
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    font: inherit;
+    cursor: pointer;
+}
+.remote-banner button:hover { border-color: var(--border-hover); }
+
+
 .body {
     flex: 1;
     min-height: 0;
