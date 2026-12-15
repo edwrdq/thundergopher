@@ -185,11 +185,15 @@ body {
     flex: 1;
     min-height: 0;
     width: 100%;
-    border: none;
+    box-sizing: border-box;
+    border: 1px solid var(--bg-3);
+    border-radius: 6px;
     background: #fff;
 }
 .body.text {
     background: none;
+    border: none;
+    border-radius: 0;
     margin: 0;
     font: inherit;
     white-space: pre-wrap;

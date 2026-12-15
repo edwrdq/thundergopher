@@ -36,13 +36,29 @@ function hasRemoteContent(html: string) {
   return remoteRe.test(html);
 }
 
+// Comes before the email's own markup, so the email's styles win on equal
+// specificity; only the width caps use !important, since newsletters often set
+// fixed widths inline. Defaults like the font only matter for bare HTML mail.
+const fitStyle = `<style>
+:root { color-scheme: light; }
+html { overflow-x: auto; }
+body {
+  margin: 0; padding: 16px; box-sizing: border-box;
+  font-family: system-ui, sans-serif; line-height: 1.4;
+  overflow-wrap: break-word;
+}
+img { max-width: 100% !important; height: auto; }
+table { max-width: 100% !important; }
+pre { white-space: pre-wrap; }
+</style>`;
+
 // Remote content stays blocked unless the user allowed it for this one message.
 // Even then: default-src 'none', and no scripts, frames or connect-src.
 function safeHtml(html: string, allowRemote: boolean) {
   const policy = allowRemote
     ? "default-src 'none'; img-src data: cid: https:; style-src 'unsafe-inline' https:; font-src https:"
     : "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'";
-  return `<meta http-equiv="Content-Security-Policy" content="${policy}">` + html;
+  return `<meta http-equiv="Content-Security-Policy" content="${policy}">` + fitStyle + html;
 }
 
 export default function App() {
