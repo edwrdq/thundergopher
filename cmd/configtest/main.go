@@ -32,6 +32,29 @@ func main() {
 		}
 	}
 
+	email := c.Accounts[0].Email
+
+	ok, err := config.HasPassword(email)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if !ok {
+		pw := os.Getenv("TG_IMAP_PASS")
+		if pw == "" {
+			log.Fatal("no password in the keyring and TG_IMAP_PASS is empty")
+		}
+		if err := config.SetPassword(email, pw); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("stored password in the keyring")
+	}
+
+	pw, err := config.Password(email)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("password for %s: %d bytes\n", email, len(pw))
+
 	path, _ := config.Path()
 	fmt.Println("config at", path)
 	for _, a := range c.Accounts {
