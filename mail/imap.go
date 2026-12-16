@@ -2,6 +2,7 @@ package mail
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
@@ -20,6 +21,7 @@ type Account struct {
 
 type Summary struct {
 	UID     uint32
+	Account string
 	From    string
 	Subject string
 	Date    time.Time
@@ -143,4 +145,45 @@ func Search(a Account, query string, n uint32) ([]Summary, error) {
 		return nil, fmt.Errorf("search: %w", err)
 	}
 	return summaries(c, found.AllSeqNums(), n)
+}
+
+type inboxResult struct {
+	summaries []Summary
+	err       error
+}
+
+func InboxAll(accts []Account, n uint32, days int) ([]Summary, error) {
+	results := make(chan inboxResult, len(accts))
+	for _, a := range accts {
+		go func() {
+			s, err := Inbox(a, n, days)
+			if err != nil {
+				err = fmt.Errorf("%s: %w", a.User, err)
+			} else {
+				for i := range s {
+					s[i].Account = a.User
+				}
+			}
+			results <- inboxResult{s, err}
+		}()
+	}
+
+	var out []Summary
+	var errs []error
+	for range accts {
+		r := <-results
+		if r.err != nil {
+			errs = append(errs, r.err)
+			continue
+		}
+		out = append(out, r.summaries...)
+	}
+
+	slices.SortFunc(out, func(a, b Summary) int {
+		return b.Date.Compare(a.Date)
+	})
+	if len(out) > int(n) {
+		out = out[:n]
+	}
+	return out, errors.Join(errs...)
 }

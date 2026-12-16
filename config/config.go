@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Account struct {
@@ -14,11 +15,11 @@ type Account struct {
 
 	IMAPHost     string `json:"imap_host"`
 	IMAPPort     int    `json:"imap_port"`
-	IMAPStartTLS bool   `json:"imap_starttls`
+	IMAPStartTLS bool   `json:"imap_starttls"`
 
 	SMTPHost     string `json:"smtp_host"`
 	SMTPPort     int    `json:"smtp_port"`
-	SMTPStartTLS bool   `json:"smtp_starttls`
+	SMTPStartTLS bool   `json:"smtp_starttls"`
 }
 
 type Config struct {
@@ -72,4 +73,20 @@ func (c *Config) Save() error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+var ErrAccountNotFound = errors.New("account not found")
+
+func Normalize(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+func (c *Config) Find(email string) (*Account, error) {
+	want := Normalize(email)
+	for i := range c.Accounts {
+		if Normalize(c.Accounts[i].Email) == want {
+			return &c.Accounts[i], nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %q", ErrAccountNotFound, email)
 }
