@@ -137,8 +137,9 @@ body {
 .row {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 8px;
+    gap: 1px;
+    padding: var(--row-pad) 8px;
+    line-height: 1.3;
     cursor: pointer;
     border-bottom: 1px solid var(--active);
     border-left: 2px solid transparent;
@@ -157,8 +158,9 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.row .subject { color: var(--text-4); font-size: 0.9em; }
-.row .date { flex-shrink: 0; color: var(--text-4); font-size: var(--fs-sm); }
+/* Between main and muted text, derived from the theme's own colors. */
+.row .subject { color: color-mix(in srgb, var(--text-3) 65%, var(--text-4)); font-size: var(--fs-sm); }
+.row .date { flex-shrink: 0; color: var(--text-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .row.unread .from { font-weight: 500; }
 
 

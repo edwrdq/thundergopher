@@ -369,7 +369,9 @@ export default function App() {
             onClick={() => { setCursor(i); setSelected(m.UID); setView("mail"); }}
           >
             <div className="row-top">
-              <span className="from">{m.From}</span>
+              <span className="from">
+                {active && m.FromAddr.toLowerCase() === active.toLowerCase() ? "me" : m.From}
+              </span>
               <span className="date">{shortDate(String(m.Date))}</span>
             </div>
             <span className="subject">{m.Subject}</span>
