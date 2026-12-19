@@ -455,3 +455,18 @@ body {
 .status-right { display: flex; min-width: 0; white-space: nowrap; }
 .status-right .seg { overflow: hidden; text-overflow: ellipsis; }
 .status-right .seg + .seg::before { content: "│"; color: var(--border); margin: 0 1ch; }
+
+/* ---------- date dividers ---------- */
+.divider {
+    display: flex;
+    align-items: center;
+    gap: 1ch;
+    padding: 8px 8px 2px;
+    color: var(--text-4);
+    font-size: var(--fs-xs);
+    font-variant: small-caps;
+    letter-spacing: 0.05em;
+    user-select: none;
+}
+.divider::after { content: ""; flex: 1; height: 1px; background: var(--active); }
+.divider:first-child { padding-top: 0; }

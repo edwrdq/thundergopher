@@ -3,6 +3,7 @@ import Panel from "./Panel";
 import AccountsSettings from "./AccountsSettings";
 import Compose from "./Compose";
 import Idle from "./Idle";
+import { withDividers } from "./dates";
 import { Contact, bareAddr } from "./RecipientInput";
 import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService, SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
@@ -218,6 +219,7 @@ export default function App() {
   };
 
   const activeAccount = accounts?.find((a) => a.email === active);
+  const listItems = useMemo(() => withDividers(mails, (m) => new Date(String(m.Date))), [mails]);
   const unreadCount = useMemo(() => mails.filter((m) => m.Unread).length, [mails]);
 
   // Live panel labels, system24 style ("Online — 812").
@@ -309,6 +311,24 @@ export default function App() {
     return () => { stale = true; };
   }, [selected, active]);
 
+  // One mail row; `i` is the message's index in `mails` (dividers excluded).
+  const renderRow = (m: Summary, i: number) => (
+    <div
+      key={m.UID}
+      ref={(el) => { rowRefs.current[i] = el; }}
+      className={"row" + (m.Unread ? " unread" : "") + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
+      onClick={() => { setCursor(i); setSelected(m.UID); setView("mail"); }}
+    >
+      <div className="row-top">
+        <span className="from">
+          {active && m.FromAddr.toLowerCase() === active.toLowerCase() ? "me" : m.From}
+        </span>
+        <span className="date">{shortDate(String(m.Date))}</span>
+      </div>
+      <span className="subject">{m.Subject}</span>
+    </div>
+  );
+
   return (
     <div
       className="layout"
@@ -379,22 +399,10 @@ export default function App() {
         )}
         {loading && mails.length === 0 && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
         {!loading && !error && q && mails.length === 0 && <p className="muted">no matches</p>}
-        {mails.map((m, i) => (
-          <div
-            key={m.UID}
-            ref={(el) => { rowRefs.current[i] = el; }}
-            className={"row" + (m.Unread ? " unread" : "") + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
-            onClick={() => { setCursor(i); setSelected(m.UID); setView("mail"); }}
-          >
-            <div className="row-top">
-              <span className="from">
-                {active && m.FromAddr.toLowerCase() === active.toLowerCase() ? "me" : m.From}
-              </span>
-              <span className="date">{shortDate(String(m.Date))}</span>
-            </div>
-            <span className="subject">{m.Subject}</span>
-          </div>
-        ))}
+        {listItems.map((x) => x.kind === "divider"
+          // Not focusable and not in `mails`, so j/k, gg/G and n/total skip it.
+          ? <div key={`d-${x.label}`} className="divider" role="separator" aria-hidden="true">{x.label}</div>
+          : renderRow(x.item, x.index))}
       </Panel>
 
       {view === "compose" ? (
