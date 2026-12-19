@@ -354,7 +354,7 @@ func (a *App) layoutCompose(gtx layout.Context) {
 	env := &a.Env
 	th := env.Th
 	c := a.compose
-	c.panel.Focused = true
+	c.panel.Focused = a.panelFocused(gtx, areaReader)
 	a.composeEvents(gtx)
 	switch {
 	case c.step == stepConfirm:

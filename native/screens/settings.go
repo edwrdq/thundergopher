@@ -259,7 +259,7 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	s.picker.Value = a.themeName
 
 	s.pOuter.Label = "settings"
-	s.pOuter.Focused = s.inputFocused(gtx)
+	s.pOuter.Focused = a.panelFocused(gtx, areaReader)
 	s.pOuter.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
 		sections := []layout.Widget{s.layoutBack, s.layoutAccounts, s.layoutForm, s.layoutTheme}
 		g := gtx

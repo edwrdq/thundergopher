@@ -13,11 +13,13 @@ import (
 // soonFolders are listed dimmed and cannot be clicked (App.tsx `folders`).
 var soonFolders = []string{"drafts", "sent", "starred", "trash"}
 
-// layoutFolders is the folders panel. There is no compose entry in this phase.
+// layoutFolders is the folders panel: the compose entry, then the mailboxes,
+// accounts and app lists.
 func (a *App) layoutFolders(gtx layout.Context) {
 	env := &a.Env
 	th := env.Th
 	a.pFolders.Label = "folders"
+	a.pFolders.Focused = a.panelFocused(gtx, areaFolders)
 	for len(a.navAccts) < len(a.accounts) {
 		a.navAccts = append(a.navAccts, navItem{})
 	}
@@ -43,14 +45,32 @@ func (a *App) layoutFolders(gtx layout.Context) {
 		var kids []layout.FlexChild
 		row := func(w layout.Widget) { kids = append(kids, layout.Rigid(w)) }
 
-		// "mailboxes" is the first thing in the panel (the compose entry that
-		// precedes it in the web UI is not part of this phase), so its top
-		// margin is pulled back out.
+		// The compose entry (.compose-entry): a list-style row, "+", the word
+		// and the key. It only opens compose; sending is never reachable here.
+		row(func(gtx layout.Context) layout.Dimensions {
+			d := a.navCompose.Layout(gtx, env, false, false, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return env.Body(gtx, "+", th.Accent) }),
+					layout.Rigid(layout.Spacer{Width: dp(gtx, env.Ch(gtx, th.FontSize, ui.BodyWeight))}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return env.Body(gtx, "compose", th.Text3) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return env.Small(gtx, keysFor(ActCompose), th.Text4)
+					}),
+				)
+			})
+			if a.navCompose.Clicked(gtx) {
+				a.openCompose(nil)
+			}
+			return d
+		})
+
+		// "mailboxes" follows with margin-top 8px (.compose-entry + .section-head)
+		// instead of the usual gap.
 		row(func(gtx layout.Context) layout.Dimensions {
 			rec := op.Record(gtx.Ops)
 			d := ui.SectionHead(gtx, env, "mailboxes")
 			call := rec.Stop()
-			up := gtx.Dp(th.Gap)
+			up := max(0, gtx.Dp(th.Gap)-gtx.Dp(8))
 			off := op.Offset(image.Pt(0, -up)).Push(gtx.Ops)
 			call.Add(gtx.Ops)
 			off.Pop()

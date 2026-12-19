@@ -67,5 +67,7 @@ func (a *App) statusLine(gtx layout.Context) ui.StatusLine {
 		s.Right = append(s.Right, ui.Segment{Text: "no account"})
 	}
 	s.Right = append(s.Right, ui.Segment{Text: th.Name, Muted: ""})
+	// "? keys" opens the help (App.tsx's last segment).
+	s.Right = append(s.Right, ui.Segment{Text: "? keys", Click: &a.hitKeys})
 	return s
 }

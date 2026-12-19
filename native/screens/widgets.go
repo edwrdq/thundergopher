@@ -8,6 +8,7 @@ import (
 	"gioui.org/gesture"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -62,6 +63,7 @@ func (n *navItem) Layout(gtx layout.Context, env *ui.Env, active, disabled bool,
 	off.Pop()
 	if !disabled {
 		defer clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops).Pop()
+		pointer.CursorPointer.Add(gtx.Ops)
 		n.click.Add(gtx.Ops)
 	}
 	return layout.Dimensions{Size: size}

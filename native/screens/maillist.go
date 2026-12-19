@@ -71,7 +71,7 @@ func (a *App) layoutMailPanel(gtx layout.Context) {
 	env := &a.Env
 	th := env.Th
 	a.pMail.Label = a.mailLabel()
-	a.pMail.Focused = a.view == viewMail && !a.search.Focused(gtx)
+	a.pMail.Focused = a.panelFocused(gtx, areaMail)
 	a.pMail.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
 		if len(a.items) == 0 {
 			return a.layoutNotice(gtx)
