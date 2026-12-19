@@ -64,6 +64,9 @@ func (in *Input) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	in.ed.LineHeight = th.FontSize
 	in.ed.LineHeightScale = th.LineHeight
 
+	if ctrlWordDelete(gtx, &in.ed) {
+		in.changed = true
+	}
 	for {
 		ev, ok := in.ed.Update(gtx)
 		if !ok {
