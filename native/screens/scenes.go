@@ -8,7 +8,7 @@ import (
 )
 
 // Scenes are the named states a headless render can show (see Prepare).
-var Scenes = []string{"inbox", "accounts", "message", "message-html", "settings", "settings-form",
+var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-link", "settings", "settings-form",
 	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle"}
 
 // settle runs queued results until nothing is in flight or the timeout hits.
@@ -34,6 +34,7 @@ func (a *App) settle(timeout time.Duration) error {
 //	accounts      the combined inbox of every account
 //	message       a plain-text message open
 //	message-html  an HTML-only message open (plain-view marker)
+//	message-link  a message with the open-link confirm bar showing
 //	settings      the settings view
 //	settings-form settings with an account being edited, a delete asked
 //	              about and the theme picker open
@@ -79,6 +80,11 @@ func (a *App) Prepare(scene string) error {
 		return open(1)
 	case "message-html":
 		return open(0)
+	case "message-link":
+		if err := open(1); err != nil {
+			return err
+		}
+		a.askLink("https://example.org/r/9f8e7d6c5b4a/redirect?campaign=weekly-digest&source=newsletter&medium=email&term=thursday-sync&content=header-link&session=4c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d")
 	case "settings", "settings-form":
 		a.view = viewSettings
 		a.set.visible = true

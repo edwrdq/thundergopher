@@ -377,6 +377,7 @@ func (a *App) cursorMail() int {
 
 func (a *App) closeMessage() {
 	a.openGen++
+	a.cancelLink()
 	a.sel, a.msg, a.opening, a.msgErr = selection{}, nil, false, ""
 }
 
@@ -401,6 +402,7 @@ func (a *App) openItem(idx int) {
 	a.view = viewMail
 	acct := a.summaryAccount(m)
 	a.sel = selection{acct: acct, uid: m.UID, ok: true}
+	a.cancelLink()
 	a.msg, a.msgErr, a.opening = nil, "", true
 	a.openGen++
 	gen := a.openGen
@@ -547,6 +549,10 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	a.updateFocus()
 	a.handleKeys(gtx)
+	// A pending link belongs to the message on screen.
+	if a.view != viewMail || a.msg == nil {
+		a.cancelLink()
+	}
 
 	ws := gtx.Constraints.Max
 	ui.FillRect(gtx, image.Rectangle{Max: ws}, th.Bg3)
@@ -563,6 +569,21 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	statusH := status.Layout(sg, env).Size.Y
 	m.Stop()
 
+	areaW := max(0, ws.X-left-right)
+	searchH := a.searchHeight(gtx)
+	// The link confirm bar sits on top of the status line. The panels shrink
+	// for it, so it covers nothing.
+	var linkBar op.CallOp
+	linkH := 0
+	if a.reader.confirmURL != "" {
+		lg := gtx
+		lg.Constraints = layout.Constraints{Min: image.Pt(areaW, 0), Max: image.Pt(areaW,
+			max(0, ws.Y-bottom-statusH-top-searchH-rowGap-gap/2))}
+		rec := op.Record(gtx.Ops)
+		linkH = a.layoutLinkBar(lg).Size.Y
+		linkBar = rec.Stop()
+	}
+
 	place := func(x, y, w, h int, hit *ui.Hit, f func(gtx layout.Context)) {
 		st := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 		cg := gtx
@@ -576,9 +597,7 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 		st.Pop()
 	}
 
-	areaW := max(0, ws.X-left-right)
 	// Row 1: search, as tall as its content.
-	searchH := a.searchHeight(gtx)
 	place(left, top, areaW, searchH, nil, func(gtx layout.Context) { a.layoutSearch(gtx) })
 
 	// Row 2 starts after the search row and a row gap; row 3 (status) sits at
@@ -586,6 +605,10 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	y2 := top + searchH + rowGap
 	statusY := ws.Y - bottom - statusH
 	h2 := max(0, statusY+gap*3/4-rowGap-y2)
+	linkY := statusY - gap/2 - linkH
+	if linkH > 0 {
+		h2 = max(0, linkY-gap/2-y2)
+	}
 
 	// Columns: 200px | minmax(260px, 1fr) | minmax(0, 1.6fr).
 	inner := max(0, areaW-2*colGap)
@@ -609,6 +632,11 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 		}
 	})
 
+	if linkH > 0 {
+		off := op.Offset(image.Pt(left, linkY)).Push(gtx.Ops)
+		linkBar.Add(gtx.Ops)
+		off.Pop()
+	}
 	st := op.Offset(image.Pt(left, statusY)).Push(gtx.Ops)
 	sg.Constraints = layout.Constraints{Max: image.Pt(areaW, statusH)}
 	status.Layout(sg, env)

@@ -199,11 +199,6 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 		y += size.Y + gap
 	}
 
-	// The link confirm box, same look as the marker.
-	if a.reader.confirmURL != "" {
-		y += a.layoutLinkConfirm(gtx, W, y) + gap
-	}
-
 	// Body: wrapping, scrollable, selectable text.
 	bh := max(0, H-y)
 	off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
@@ -214,57 +209,11 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 
 // ---- links ----
 
-// layoutLinkConfirm draws the inline "open this link?" box at y (a .remote-banner
-// look: 1px Border, small) with the full address wrapped, never truncated, and
-// the two buttons. It returns its height. A click on "open in browser" is the
-// only thing that ever starts the opener.
-func (a *App) layoutLinkConfirm(gtx layout.Context, W, y int) int {
-	env := &a.Env
-	th := env.Th
-	r := &a.reader
-	px, py, bl := gtx.Dp(8), gtx.Dp(3), gtx.Dp(1)
-	off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-	defer off.Pop()
-	tg := gtx
-	tg.Constraints = layout.Constraints{Max: image.Pt(max(0, W-2*(px+bl)), 1<<20)}
-	rec := op.Record(gtx.Ops)
-	d := layout.Flex{Axis: layout.Vertical}.Layout(tg,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return env.TextWrap(gtx, "open this link in your browser?", th.Em(0.8), ui.BodyWeight, th.Text4)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return vgap(gtx, gtx.Dp(2)) }),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return env.TextWrap(gtx, r.confirmURL, th.Em(0.9), ui.BodyWeight, th.Text3)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return vgap(gtx, gtx.Dp(6)) }),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			r.openBtn.Label, r.cancelBtn.Label = "open in browser", "cancel"
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.openBtn.Layout(gtx, env) }),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layout.Spacer{Width: 12}.Layout(gtx) }),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.cancelBtn.Layout(gtx, env) }),
-			)
-		}),
-	)
-	call := rec.Stop()
-	size := image.Pt(W, d.Size.Y+2*(py+bl))
-	ui.StrokeRect(gtx, image.Rectangle{Max: size}, bl, th.Border)
-	o2 := op.Offset(image.Pt(px+bl, py+bl)).Push(gtx.Ops)
-	call.Add(gtx.Ops)
-	o2.Pop()
-	// Clicks are read after layout; a frame that hits one ends the box.
-	if r.openBtn.Clicked(gtx) {
-		a.openPendingLink()
-	} else if r.cancelBtn.Clicked(gtx) {
-		a.cancelLink()
-	}
-	return size.Y
-}
-
-// askLink shows the confirm box for a clicked link. It opens nothing.
+// askLink shows the confirm bar (layoutLinkBar) for a clicked link. It opens
+// nothing.
 func (a *App) askLink(u string) { a.reader.confirmURL = u }
 
-// cancelLink closes the confirm box and reports whether one was open (the
+// cancelLink closes the confirm bar and reports whether one was open (the
 // key handler can use it for Escape).
 func (a *App) cancelLink() bool {
 	had := a.reader.confirmURL != ""
@@ -400,6 +349,8 @@ func (a *App) layoutChunk(gtx layout.Context, ci int, mats *[nStyles]op.CallOp, 
 				}
 				if e.Kind == gesture.KindClick {
 					a.askLink(l.url)
+					// The bar is measured before the body: draw again.
+					gtx.Execute(op.InvalidateCmd{})
 				}
 			}
 			area := clip.Rect(reg.Bounds).Push(gtx.Ops)
