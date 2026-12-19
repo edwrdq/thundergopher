@@ -106,6 +106,7 @@ func main() {
 	a.app.Env.Fallback.SetInvalidate(win.Invalidate)
 	a.app.SetClose(func() { win.Perform(system.ActionClose) })
 	startWatcher(ctx, a.app, name)
+	startMemDrive(win, a.app)
 	a.app.Start()
 	go func() {
 		if err := run(win, a.app); err != nil {

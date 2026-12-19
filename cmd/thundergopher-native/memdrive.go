@@ -1,0 +1,194 @@
+//go:build memdrive
+
+// Memory measurement driver. Enabled by THUNDERGOPHER_MEMDRIVE=<file> (or "-"
+// for stderr). It only opens and closes messages (Open peeks, nothing is
+// marked read) and writes numbers only.
+//
+//	THUNDERGOPHER_MEMDRIVE_PROF=<dir>  also write a heap profile per checkpoint
+//	THUNDERGOPHER_MEMDRIVE_FREEOS=1    debug.FreeOSMemory before each checkpoint
+//	THUNDERGOPHER_MEMDRIVE_SCROLL=<n>  scroll positions per message (default 0)
+//	THUNDERGOPHER_MEMDRIVE_EXIT=1      close the window when done
+//	THUNDERGOPHER_MEMDRIVE_BODYKB=<n>  with -demo only: synthetic bodies of n KB
+//
+// The window must stay visible: the driver advances on frames. A Wayland
+// compositor sends no frames to a covered or minimised window; X11 does not
+// have that limit, so prefer running with WAYLAND_DISPLAY unset.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"runtime/pprof"
+	"strconv"
+	"strings"
+	"time"
+
+	"gioui.org/app"
+	"gioui.org/io/system"
+
+	"github.com/edwrdq/thundergopher/native/screens"
+)
+
+func startMemDrive(win *app.Window, a *screens.App) {
+	path := os.Getenv("THUNDERGOPHER_MEMDRIVE")
+	if path == "" {
+		return
+	}
+	var out io.Writer = os.Stderr
+	if path != "-" {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			log.Fatal(err)
+		}
+		out = f
+	}
+	if kb, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_BODYKB")); kb > 0 {
+		a.MemSynth(kb)
+	}
+	go drive(win, a, out)
+}
+
+// onFrame runs fn on the frame goroutine and waits for it.
+func onFrame(a *screens.App, fn func()) {
+	done := make(chan struct{})
+	a.MemDo(func() { fn(); close(done) })
+	select {
+	case <-done:
+	case <-time.After(60 * time.Second):
+		log.Fatal("memdrive: no frame for 60 s; keep the window visible")
+	}
+}
+
+func waitFor(a *screens.App, cond func() bool) bool {
+	for end := time.Now().Add(60 * time.Second); time.Now().Before(end); {
+		var ok bool
+		onFrame(a, func() { ok = cond() })
+		if ok {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+func drive(win *app.Window, a *screens.App, out io.Writer) {
+	prof := os.Getenv("THUNDERGOPHER_MEMDRIVE_PROF")
+	freeos := os.Getenv("THUNDERGOPHER_MEMDRIVE_FREEOS") == "1"
+	scroll, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_SCROLL"))
+	failed, textBytes, chunks := 0, 0, 0
+	opened := 0
+
+	checkpoint := func(label string) {
+		if freeos {
+			debug.FreeOSMemory()
+		}
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		r := smaps()
+		fmt.Fprintf(out, "%s freeos=%t opened=%d failed=%d textKB=%d chunks=%d USS_kB=%d PSS_kB=%d RSS_kB=%d GoHeapRSS_kB=%d HeapAlloc_kB=%d HeapInuse_kB=%d HeapIdle_kB=%d HeapReleased_kB=%d Sys_kB=%d TotalAlloc_kB=%d NextGC_kB=%d NumGC=%d\n",
+			label, freeos, opened, failed, textBytes>>10, chunks, r.uss, r.pss, r.rss, r.goheap,
+			ms.HeapAlloc>>10, ms.HeapInuse>>10, ms.HeapIdle>>10, ms.HeapReleased>>10, ms.Sys>>10, ms.TotalAlloc>>10, ms.NextGC>>10, ms.NumGC)
+		if prof != "" {
+			runtime.GC() // after the numbers: makes the profile current
+			f, err := os.OpenFile(filepath.Join(prof, label+".heap"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+			if err == nil {
+				_ = pprof.Lookup("heap").WriteTo(f, 0)
+				f.Close()
+			}
+		}
+	}
+
+	if !waitFor(a, a.MemReady) {
+		log.Fatal("memdrive: list did not load")
+	}
+	var count int
+	onFrame(a, func() { count = a.MemCount() })
+	time.Sleep(3 * time.Second)
+	checkpoint("inbox")
+
+	open := func(n int) {
+		var ok bool
+		onFrame(a, func() { ok = a.MemOpen(n) })
+		if !ok {
+			return
+		}
+		var bad bool
+		if !waitFor(a, func() bool { done, f := a.MemOpened(); bad = f; return done }) || bad {
+			failed++
+		}
+		opened++
+		time.Sleep(300 * time.Millisecond)
+		onFrame(a, func() { b, c := a.MemSize(); textBytes += b; chunks += c })
+		for i := 1; i <= scroll; i++ {
+			onFrame(a, func() { a.MemScroll(float32(i) / float32(scroll)) })
+			time.Sleep(150 * time.Millisecond)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	for n := 0; n < min(5, count); n++ {
+		open(n)
+	}
+	checkpoint("after5")
+	time.Sleep(40 * time.Second)
+	checkpoint("after5_idle40")
+	for n := 5; n < min(20, count); n++ {
+		open(n)
+	}
+	checkpoint("after20")
+	onFrame(a, a.MemBack)
+	time.Sleep(2 * time.Second)
+	checkpoint("back")
+	time.Sleep(40 * time.Second)
+	checkpoint("back_idle40")
+	fmt.Fprintln(out, "done")
+	if os.Getenv("THUNDERGOPHER_MEMDRIVE_EXIT") == "1" {
+		win.Perform(system.ActionClose)
+		time.Sleep(3 * time.Second)
+		os.Exit(0)
+	}
+}
+
+type mem struct{ uss, pss, rss, goheap int }
+
+// smaps reads this process's memory totals. Only sizes are kept.
+func smaps() (m mem) {
+	kb := func(line string) int {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			return 0
+		}
+		n, _ := strconv.Atoi(f[1])
+		return n
+	}
+	roll, _ := os.ReadFile("/proc/self/smaps_rollup")
+	for _, l := range strings.Split(string(roll), "\n") {
+		switch {
+		case strings.HasPrefix(l, "Rss:"):
+			m.rss = kb(l)
+		case strings.HasPrefix(l, "Pss:"):
+			m.pss = kb(l)
+		case strings.HasPrefix(l, "Private_Clean:"), strings.HasPrefix(l, "Private_Dirty:"):
+			m.uss += kb(l)
+		}
+	}
+	full, _ := os.ReadFile("/proc/self/smaps")
+	s := bufio.NewScanner(bytes.NewReader(full))
+	in := false
+	for s.Scan() {
+		l := s.Text()
+		f := strings.Fields(l)
+		if len(f) > 0 && !strings.HasSuffix(f[0], ":") { // mapping header
+			in = strings.Contains(l, "[anon: Go: heap]")
+		} else if in && strings.HasPrefix(l, "Rss:") {
+			m.goheap += kb(l)
+		}
+	}
+	return m
+}
