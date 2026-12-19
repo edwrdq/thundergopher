@@ -225,6 +225,8 @@ var keyHints = []ui.KeyHint{
 	{Keys: []string{"j", "k"}, Desc: "next / previous"},
 	{Keys: []string{"enter"}, Desc: "open"},
 	{Keys: []string{"/"}, Desc: "search"},
+	{Keys: []string{"c"}, Desc: "compose"},
+	{Keys: []string{"r"}, Desc: "reply"},
 	{Keys: []string{"esc"}, Desc: "back"},
 }
 

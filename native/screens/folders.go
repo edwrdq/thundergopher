@@ -72,11 +72,13 @@ func (a *App) layoutFolders(gtx layout.Context) {
 				)
 			})
 			if a.navInbox.Clicked(gtx) && a.active != "" {
-				a.view = viewMail
-				a.all = false
-				a.setQuery("")
-				a.closeMessage()
-				a.reloadList()
+				a.guarded(func() {
+					a.view = viewMail
+					a.all = false
+					a.setQuery("")
+					a.closeMessage()
+					a.reloadList()
+				})
 			}
 			return d
 		})
@@ -146,11 +148,13 @@ func (a *App) layoutFolders(gtx layout.Context) {
 				return env.Body(gtx, "settings", th.Text3)
 			})
 			if a.navSettings.Clicked(gtx) {
-				if a.view == viewSettings {
-					a.view = viewMail
-				} else {
-					a.view = viewSettings
-				}
+				a.guarded(func() {
+					if a.view == viewSettings {
+						a.view = viewMail
+					} else {
+						a.view = viewSettings
+					}
+				})
 			}
 			return d
 		})

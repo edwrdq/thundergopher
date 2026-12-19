@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -697,7 +698,7 @@ func TestEscapeClosesSettingsAndOtherKeysDoNothing(t *testing.T) {
 	}
 	// Keys outside the allowed set are ignored.
 	c0 := a.cursorMail()
-	for _, k := range []key.Name{"C", "R", "G", "O", "Q", "?"} {
+	for _, k := range []key.Name{"G", "O", "Q", "?"} {
 		h.press(k)
 	}
 	if a.cursorMail() != c0 || a.view != viewMail || a.sel.ok || a.search.Focused(h.gtx) {
@@ -723,14 +724,20 @@ func TestEnterInSettingsFormDoesNotOpenMessages(t *testing.T) {
 
 // ---- no send path ----
 
+// sendCallRe matches a send call; it is allowed only in compose_confirm.go.
+var sendCallRe = regexp.MustCompile(`\.Send\(|SendCc\(`)
+
 func TestNoSendPath(t *testing.T) {
+	// Direct use of the mail package's send or the SMTP client is banned in
+	// every native source, compose_confirm.go included: sending goes through
+	// the core.Sender interface only.
 	banned := []string{
 		"mail." + "Send",
 		"Check" + "SMTP",
 		"smtp" + ".SendMail",
 		"net/" + "smtp",
 	}
-	for _, dir := range []string{".", "../../cmd/thundergopher-native"} {
+	for _, dir := range []string{".", "../ui", "../../cmd/thundergopher-native"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(files) == 0 {
 			t.Fatalf("no sources in %s: %v", dir, err)
@@ -745,8 +752,12 @@ func TestNoSendPath(t *testing.T) {
 			}
 			for _, b := range banned {
 				if strings.Contains(string(src), b) {
-					t.Errorf("%s references %q: there is no send path in this phase", f, b)
+					t.Errorf("%s references %q", f, b)
 				}
+			}
+			// A send call of any kind lives only in compose_confirm.go.
+			if filepath.Base(f) != "compose_confirm.go" && sendCallRe.Match(src) {
+				t.Errorf("%s contains a send call; only compose_confirm.go may", f)
 			}
 		}
 	}

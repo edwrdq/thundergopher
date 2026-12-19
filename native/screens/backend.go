@@ -7,7 +7,8 @@
 //     goroutine; its result is posted back with App.post and applied at the
 //     start of the next frame, after a generation check that drops stale
 //     results.
-//   - There is no send path. Compose arrives in a later phase.
+//   - The only send path is compose_confirm.go's doSend, reached only from the
+//     compose confirm button (see core/sendguard_test.go).
 //   - Passwords and message content are never logged or printed.
 //   - Colours and sizes come from the theme (native/theme) via ui.Env.
 package screens

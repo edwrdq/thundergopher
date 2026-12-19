@@ -37,6 +37,9 @@ func (a *App) statusLine(gtx layout.Context) ui.StatusLine {
 		s.Message = a.busyText()
 	}
 
+	if a.sentNote != "" {
+		s.Right = append(s.Right, ui.Segment{Text: a.sentNote})
+	}
 	if n := len(a.mails); n > 0 {
 		label := "inbox"
 		switch {

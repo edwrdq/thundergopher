@@ -20,7 +20,11 @@ type Demo struct {
 	// Latency is the artificial delay of every call.
 	Latency time.Duration
 
+	// SendDelay is how long the fake sender pretends to work.
+	SendDelay time.Duration
+
 	mu       sync.Mutex
+	sent     []SentMail
 	accounts []config.Account
 	hasPW    map[string]bool
 	mails    map[string][]mail.Summary // by account email, newest first
@@ -30,9 +34,10 @@ type Demo struct {
 // NewDemo builds the fake mailboxes relative to now.
 func NewDemo(now time.Time) *Demo {
 	d := &Demo{
-		Latency: 150 * time.Millisecond,
-		hasPW:   map[string]bool{},
-		mails:   map[string][]mail.Summary{},
+		Latency:   150 * time.Millisecond,
+		SendDelay: 400 * time.Millisecond,
+		hasPW:     map[string]bool{},
+		mails:     map[string][]mail.Summary{},
 	}
 	for _, a := range []struct{ name, email string }{
 		{"personal", "ada@example.org"},
@@ -295,4 +300,34 @@ func (d *Demo) SaveSettings(s core.Settings) error {
 	defer d.mu.Unlock()
 	d.settings = s
 	return nil
+}
+
+// SentMail is one message the demo "sent". Nothing leaves the process.
+type SentMail struct {
+	From, Subject, Body string
+	To, Cc              []string
+}
+
+var _ core.Sender = (*Demo)(nil)
+
+// Send is the demo's stand-in for core.Service: it records the message in
+// memory after SendDelay and reports success. It never touches the network,
+// the config or the keyring. Like the real one, it is only ever called by the
+// compose confirm handler.
+func (d *Demo) Send(email string, to, cc []string, subject, body string) error {
+	time.Sleep(d.SendDelay)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.sent = append(d.sent, SentMail{
+		From: email, To: append([]string(nil), to...), Cc: append([]string(nil), cc...),
+		Subject: subject, Body: body,
+	})
+	return nil
+}
+
+// Sent returns what the demo "sent" so far.
+func (d *Demo) Sent() []SentMail {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]SentMail(nil), d.sent...)
 }

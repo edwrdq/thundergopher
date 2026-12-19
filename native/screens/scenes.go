@@ -6,7 +6,8 @@ import (
 )
 
 // Scenes are the named states a headless render can show (see Prepare).
-var Scenes = []string{"inbox", "accounts", "message", "message-html", "settings", "settings-form"}
+var Scenes = []string{"inbox", "accounts", "message", "message-html", "settings", "settings-form",
+	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode"}
 
 // settle runs queued results until nothing is in flight or the timeout hits.
 func (a *App) settle(timeout time.Duration) error {
@@ -34,6 +35,12 @@ func (a *App) settle(timeout time.Duration) error {
 //	settings      the settings view
 //	settings-form settings with an account being edited, a delete asked
 //	              about and the theme picker open
+//	compose          a half-written new message
+//	compose-suggest  the same, typing in To with the autofill list open
+//	compose-confirm  the "confirm send" step (the button is ready)
+//	compose-reply    a reply to the plain-text message
+//	compose-discard  a dirty draft with "discard draft?" asked
+//	compose-unicode  accents, Cyrillic, Greek, CJK and emoji in the body
 func (a *App) Prepare(scene string) error {
 	a.Start()
 	if err := a.settle(5 * time.Second); err != nil {
@@ -79,6 +86,37 @@ func (a *App) Prepare(scene string) error {
 			a.set.picker.SetOpen(true)
 			a.drain()
 		}
+	case "compose", "compose-suggest", "compose-confirm", "compose-discard":
+		a.openCompose(nil)
+		c := a.compose
+		c.focus = focusNone
+		c.to.SetTextEnd("grace@work.example.org")
+		c.cc.SetTextEnd("alan@lists.example.org")
+		c.subject.SetText("Lunch on Friday?")
+		c.body.SetText("Hi Grace,\n\nAre you free for lunch on Friday? The new place near the lab has a quiet back room, so we can finally go through the cable lengths without shouting.\n\nAda")
+		switch scene {
+		case "compose-suggest":
+			c.to.SetTextEnd("grace@work.example.org, ra")
+			c.to.ShowFocus, c.to.ShowList = true, true
+		case "compose-confirm":
+			a.composeToConfirm()
+			c.confirmAt = a.Now().Add(-time.Second)
+		case "compose-discard":
+			c.discarding = true
+		}
+	case "compose-unicode":
+		a.openCompose(nil)
+		c := a.compose
+		c.focus = focusNone
+		c.to.SetTextEnd("zoë@example.org")
+		c.subject.SetText("Café ☕ 日本語")
+		c.body.SetText("accents: café, Zoë, naïve, señor, Ångström, €5\nCyrillic: Привет, мир\nGreek: Καλημέρα κόσμε\nCJK: 日本語のテキスト, 中文, 한국어\nEmoji: 😀 🎉 👍\ncombining: e\u0301 n\u0303")
+	case "compose-reply":
+		if err := open(1); err != nil {
+			return err
+		}
+		a.replyToOpen()
+		a.compose.focus = focusNone
 	default:
 		return fmt.Errorf("unknown scene %q (have %v)", scene, Scenes)
 	}

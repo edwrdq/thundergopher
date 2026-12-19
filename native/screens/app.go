@@ -25,6 +25,7 @@ type view uint8
 const (
 	viewMail view = iota
 	viewSettings
+	viewCompose
 )
 
 // statusTTL is how long a status message stays (App.tsx: 4 s).
@@ -85,6 +86,18 @@ type App struct {
 
 	view view
 
+	// Compose. compose is non-nil exactly while view == viewCompose.
+	compose *composeState
+	// sender is what the confirm step sends through (see compose_confirm.go).
+	sender core.Sender
+	// sentTo are the addresses sent to this session (autofill contacts).
+	sentTo []string
+	// sentNote is the "sent to ..." status segment, shown until sentUntil.
+	sentNote  string
+	sentUntil time.Time
+	// quit closes the window (after a discarded draft blocked a close).
+	quit func()
+
 	status      string
 	statusErr   bool
 	statusUntil time.Time
@@ -111,6 +124,10 @@ func New(be Backend) *App {
 	a.set.init(a)
 	return a
 }
+
+// SetSender sets what the compose confirm step sends through. Without one,
+// a send fails with the generic message.
+func (a *App) SetSender(s core.Sender) { a.sender = s }
 
 // SetInvalidate sets the function that wakes the window (window.Invalidate).
 func (a *App) SetInvalidate(f func()) { a.invalidate.Store(&f) }
@@ -216,6 +233,9 @@ func (a *App) activeIndex() int { return core.AcctIndex(a.accounts, a.active) }
 
 // switchAccount makes email the active account (leaving all-accounts mode).
 func (a *App) switchAccount(email string) {
+	if !a.guard(func() { a.switchAccount(email) }) {
+		return
+	}
 	a.view = viewMail
 	if !a.all && config.Normalize(email) == config.Normalize(a.active) {
 		return
@@ -228,6 +248,9 @@ func (a *App) switchAccount(email string) {
 
 // selectAll shows the combined inbox of every account.
 func (a *App) selectAll() {
+	if !a.guard(a.selectAll) {
+		return
+	}
 	a.view = viewMail
 	if a.all || len(a.accounts) == 0 {
 		return
@@ -356,6 +379,9 @@ func (a *App) openItem(idx int) {
 	if idx < 0 || idx >= len(a.items) || a.items[idx].Divider {
 		return
 	}
+	if !a.guard(func() { a.openItem(idx) }) {
+		return
+	}
 	m := a.mails[a.items[idx].Index]
 	a.view = viewMail
 	acct := a.summaryAccount(m)
@@ -394,6 +420,9 @@ func (a *App) isSelected(m mail.Summary) bool {
 // ---- search ----
 
 func (a *App) submitSearch() {
+	if !a.guard(a.submitSearch) {
+		return
+	}
 	q := strings.TrimSpace(a.search.Text())
 	a.view = viewMail
 	if q == "" {
@@ -427,6 +456,9 @@ func (a *App) typing(gtx layout.Context) bool {
 	if a.search.Focused(gtx) {
 		return true
 	}
+	if a.composeActive() && a.compose.typing(gtx) {
+		return true
+	}
 	return a.view == viewSettings && a.set.inputFocused(gtx)
 }
 
@@ -434,6 +466,9 @@ func (a *App) typing(gtx layout.Context) bool {
 // theme picker, a checkbox) has focus.
 func (a *App) otherFocus(gtx layout.Context) bool {
 	if a.openSettingsBtn.Focused(gtx) {
+		return true
+	}
+	if a.composeActive() && a.compose.widgetFocused(gtx) {
 		return true
 	}
 	return a.view == viewSettings && a.set.widgetFocused(gtx)
@@ -450,19 +485,29 @@ func (a *App) otherFocus(gtx layout.Context) bool {
 //   - Enter is requested only when no button, picker or checkbox has focus;
 //   - Escape is not requested while the theme picker is open, so it can close.
 //
-// The keys: j/k move the cursor, Enter opens, "/" focuses search, Escape
-// leaves an input, closes settings or clears the search.
+// The keys: j/k move the cursor, Enter opens, "/" focuses search, c composes,
+// r replies, Escape leaves an input, closes settings or compose (compose asks
+// before discarding a draft) or clears the search.
+//
+// All key handling is here and in onKey, so the full keymap can move later.
 func (a *App) handleKeys(gtx layout.Context) {
 	typing := a.typing(gtx)
+	inCompose := a.composeActive()
 	var filters []event.Filter
 	if !typing {
-		filters = append(filters,
-			key.Filter{Name: "J"}, key.Filter{Name: "K"}, key.Filter{Name: "/"})
-		if !a.otherFocus(gtx) {
-			filters = append(filters, key.Filter{Name: key.NameReturn}, key.Filter{Name: key.NameEnter})
+		// While composing, the list keys stay off: j/k and Enter must not move
+		// or open anything behind the draft.
+		if !inCompose {
+			filters = append(filters,
+				key.Filter{Name: "J"}, key.Filter{Name: "K"}, key.Filter{Name: "/"})
+			if !a.otherFocus(gtx) {
+				filters = append(filters, key.Filter{Name: key.NameReturn}, key.Filter{Name: key.NameEnter})
+			}
 		}
+		// c and r only open compose (nothing is sent by them).
+		filters = append(filters, key.Filter{Name: "C"}, key.Filter{Name: "R"})
 	}
-	if !(a.view == viewSettings && a.set.picker.Open()) {
+	if !(a.view == viewSettings && a.set.picker.Open()) && !(inCompose && a.compose.ownsEscape()) {
 		filters = append(filters, key.Filter{Name: key.NameEscape})
 	}
 	if len(filters) == 0 {
@@ -492,6 +537,8 @@ func (a *App) onKey(gtx layout.Context, name key.Name, typing bool) {
 			if wasSearch {
 				a.clearSearch()
 			}
+		case a.view == viewCompose:
+			a.composeEscape()
 		case a.view == viewSettings:
 			a.view = viewMail
 		case a.query != "":
@@ -500,6 +547,14 @@ func (a *App) onKey(gtx layout.Context, name key.Name, typing bool) {
 	case "/":
 		if !typing {
 			a.search.Focus(gtx)
+		}
+	case "C":
+		if !typing {
+			a.openCompose(nil)
+		}
+	case "R":
+		if !typing {
+			a.replyToOpen()
 		}
 	case "J", "K", key.NameReturn, key.NameEnter:
 		if typing {
@@ -540,6 +595,13 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 			a.status, a.statusErr, a.statusUntil = "", false, time.Time{}
 		} else {
 			gtx.Execute(op.InvalidateCmd{At: a.statusUntil})
+		}
+	}
+	if a.sentNote != "" {
+		if a.Now().After(a.sentUntil) {
+			a.sentNote, a.sentUntil = "", time.Time{}
+		} else {
+			gtx.Execute(op.InvalidateCmd{At: a.sentUntil})
 		}
 	}
 	if a.view != viewSettings {
@@ -591,9 +653,12 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	place(left, y2, c1, h2, func(gtx layout.Context) { a.layoutFolders(gtx) })
 	place(left+c1+colGap, y2, c2, h2, func(gtx layout.Context) { a.layoutMailPanel(gtx) })
 	place(left+c1+c2+2*colGap, y2, c3, h2, func(gtx layout.Context) {
-		if a.view == viewSettings {
+		switch {
+		case a.view == viewSettings:
 			a.layoutSettings(gtx)
-		} else {
+		case a.composeActive():
+			a.layoutCompose(gtx)
+		default:
 			a.layoutReader(gtx)
 		}
 	})
