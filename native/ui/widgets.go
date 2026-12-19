@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -69,25 +70,54 @@ type Button struct {
 
 	click widget.Clickable
 	fade  fade
+	// clicks are activations read from the input queue but not yet reported.
+	clicks int
 }
 
-// Clicked reports (once) whether the button was clicked, or activated with
-// Enter/Space while focused, since the last call.
+// poll moves the activations of this frame out of the input queue.
+func (b *Button) poll(gtx layout.Context) {
+	for {
+		if _, ok := b.click.Update(gtx); !ok {
+			return
+		}
+		b.clicks++
+	}
+}
+
+// Clicked reports (once per activation) whether the button was clicked, or
+// activated with Enter/Space while focused. It may be called before or after
+// Layout in the same frame: Layout also reads the input queue, so it keeps the
+// activations for Clicked instead of dropping them. Activations not asked for
+// by the next Layout are dropped, and a disabled button never reports one.
 func (b *Button) Clicked(gtx layout.Context) bool {
 	if b.Disabled {
+		b.clicks = 0
 		return false
 	}
-	return b.click.Clicked(gtx)
+	b.poll(gtx)
+	if b.clicks > 0 {
+		b.clicks--
+		return true
+	}
+	return false
 }
 
 // Focused reports keyboard focus.
 func (b *Button) Focused(gtx layout.Context) bool { return gtx.Focused(&b.click) }
 
+// Focus asks for keyboard focus (it does not click).
+func (b *Button) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: &b.click}) }
+
 // Layout draws the button at its natural size.
 func (b *Button) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	th := env.Th
 	if b.Disabled {
+		b.clicks = 0
 		gtx = gtx.Disabled()
+	} else {
+		// Stale ones from an earlier frame die here; this frame's are kept.
+		b.clicks = 0
+		b.poll(gtx)
 	}
 	return b.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		hot := !b.Disabled && (b.click.Hovered() || gtx.Focused(&b.click) || b.Emphasis || b.ShowHover)
