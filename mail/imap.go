@@ -1,23 +1,14 @@
 package mail
 
 import (
-	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
 	"slices"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 )
-
-type Account struct {
-	Host     string
-	User     string
-	Pass     string
-	StartTLS bool
-}
 
 type Summary struct {
 	UID     uint32
@@ -27,20 +18,9 @@ type Summary struct {
 	Date    time.Time
 }
 
-func isLocal(host string) bool {
-	h, _, err := net.SplitHostPort(host)
-	if err != nil {
-		return false
-	}
-	return h == "127.0.0.1" || h == "localhost" || h == "::1"
-
-}
-
 func dial(a Account) (*imapclient.Client, error) {
 	opts := &imapclient.Options{}
-	if isLocal(a.Host) {
-		opts.TLSConfig = &tls.Config{InsecureSkipVerify: true}
-	}
+	opts.TLSConfig = tlsConfig(a.Host)
 	if a.StartTLS {
 		return imapclient.DialStartTLS(a.Host, opts)
 	}

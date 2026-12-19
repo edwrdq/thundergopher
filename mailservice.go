@@ -22,12 +22,18 @@ func toMailAccount(a *config.Account) (mail.Account, error) {
 	if err != nil {
 		return mail.Account{}, fmt.Errorf("password for %s: %w", a.Email, err)
 	}
-	return mail.Account{
+	ma := mail.Account{
 		Host:     net.JoinHostPort(a.IMAPHost, strconv.Itoa(a.IMAPPort)),
 		User:     a.Email,
 		Pass:     pw,
 		StartTLS: a.IMAPStartTLS,
-	}, nil
+		From:     a.Email,
+	}
+	if a.SMTPHost != "" {
+		ma.SMTPHost = net.JoinHostPort(a.SMTPHost, strconv.Itoa(a.SMTPPort))
+		ma.SMTPStartTLS = a.SMTPStartTLS
+	}
+	return ma, nil
 }
 
 func acct(email string) (mail.Account, error) {
