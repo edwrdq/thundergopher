@@ -3,6 +3,7 @@ package screens
 import (
 	"fmt"
 	"image"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,10 @@ const (
 
 // statusTTL is how long a status message stays (App.tsx: 4 s).
 const statusTTL = 4 * time.Second
+
+// trimDelay is how long after the last open or close of a message the freed
+// memory is handed back to the system.
+const trimDelay = 2 * time.Second
 
 // selection identifies the open message: account plus UID.
 type selection struct {
@@ -82,6 +87,12 @@ type App struct {
 	msgErr  string
 	msg     *messageView
 
+	// Memory trimming (trimLater). freeMemory and trimDelay are fields so
+	// tests can replace them.
+	trimTimer  *time.Timer
+	trimDelay  time.Duration
+	freeMemory func()
+
 	view view
 
 	// Compose. compose is non-nil exactly while view == viewCompose.
@@ -131,7 +142,7 @@ type App struct {
 // New builds the app. The theme is applied with SetTheme (before the first
 // frame) and kept live by SetWatcher.
 func New(be Backend) *App {
-	a := &App{be: be, Now: time.Now}
+	a := &App{be: be, Now: time.Now, trimDelay: trimDelay, freeMemory: debug.FreeOSMemory}
 	a.search.Placeholder = "search messages... (/)"
 	a.list.Selectable = func(i int) bool { return i >= 0 && i < len(a.items) && !a.items[i].Divider }
 	a.list.Cursor = -1
@@ -375,9 +386,24 @@ func (a *App) cursorMail() int {
 
 // ---- reader ----
 
+// trimLater returns freed memory to the system once opening and closing
+// messages has paused. An idle app allocates nothing, so no collection would
+// run and the garbage of the last open would stay resident. The work runs on
+// the timer's goroutine, never on the frame goroutine.
+func (a *App) trimLater() {
+	if a.trimTimer == nil {
+		a.trimTimer = time.AfterFunc(a.trimDelay, a.freeMemory)
+		return
+	}
+	a.trimTimer.Reset(a.trimDelay)
+}
+
 func (a *App) closeMessage() {
 	a.openGen++
 	a.cancelLink()
+	if a.msg != nil {
+		a.trimLater()
+	}
 	a.sel, a.msg, a.opening, a.msgErr = selection{}, nil, false, ""
 }
 
@@ -428,6 +454,7 @@ func (a *App) applyOpen(gen int, mv *messageView, err error) {
 	}
 	a.msg = mv
 	a.reader.reset()
+	a.trimLater()
 }
 
 func (a *App) isSelected(m mail.Summary) bool {
