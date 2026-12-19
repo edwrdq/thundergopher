@@ -1,0 +1,413 @@
+# Native app: manual test checklist
+
+A checklist for a person to run by hand in a real window. It covers the
+Gio app in `cmd/thundergopher-native`. Automated tests cannot see a real
+window, a real clipboard, a real input method or a real display, so most of
+these steps need a person.
+
+Each item is marked with one of two labels:
+
+- **not verifiable automatically**: no test covers this. Only a person can check it.
+- **has automated test (check feel only)**: a test in the repo covers the logic.
+  The person still checks how it feels in a real window. The test name and file
+  are given.
+
+## Before you start
+
+1. Build the app from the repo root:
+
+   ```
+   go build -tags novulkan ./cmd/thundergopher-native
+   ```
+
+   The `novulkan` tag is required. See `docs/native.md`.
+
+2. Start in demo mode for safe testing:
+
+   ```
+   ./thundergopher-native -demo
+   ```
+
+   Demo mode has 3 fake accounts and 40 fake mails. Sending in demo mode
+   only records the message in memory. Nothing goes to the network.
+
+3. Steps marked **[real account]** need a real mail account. Run the app
+   without `-demo` for those steps only.
+
+4. **Warning: sending with a real account sends real mail.** In a
+   **[real account]** step, send only to your own address. Do not send to
+   anyone else.
+
+5. Optional: `-size WxH` sets the window size (default `1280x800`). Use a
+   small size, such as `800x360`, for the small-window steps. `-theme NAME`
+   picks a theme at start.
+
+6. The `-scale` flag only applies to `-png` renders. Do not use it for
+   HiDPI checks. Set the display scale in your desktop settings instead.
+
+Keys used below come from `native/screens/keymap.go`. Press `?` at any time
+to see the full key list in the app.
+
+## 1. Clipboard with another app
+
+- [ ] Open a message. Select a few words in the body with
+  the mouse. Press ctrl+C. Paste into a text editor in another app.
+  Expected: the same words appear. Marker: **not verifiable automatically**.
+- [ ] Copy a line of text from another app (for example a text editor).
+  Open compose with `c`. Click the **To** or **Subject** field and press
+  ctrl+V. Expected: the text appears. Marker: **not verifiable automatically**.
+- [ ] Inside the app, in the compose body, type some text, press ctrl+A, then
+  ctrl+C. Click the body again and press ctrl+V. Expected: the text is pasted
+  back. Marker: **has automated test (check feel only)**: `TestTextAreaCopyCutPaste`
+  in `native/ui/textarea_test.go`. This only checks in-app copy and paste, not
+  the system clipboard.
+- [ ] Middle-click paste. Expected: nothing is pasted. The source notes say
+  middle-click paste is not implemented. Marker: **not verifiable automatically**.
+
+## 2. Accented input, dead keys, compose key, CJK IME
+
+- [ ] Open compose with `c`. In the **Subject** field, type accented letters
+  (for example `é`, `ü`, `ñ`). Expected: they appear, and Backspace removes
+  one whole letter. Marker: **has automated test (check feel only)**:
+  `TestTextAreaNonASCII` in `native/ui/textarea_test.go`.
+- [ ] With your keyboard layout set to one with dead keys, press a dead key
+  and then a vowel. Expected: the accented letter appears once. Marker:
+  **not verifiable automatically**.
+- [ ] Use your compose key (if set) to type a sequence such as a compose
+  character and two letters. Expected: the composed character appears. Marker:
+  **not verifiable automatically**.
+- [ ] Switch to a CJK input method (for example fcitx5 or ibus). In the
+  **Subject** field, type a word and confirm it. Expected: the composed text
+  is committed once. Expected: the candidate window appears near the caret.
+  Marker: **not verifiable automatically**. Logic is covered by
+  `TestTextAreaIMEComposition` in `native/ui/textarea_test.go`, but a real
+  input method is not.
+- [ ] On an X11 session, try the same CJK input. The source notes say there is
+  no input method support on X11. Expected: CJK input may not work at all.
+  Record what you see. Marker: **not verifiable automatically**.
+
+## 3. CJK and emoji display
+
+- [ ] Open a message or compose with Chinese, Japanese, and Korean text in
+  the body. Expected: the glyphs draw, not empty boxes. Marker:
+  **has automated test (check feel only)**: `TestSystemCJK` in
+  `native/fonts/fallback_test.go` and `TestTextAreaNonASCII`.
+- [ ] Type or paste colour emoji (for example a face and a family ZWJ
+  sequence). Expected: they draw, and Backspace removes the whole emoji. Marker:
+  **has automated test (check feel only)**: `TestSystemEmoji` in
+  `native/fonts/fallback_test.go`. Colour-only emoji fonts are not checked
+  by any test.
+- [ ] Check that the status line and the list rows still line up with CJK
+  text in the subject. Marker: **not verifiable automatically**.
+
+## 4. HiDPI
+
+- [ ] Set the desktop display scale to 200% (or use a HiDPI monitor). Start
+  the app. Expected: text is sharp and the layout is the same size as on a
+  1x display. Marker: **not verifiable automatically**.
+- [ ] Drag the window from a 1x display to a HiDPI display, if you have
+  both. Expected: text redraws at the right scale. Marker:
+  **not verifiable automatically**.
+
+## 5. Live theme reload
+
+The theme folder is `~/.config/thundergopher/themes`. Themes are `*.json`
+files. Built-in themes are `gruvbox-dark` and `gruvbox-light`.
+
+- [ ] Open `g s` (settings). Find the **colour theme** picker in the theme
+  panel. Pick `gruvbox-light`. Expected: colours change at once. Marker:
+  **not verifiable automatically**.
+- [ ] Copy a built-in theme into a new file, for example
+  `~/.config/thundergopher/themes/test.json`, with `"name": "test"` and
+  a changed `accent` token. Start the app with `-theme test` or pick it in the
+  picker. Edit the file and change `accent` again, then save. Expected: the
+  new colour appears within about half a second, with no restart. Marker:
+  **has automated test (check feel only)**: `TestWatcher` in
+  `native/theme/theme_test.go`.
+- [ ] While the app runs, write broken JSON into that file (for example
+  remove a closing brace) and save. Expected: the app keeps the last good
+  colours. The status line shows `theme error:` followed by the first line of
+  the error. The settings theme panel shows the full error in red. Marker:
+  **has automated test (check feel only)**: `TestWatcher` and
+  `TestWatcherBadFromTheStart` in `native/theme/theme_test.go`.
+- [ ] Start the app with a broken theme file and no good one loaded.
+  Expected: the app starts with the default theme, and the error shows in the
+  status line. Marker: **has automated test (check feel only)**:
+  `TestWatcherBadFromTheStart` in `native/theme/theme_test.go`.
+- [ ] Delete the theme file while it is in use. Expected: the same as a broken
+  file, the last good colours stay. Marker: **not verifiable automatically**
+  in a real window (the watcher test covers the logic).
+
+## 6. Compose, reply, discard draft, close window mid-draft
+
+- [ ] Press `c`. Expected: a compose panel opens with the label `compose`.
+  Type an address in **To**, a subject and a body. Press **send**. Expected:
+  the panel label changes to `confirm send` and shows From, To, Cc and
+  Subject. Do not confirm yet. Marker: **has automated test (check feel only)**:
+  `TestConfirmGateAndSingleSend` in `native/screens/compose_test.go`.
+- [ ] On the confirm step, press **back**. Expected: back to the edit step
+  with the text still there. Marker: **has automated test (check feel only)**:
+  `TestEditSendOnlyMovesToConfirm` in `native/screens/compose_test.go`.
+- [ ] Open a message and press `r`. Expected: compose opens with the label
+  `compose — reply`. **To** is the sender. **Subject** starts with `Re: `. The
+  body has two blank lines, then `On <date>, <sender> wrote:` and the quoted
+  text with `> ` at the start of each line. The caret is at the top of the
+  body. Marker: **has automated test (check feel only)**:
+  `TestReplyPrefillAndCursor` and `TestReplySubjectNoStacking` in
+  `native/screens/compose_test.go`.
+- [ ] Press `r` on a message whose subject already starts with `Re:`. Expected:
+  the subject does not get a second `Re:`. Marker: **has automated test
+  (check feel only)**: `TestReplySubjectNoStacking` in
+  `native/screens/compose_test.go`.
+- [ ] Open compose with `c` and type text. Press **Escape** once. Expected:
+  the focus leaves the field. The draft stays. Press **Escape** again.
+  Expected: the inline question `discard draft?` appears with the buttons
+  **discard** and **keep editing**. Press **keep editing**. Expected: the
+  draft stays and the question goes away. Marker: **has automated test (check
+  feel only)**: `TestEscapeFlow` in `native/screens/compose_test.go`.
+- [ ] With a dirty draft open, press `Escape` until `discard draft?` appears, then
+  press **discard**. Expected:
+  compose closes and the view returns to mail. Marker: **has automated test
+  (check feel only)**: `TestDiscardRunsTheBlockedNavigation` in
+  `native/screens/compose_test.go`.
+- [ ] With a dirty draft open, try to open another message, switch folders,
+  or press `g t`. Expected: the `discard draft?` question appears and nothing
+  else happens. Marker: **has automated test (check feel only)**:
+  `TestDirtyDraftBlocksEveryWayOut` in `native/screens/compose_test.go`.
+- [ ] Open a new compose and leave it empty. Press **Escape**. Expected:
+  compose closes at once with no question. Marker: **has automated test
+  (check feel only)**: `TestCleanComposeLeavesFreely` in
+  `native/screens/compose_test.go`.
+- [ ] With a dirty draft open, click the window close button. Expected: the
+  window stays open and the `discard draft?` question appears. Press
+  **keep editing**. Click close again, then **discard**. Expected: the window
+  closes. Marker: **not verifiable automatically** in a real window.
+  `TestWindowCloseAfterDiscardCloses` covers the logic only.
+- [ ] Note: a draft is not saved. Killing the process (for example with
+  SIGTERM) loses the draft. Confirm this is what happens. Marker:
+  **not verifiable automatically**.
+- [ ] **[real account]** Open a new compose, fill in your own address in
+  **To**, a subject and a body. Press **send**, then **send** on the confirm
+  step. Expected: compose closes. The status line shows `sent to <address>` for
+  about 10 seconds. This sends real mail. Send only to your own address.
+  Marker: **not verifiable automatically** for the real send. Demo mode is
+  covered by `TestDemoComposeEndToEnd` in `native/screens/compose_test.go`.
+- [ ] In demo mode, repeat the send. Expected: the same flow, and no network
+  traffic. Marker: **has automated test (check feel only)**:
+  `TestDemoSenderRecordsAndNeverSendsAnywhere` and `TestDemoComposeEndToEnd`
+  in `native/screens/`.
+- [ ] While the **send** is in progress, click **send** twice quickly.
+  Expected: one message is sent. The button shows `sending...`. Marker:
+  **has automated test (check feel only)**: `TestMouseClickOnConfirmButtonSendsOnce`
+  in `native/screens/compose_test.go`.
+
+## 7. Link confirm and cancel
+
+Clicking a link in a message body opens a bar above the status line. The bar
+asks `open this link in your browser?`. It has the buttons **open in browser**
+and **cancel**. The full address is shown under the question.
+
+- [ ] In demo mode, open a message with a link (demo mail has links). Click
+  the link. Expected: the bar appears above the status line. The full address
+  is visible, not cut short. It wraps onto more lines if needed. Marker:
+  **has automated test (check feel only)**: `TestLinkConfirmFlow` in
+  `native/screens/links_test.go`, and `TestClickLinkInRenderedMessage` in
+  `native/screens/body_test.go`.
+- [ ] Click **cancel**. Expected: the bar closes. Nothing opens in a browser.
+  Marker: **has automated test (check feel only)**: `TestLinkBarButtons` in
+  `native/screens/reader_test.go`.
+- [ ] Click a link again. Press **Escape**. Expected: the bar closes. Nothing
+  opens. Marker: **has automated test (check feel only)**:
+  `TestLinkBarShrinksPanelsAndEscapeCancels` in `native/screens/reader_test.go`.
+- [ ] Click a link, then click **open in browser**. Expected: the link opens in
+  your browser once. Marker: **not verifiable automatically** (it starts a real
+  browser).
+- [ ] Use a small window (for example `-size 800x360`). Click a link with a
+  long address. Expected: the bar shows the question and the address, but no
+  **open in browser** button. A red message says the window is too small to
+  show the whole address, and asks you to enlarge the window to open the link.
+  Marker: **has automated test (check feel only)**:
+  `TestLinkBarNeverOffersAHiddenAddress` in `native/screens/reader_test.go`.
+- [ ] Enlarge the small window. Expected: the **open in browser** button
+  returns. Marker: **has automated test (check feel only)**:
+  `TestLinkBarNeverOffersAHiddenAddress` in `native/screens/reader_test.go`.
+- [ ] Drag across a link (press on the link, move, release). Expected: the bar
+  does not open. Marker: **has automated test (check feel only)**:
+  `TestDragFromLinkDoesNotAskToOpen` in `native/screens/reader_test.go`.
+- [ ] Open the link bar, then move to another message with `j`. Expected: the
+  bar closes. Marker: **has automated test (check feel only)**:
+  `TestLinkBarClearedWhenReaderLeft` in `native/screens/reader_test.go`.
+
+## 8. Undo and redo
+
+Undo and redo work in the compose body and the compose fields. Undo groups
+steps by word or by a pause of about 1 second.
+
+- [ ] In compose, type `one two three`. Press ctrl+Z. Expected: the last word
+  goes. Press ctrl+Z again. Expected: the next word goes. Marker:
+  **has automated test (check feel only)**: `TestUndoByWordAndRedo` in
+  `native/ui/history_test.go`.
+- [ ] Press ctrl+shift+Z. Expected: the last undone word comes back. Marker:
+  **has automated test (check feel only)**: `TestTextAreaUndoRedo` in
+  `native/ui/textarea_test.go`.
+- [ ] Press ctrl+Y. Expected: redo works the same way. Marker: **has automated
+  test (check feel only)**: `TestTextAreaUndoRedo` in
+  `native/ui/textarea_test.go`.
+- [ ] Open a reply. Press ctrl+Z many times. Expected: the quoted text stays.
+  Undo cannot take away the prefill. Marker: **has automated test (check feel
+  only)**: `TestUndoCannotRemovePrefill` in `native/ui/history_test.go`.
+- [ ] Type a long run of text, then pause for about 2 seconds, then type more.
+  Press ctrl+Z once. Expected: only the text after the pause goes. Marker:
+  **not verifiable automatically** for the feel of the pause timing.
+
+## 9. Body selection across long messages
+
+Open a long message (for example one with more lines than the window shows).
+Selection works in the reader body.
+
+- [ ] Press the mouse on a word and drag down past the bottom of the window.
+  Expected: the view scrolls automatically and the selection grows. Marker:
+  **has automated test (check feel only)**: `TestSelectionAutoScroll` in
+  `native/screens/reader_test.go`.
+- [ ] Click once at the start of a line, then shift-click further down. Expected:
+  the text between them is selected. Marker: **has automated test (check feel
+  only)**: `TestSelectionWordLineAndShiftClick` in `native/screens/reader_test.go`.
+  For the compose body, see `TestTextAreaShiftSelection` in
+  `native/ui/textarea_test.go`.
+- [ ] Double-click a word. Expected: the word is selected. Marker: **has
+  automated test (check feel only)**: `TestSelectionWordLineAndShiftClick` in
+  `native/screens/reader_test.go`.
+- [ ] Triple-click a line. Expected: the whole line is selected, even when it
+  wraps. Marker: **has automated test (check feel only)**:
+  `TestSelectionWordLineAndShiftClick` in `native/screens/reader_test.go`.
+- [ ] Select text that crosses a paragraph or a styled link. Expected: the
+  selection covers both parts. Marker: **has automated test (check feel only)**:
+  `TestSelectionCrossesChunks` in `native/screens/reader_test.go`.
+- [ ] Press ctrl+A. Expected: the whole body is selected. Press ctrl+C. Paste
+  into another place. Expected: the copied text matches. Marker: **has
+  automated test (check feel only)**: `TestTextAreaCopyCutPaste` in
+  `native/ui/textarea_test.go` (compose body). For the reader body, marker:
+  **not verifiable automatically**.
+- [ ] Scroll with `C-d` and `C-u` (ctrl-d and ctrl-u). Expected: the message
+  scrolls half a page. These keys work on plain text messages only. Marker:
+  **has automated test (check feel only)**: `TestHalfPageScroll` in
+  `native/screens/keymap_test.go`.
+
+## 10. Search
+
+- [ ] Press `/`. Expected: the search field takes focus. Its placeholder reads
+  `search messages... (/)`. Type a word and press Enter. Expected: the status
+  line reads `searching...`, then the list shows results. The label reads
+  `results`. Marker: **has automated test (check feel only)**: `TestSearchFlow`
+  in `native/screens/screens_test.go`.
+- [ ] Type a second search quickly, before the first one finishes. Expected:
+  only the latest results show. Marker: **has automated test (check feel only)**:
+  `TestStaleSearchResultIsDropped` in `native/screens/screens_test.go`.
+- [ ] Press **Escape** in the search field. Expected: the field loses focus
+  and the list is back. Marker: **not verifiable automatically** for the feel.
+- [ ] In compose, press `/`. Expected: the `/` is typed into the field and
+  nothing is searched. Marker: **has automated test (check feel only)**:
+  `TestComposeTypingDoesNotTriggerGlobalKeys` in `native/screens/compose_test.go`.
+- [ ] **[real account]** Search in an account. Expected: results from that
+  account only. Marker: **not verifiable automatically**.
+
+## 11. Account switching
+
+- [ ] Press `g` then `t` (next account). Expected: the status line account
+  segment changes to the next account name, with its `n/N` count. Marker:
+  **has automated test (check feel only)**: `TestAccountKeys` in
+  `native/screens/keymap_test.go`.
+- [ ] Press `g` then `T` (shift-t, previous account). Expected: the previous
+  account is shown. Marker: **has automated test (check feel only)**:
+  `TestAccountKeys` in `native/screens/keymap_test.go`.
+- [ ] With a dirty draft open, press `g` `t`. Expected: the `discard draft?`
+  question appears. The account does not change until you press **discard**.
+  Marker: **has automated test (check feel only)**: `TestDirtyDraftBlocksEveryWayOut`
+  in `native/screens/compose_test.go`.
+- [ ] Press `g` then wait more than one second, then press `t`. Expected: the
+  `g` is forgotten and `t` does nothing as a sequence. Marker: **has automated
+  test (check feel only)**: `TestSequenceTimeoutThroughKeys` in
+  `native/screens/keymap_test.go`.
+- [ ] **[real account]** Switch between two real accounts. Expected: the inbox
+  reloads for the new account and shows `loading...` while it does. Marker:
+  **not verifiable automatically**.
+
+## 12. Settings: add, edit, delete
+
+Press `g` then `s` to open settings. Press **Escape** to close it.
+
+- [ ] **[real account]** Open settings. In the **add account** form, fill
+  in **name**, **email**, the IMAP and SMTP hosts and ports, and the password.
+  Press **save**. Expected: the status line shows `account saved: <email>`.
+  The account appears in the **accounts** list. Marker: **not verifiable
+  automatically** against a real server.
+- [ ] Use the form with a blank **email**. Press **save**. Expected: an error
+  shows in red under the form. Marker: **not verifiable automatically** for the
+  look of the error. `TestSaveAndDeleteFlow` in `native/screens/screens_test.go`
+  covers the save path only.
+- [ ] In the **accounts** list, press **edit** on an account. Expected: the
+  panel label becomes `edit: <email>`. The **email** box cannot be changed.
+  The password hint reads `leave blank to keep current password` (or
+  `no saved password: enter one`). Press **cancel**. Expected: the form clears.
+  Marker: **has automated test (check feel only)**: `TestSaveAndDeleteFlow` in
+  `native/screens/screens_test.go`.
+- [ ] Press **use** on an account that is not active. Expected: the account
+  becomes active, marked `(active)` in the list. Marker: **not verifiable
+  automatically** in a real window.
+- [ ] Press **delete** on an account. Expected: the question
+  `delete <email>? this removes the saved password too.` appears with
+  **yes** and **no**. Press **no**. Expected: nothing is deleted. Marker:
+  **has automated test (check feel only)**: `TestSaveAndDeleteFlow` in
+  `native/screens/screens_test.go`.
+- [ ] Press **delete**, then **yes**. Expected: the account disappears and the
+  status line reads `deleted <email>`. Marker: **has automated test (check feel
+  only)**: `TestSaveAndDeleteFlow` in `native/screens/screens_test.go`.
+- [ ] Try to delete while a draft is open. Expected: the draft question appears
+  first. Marker: **has automated test (check feel only)**:
+  `TestDirtyDraftBlocksEveryWayOut` in `native/screens/compose_test.go`.
+- [ ] Press `Escape` in settings. Expected: settings closes. Marker: **has
+  automated test (check feel only)**: `TestEscapeClosesSettingsAndOtherKeysDoNothing`
+  in `native/screens/screens_test.go`.
+
+## 13. Help and status line
+
+- [ ] Press `?`. Expected: the help overlay lists the keys. Press `?` or
+  **Escape** to close it. Marker: **has automated test (check feel only)**:
+  `TestHelpToggleAndClose` in `native/screens/keymap_test.go`.
+- [ ] Click `? keys` in the status line. Expected: the help overlay opens.
+  Marker: **has automated test (check feel only)**: `TestStatusKeysSegmentOpensHelp`
+  in `native/screens/keymap_test.go`.
+- [ ] Check the status line mode block. It reads `NORMAL` normally and
+  `INSERT` while typing in a field. Marker: **not verifiable automatically**
+  for the feel.
+
+## Tests cited
+
+These test names were found by reading the `*_test.go` files in the repo.
+They were not run for this checklist.
+
+- `native/screens/compose_test.go`: `TestConfirmGateAndSingleSend`, `TestEditSendOnlyMovesToConfirm`,
+  `TestMouseClickOnConfirmButtonSendsOnce`, `TestReplyPrefillAndCursor`, `TestReplySubjectNoStacking`,
+  `TestEscapeFlow`, `TestDiscardRunsTheBlockedNavigation`, `TestDirtyDraftBlocksEveryWayOut`,
+  `TestCleanComposeLeavesFreely`, `TestWindowCloseAfterDiscardCloses`, `TestDemoComposeEndToEnd`,
+  `TestDemoSenderRecordsAndNeverSendsAnywhere`, `TestComposeTypingDoesNotTriggerGlobalKeys`
+- `native/screens/keymap_test.go`: `TestAccountKeys`, `TestHelpToggleAndClose`,
+  `TestSequenceTimeoutThroughKeys`, `TestStatusKeysSegmentOpensHelp`, `TestHalfPageScroll`
+- `native/screens/links_test.go`: `TestLinkConfirmFlow`
+- `native/screens/reader_test.go`: `TestLinkBarButtons`, `TestLinkBarShrinksPanelsAndEscapeCancels`,
+  `TestLinkBarNeverOffersAHiddenAddress`, `TestDragFromLinkDoesNotAskToOpen`,
+  `TestLinkBarClearedWhenReaderLeft`, `TestSelectionAutoScroll`, `TestSelectionCrossesChunks`,
+  `TestSelectionWordLineAndShiftClick`
+- `native/screens/screens_test.go`: `TestSearchFlow`, `TestStaleSearchResultIsDropped`,
+  `TestSaveAndDeleteFlow`, `TestEscapeClosesSettingsAndOtherKeysDoNothing`, `TestDemoSanity`
+- `native/screens/body_test.go`: `TestClickLinkInRenderedMessage`
+- `native/ui/history_test.go`: `TestUndoByWordAndRedo`, `TestUndoCannotRemovePrefill`
+- `native/ui/textarea_test.go`: `TestTextAreaUndoRedo`, `TestTextAreaCopyCutPaste`,
+  `TestTextAreaIMEComposition`, `TestTextAreaNonASCII`, `TestTextAreaMouseDragSelectsAndDoubleClickSelectsWord`,
+  `TestTextAreaTripleClickSelectsLine`, `TestTextAreaShiftSelection`
+- `native/ui/recipient_test.go`: `TestCtrlBackspaceInInput`
+- `native/theme/theme_test.go`: `TestWatcher`, `TestWatcherBadFromTheStart`, `TestLoadOrDefault`
+- `native/fonts/fallback_test.go`: `TestSystemCJK`, `TestSystemEmoji`
+
+`TestSaveAccountValidation` was looked for and not found, so it is not cited.
+The settings validation item is marked as not verifiable instead.
