@@ -19,7 +19,9 @@ import (
 //
 // Editing keys come from widget.Editor (Gio v0.10.3): arrows, Home/End,
 // ctrl+Home/End, ctrl+arrows (by word), ctrl+Backspace/Delete (by word; the
-// editor drops those two on Linux and Windows, see ctrlWordDelete), shift to select, ctrl+A/C/X/V, ctrl+Z undo and ctrl+shift+Z redo. Tab is not
+// editor drops those two on Linux and Windows, see ctrlWordDelete), shift to select, ctrl+A/C/X/V. ctrl+Z undoes and ctrl+shift+Z or ctrl+Y
+// redoes, a word or a pause at a time, from the TextArea's own history (see
+// history.go). Tab is not
 // taken by the editor: it moves focus to the next widget.
 //
 // Height: the box is gtx.Constraints.Min.Y high when that is set (the compose
@@ -38,14 +40,18 @@ type TextArea struct {
 	ed      widget.Editor
 	click   gesture.Click
 	changed bool
+	hist    history
 }
 
 // Text returns the current content.
 func (t *TextArea) Text() string { return t.ed.Text() }
 
-// SetText replaces the content and puts the caret at the start. The change
-// goes into the undo history, so ctrl+Z can take a prefill away again.
-func (t *TextArea) SetText(s string) { t.ed.SetText(s) }
+// SetText replaces the content and puts the caret at the start. The undo
+// history starts over: ctrl+Z cannot take a prefill away.
+func (t *TextArea) SetText(s string) {
+	t.ed.SetText(s)
+	t.hist.reset()
+}
 
 // Len is the content length in runes.
 func (t *TextArea) Len() int { return t.ed.Len() }
@@ -83,7 +89,10 @@ func (t *TextArea) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	t.ed.LineHeight = th.FontSize
 	t.ed.LineHeightScale = th.LineHeight
 
-	if ctrlWordDelete(gtx, &t.ed) {
+	// Anything set from outside since the last frame is a step of its own.
+	start, end := t.ed.Selection()
+	t.hist.observe(t.ed.Text(), start, end, gtx.Now, true)
+	if editKeys(gtx, &t.ed, &t.hist) {
 		t.changed = true
 	}
 	for {
@@ -93,8 +102,11 @@ func (t *TextArea) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 		}
 		if _, ok := ev.(widget.ChangeEvent); ok {
 			t.changed = true
+			start, end := t.ed.Selection()
+			t.hist.observe(t.ed.Text(), start, end, gtx.Now, false)
 		}
 	}
+	t.hist.selStart, t.hist.selEnd = t.ed.Selection()
 	for {
 		e, ok := t.click.Update(gtx.Source)
 		if !ok {
@@ -120,7 +132,7 @@ func (t *TextArea) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	selM := colorMacro(gtx, WithAlpha(th.Border, 0.4))
 
 	rec := op.Record(gtx.Ops)
-	sh := env.ShaperFor(t.ed.Text())
+	sh := env.ShaperFor(t.hist.last)
 	d := t.ed.Layout(g, sh, env.Font(BodyWeight), th.FontSize, textM, selM)
 	call := rec.Stop()
 	size := image.Pt(W, max(d.Size.Y+pad, gtx.Constraints.Min.Y))

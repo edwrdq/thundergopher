@@ -3,49 +3,16 @@ package ui
 import (
 	"unicode"
 
-	"gioui.org/io/key"
-	"gioui.org/layout"
 	"gioui.org/widget"
 )
 
-// ctrlWordDelete makes ctrl+Backspace and ctrl+Delete delete a word.
-//
-// widget.Editor (Gio v0.10.3) has the word delete, but on Linux and Windows,
-// where key.ModShortcut and key.ModShortcutAlt are both Ctrl, its Ctrl branch
-// returns before it reaches the delete cases, so ctrl+Backspace does nothing.
-// (On macOS ModShortcutAlt is Alt and the editor handles it.) This asks for
-// those two keys first and does the same word rule as the editor: the run of
-// spaces or of non-spaces next to the caret. It reports whether text changed.
-// Call it before ed.Update / ed.Layout in the same frame.
-func ctrlWordDelete(gtx layout.Context, ed *widget.Editor) bool {
-	if key.ModShortcut != key.ModShortcutAlt || !gtx.Focused(ed) {
-		return false
-	}
-	changed := false
-	for {
-		ev, ok := gtx.Event(
-			key.Filter{Focus: ed, Name: key.NameDeleteBackward, Required: key.ModShortcutAlt, Optional: key.ModShift},
-			key.Filter{Focus: ed, Name: key.NameDeleteForward, Required: key.ModShortcutAlt, Optional: key.ModShift},
-		)
-		if !ok {
-			return changed
-		}
-		ke, ok := ev.(key.Event)
-		if !ok || ke.State != key.Press || ed.ReadOnly {
-			continue
-		}
-		dir := -1
-		if ke.Name == key.NameDeleteForward {
-			dir = 1
-		}
-		if deleteWord(ed, dir) {
-			changed = true
-		}
-	}
-}
-
 // deleteWord deletes the selection, or else the word before (dir < 0) or after
-// (dir > 0) the caret.
+// (dir > 0) the caret: the run of spaces or of non-spaces next to it, the rule
+// widget.Editor uses.
+//
+// editKeys calls it because widget.Editor (Gio v0.10.3) has the word delete,
+// but on Linux and Windows, where key.ModShortcut and key.ModShortcutAlt are
+// both Ctrl, its Ctrl branch returns before it reaches the delete cases.
 func deleteWord(ed *widget.Editor, dir int) bool {
 	if ed.SelectionLen() > 0 {
 		return ed.Delete(1) != 0

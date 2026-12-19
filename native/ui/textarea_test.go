@@ -286,29 +286,28 @@ func TestTextAreaCopyCutPaste(t *testing.T) {
 
 func TestTextAreaUndoRedo(t *testing.T) {
 	h := newTA(t, 400, 200)
-	h.typeText("one")
-	h.typeText(" two")
+	h.typeText("one ")
+	h.typeText("two")
 	h.press(key.Name("Z"), sc)
-	if h.ta.Text() != "one" {
+	if h.ta.Text() != "one " {
 		t.Fatalf("undo: %q", h.ta.Text())
 	}
 	h.press(key.Name("Z"), sc|key.ModShift)
 	if h.ta.Text() != "one two" {
 		t.Fatalf("redo (ctrl+shift+z): %q", h.ta.Text())
 	}
-	// ctrl+y is NOT bound by Gio v0.10.3's editor.
 	h.press(key.Name("Z"), sc)
 	h.press(key.Name("Y"), sc)
-	if h.ta.Text() != "one" {
-		t.Fatalf("ctrl+y unexpectedly redid: %q", h.ta.Text())
+	if h.ta.Text() != "one two" {
+		t.Fatalf("redo (ctrl+y): %q", h.ta.Text())
 	}
-	// A prefill is part of the history: undo takes it away again.
+	// A prefill cannot be undone away.
 	h2 := newTA(t, 400, 200)
 	h2.ta.SetText("quoted reply")
 	h2.settle()
 	h2.press(key.Name("Z"), sc)
-	if h2.ta.Text() != "" {
-		t.Logf("undo after SetText left %q", h2.ta.Text())
+	if h2.ta.Text() != "quoted reply" {
+		t.Fatalf("undo of a prefill: %q", h2.ta.Text())
 	}
 }
 

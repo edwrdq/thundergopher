@@ -32,13 +32,22 @@ type Input struct {
 	click     gesture.Click
 	changed   bool
 	submitted bool
+	hist      history // unused for passwords
 }
 
 // Text returns the current content.
 func (in *Input) Text() string { return in.ed.Text() }
 
-// SetText replaces the content.
-func (in *Input) SetText(s string) { in.ed.SetText(s) }
+// SetText replaces the content and starts the undo history over. A password
+// field also gets a fresh editor, which drops the editor's own copy of what
+// was typed.
+func (in *Input) SetText(s string) {
+	if in.Password {
+		in.ed = widget.Editor{}
+	}
+	in.ed.SetText(s)
+	in.hist.reset()
+}
 
 // Focus asks for keyboard focus.
 func (in *Input) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: &in.ed}) }
@@ -64,7 +73,17 @@ func (in *Input) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	in.ed.LineHeight = th.FontSize
 	in.ed.LineHeightScale = th.LineHeight
 
-	if ctrlWordDelete(gtx, &in.ed) {
+	// Passwords get no history: nothing of them is kept here.
+	var hist *history
+	if in.Password {
+		in.hist.reset()
+	} else {
+		hist = &in.hist
+		// Anything set from outside since the last frame is a step of its own.
+		start, end := in.ed.Selection()
+		hist.observe(in.ed.Text(), start, end, gtx.Now, true)
+	}
+	if editKeys(gtx, &in.ed, hist) {
 		in.changed = true
 	}
 	for {
@@ -75,9 +94,16 @@ func (in *Input) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 		switch ev.(type) {
 		case widget.ChangeEvent:
 			in.changed = true
+			if hist != nil {
+				start, end := in.ed.Selection()
+				hist.observe(in.ed.Text(), start, end, gtx.Now, false)
+			}
 		case widget.SubmitEvent:
 			in.submitted = true
 		}
+	}
+	if hist != nil {
+		hist.selStart, hist.selEnd = in.ed.Selection()
 	}
 	for {
 		e, ok := in.click.Update(gtx.Source)
