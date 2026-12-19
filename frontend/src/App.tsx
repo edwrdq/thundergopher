@@ -361,7 +361,11 @@ export default function App() {
       </Panel>
 
       <Panel label="folders" area="folders">
-        <button className="compose" onClick={() => openCompose()}>compose</button>
+        <button className="compose-entry" onClick={() => openCompose()}>
+          <span className="plus">+</span>
+          <span className="folder-name">compose</span>
+          <span className="key-hint">c</span>
+        </button>
         <div className="section-head">mailboxes</div>
         <ul className="list folders">
           {folders.map((f) =>

@@ -117,17 +117,6 @@ body {
 }
 
 
-.compose {
-    width: 100%;
-    margin-bottom: 12px;
-    padding: 6px;
-    background: transparent;
-    color: var(--text-3);
-    border: 1px solid var(--border);
-    font: inherit;
-    cursor: pointer;
-}
-.compose:hover { border-color: var(--border-hover); }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { padding: 4px 8px; cursor: pointer; }
@@ -508,14 +497,34 @@ body {
 .row, .list li {
     transition: background var(--border-hover-transition), border-color var(--border-hover-transition);
 }
-.btn, .compose, .remote-banner button {
+.btn, .compose-entry, .remote-banner button {
     transition: border-color var(--border-hover-transition), background var(--border-hover-transition);
 }
 /* Keyboard focus is always visible; mouse clicks don't draw it. */
-.btn:focus-visible, .compose:focus-visible, .remote-banner button:focus-visible,
+.btn:focus-visible, .compose-entry:focus-visible, .remote-banner button:focus-visible,
 .list li:focus-visible {
     outline: 1px solid var(--border-hover);
     outline-offset: 1px;
 }
 /* Compose keeps its own focus look (border only). */
 .compose-view .btn:focus-visible { outline: none; }
+
+/* ---------- compose entry ---------- */
+/* A list-style row instead of a boxed button, matching the folder list. */
+.compose-entry {
+    display: flex;
+    align-items: center;
+    gap: 1ch;
+    width: 100%;
+    padding: 4px 8px;
+    background: transparent;
+    color: var(--text-3);
+    border: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.compose-entry:hover { background: var(--hover); }
+.compose-entry .plus { color: var(--accent); }
+.compose-entry .key-hint { color: var(--text-4); font-size: var(--fs-sm); }
+.compose-entry + .section-head { margin-top: 8px; }
