@@ -3,9 +3,11 @@ package fonts
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -23,6 +25,28 @@ import (
 // It returns the immutable *Font, not a *Face: a Face holds unsynchronised
 // caches, so every shaper gets its own (see newShaper).
 type Resolver func(r rune, emoji bool) (ft *tfont.Font, family string, ok bool)
+
+// Free says when the loader returns the memory that parsing fonts left behind
+// to the operating system (debug.FreeOSMemory, on the loader goroutine).
+type Free int
+
+const (
+	FreeNever Free = iota
+	FreeFirst      // after the first load that added a font
+	FreeEach       // after every load that added a font (at most maxFallbackFaces times)
+)
+
+// Options are the memory trade-offs of a system Fallback. DefaultOptions is
+// what NewFallback uses; the others exist to be measured against it.
+type Options struct {
+	// HeapTables keeps go-text's heap copies of the large font tables instead
+	// of pointing them at the mapped font file (see mapped.go).
+	HeapTables bool
+	Free       Free
+}
+
+// DefaultOptions is the configuration of the app.
+var DefaultOptions = Options{Free: FreeFirst}
 
 // maxFallbackFaces bounds how many system fonts a session can load, so that one
 // message full of rare scripts cannot load every installed font.
@@ -69,6 +93,8 @@ type Fallback struct {
 	baseFont *tfont.Font
 	resolve  Resolver // nil: no system lookup
 
+	free Free
+
 	// Frame goroutine only.
 	sha  *text.Shaper
 	seen map[request]bool
@@ -80,10 +106,30 @@ type Fallback struct {
 	next       *text.Shaper // built by the worker, not yet handed out
 	loaded     []loadedFont
 	invalidate func()
+	frees      int
+	freeTime   time.Duration
 }
 
 // NewFallback returns a lazy fallback manager over the system fonts.
-func NewFallback() *Fallback { return NewFallbackWith(systemResolver()) }
+func NewFallback() *Fallback {
+	f := NewFallbackWith(nil)
+	f.Configure(DefaultOptions)
+	return f
+}
+
+// Configure gives f the system resolver with the given options. Call it only
+// before the first ShaperFor.
+func (f *Fallback) Configure(o Options) {
+	f.resolve, f.free = systemResolver(o.HeapTables), o.Free
+}
+
+// Freed reports how often the loader returned memory to the system and how long
+// that took in total.
+func (f *Fallback) Freed() (int, time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.frees, f.freeTime
+}
 
 // NewFallbackNoSystem never looks anything up. Use it for deterministic output.
 func NewFallbackNoSystem() *Fallback { return NewFallbackWith(nil) }
@@ -194,7 +240,24 @@ func (f *Fallback) work() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// loaded is written only here, so this goroutine may read it unlocked.
-	for len(f.queue) > 0 {
+	added := false
+	for {
+		if len(f.queue) == 0 {
+			// The queue has drained. Parsing left garbage behind; return it
+			// now rather than when the runtime gets round to it.
+			if !added || f.free == FreeNever || (f.free == FreeFirst && f.frees > 0) {
+				break
+			}
+			added = false
+			f.mu.Unlock()
+			start := time.Now()
+			debug.FreeOSMemory()
+			took := time.Since(start)
+			f.mu.Lock()
+			f.frees++
+			f.freeTime += took
+			continue // more may have been queued meanwhile
+		}
 		batch := f.queue
 		f.queue = nil
 		f.mu.Unlock()
@@ -229,6 +292,7 @@ func (f *Fallback) work() {
 			continue
 		}
 		f.loaded, f.next = loaded, sha
+		added = true
 		if fn := f.invalidate; fn != nil {
 			f.mu.Unlock()
 			fn()
@@ -290,9 +354,17 @@ func (quietLogger) Printf(string, ...any) {}
 // systemResolver reads the system font index on first use (fontscan caches it
 // on disk) and resolves fonts from it. Like any Resolver it is not safe for
 // concurrent use.
-func systemResolver() Resolver {
+//
+// Unless heapTables is set, a found font is loaded again by loadMapped and the
+// FontMap, which holds fontscan's heap copy of it, is dropped.
+func systemResolver(heapTables bool) Resolver {
 	var fm *fontscan.FontMap
 	var failed bool
+	type found struct {
+		font *tfont.Font
+		name string
+	}
+	mapped := map[fontscan.Location]found{}
 	return func(r rune, emoji bool) (*tfont.Font, string, bool) {
 		if fm == nil && !failed {
 			systemScans.Add(1)
@@ -319,11 +391,26 @@ func systemResolver() Resolver {
 			if _, ok := face.Font.NominalGlyph(r); !ok {
 				continue
 			}
+			loc := fm.FontLocation(face.Font)
 			name, _ := fm.FontMetadata(face.Font)
 			if name == "" {
-				name = fm.FontLocation(face.Font).File
+				name = loc.File
 			}
-			return face.Font, name, true
+			if heapTables {
+				return face.Font, name, true
+			}
+			// The same *Font for the same face, so that it is loaded once.
+			have, ok := mapped[loc]
+			if !ok {
+				ft, err := loadMapped(loc.File, int(loc.Index))
+				if err != nil {
+					return face.Font, name, true
+				}
+				have = found{ft, name}
+				mapped[loc] = have
+			}
+			fm = nil
+			return have.font, have.name, true
 		}
 		return nil, "", false
 	}
