@@ -1,0 +1,247 @@
+# Native UI: NVIDIA EGL libraries on a hybrid laptop
+
+Question: why do the NVIDIA EGL libraries get mapped when Mesa does the
+rendering, and what supported ways exist to stop it?
+
+Short answer: libglvnd (`libEGL.so.1`) loads every installed EGL vendor
+library at the first EGL call. Gio does not choose a vendor. The cost is
+about 26 MB PSS. Setting `__EGL_VENDOR_LIBRARY_FILENAMES` to the Mesa json,
+before Gio's first EGL call, removes it. It is safe only where Mesa is the
+GPU driver that actually works.
+
+All numbers below are measured on this machine (Intel Raptor Lake-P UHD on
+i915 plus NVIDIA AD106M, nvidia-utils 620.73.04, mesa 26.3.1, libglvnd
+1.7.0, Wayland session with XWayland). Idle 8 s, 3 runs, median by PSS. No
+window contents were read.
+
+## Mechanism
+
+1. Gio (`internal/egl/egl.go`, v0.10.3) calls the legacy `eglGetDisplay`
+   with the native display pointer: a `wl_display*` on Wayland, an X11
+   `Display*` on X11. If that returns `EGL_NO_DISPLAY` it retries with
+   `EGL_DEFAULT_DISPLAY`. It never calls `eglGetPlatformDisplay`, never
+   passes `EGL_PLATFORM_WAYLAND_KHR`/`EGL_PLATFORM_X11_KHR`, and never
+   queries `EGL_EXTENSIONS` with `EGL_NO_DISPLAY`. It only queries
+   extensions on the initialized display.
+2. `libEGL.so.1` is libglvnd, not a driver. It is linked at build time, so
+   it is mapped at process start. But it has only two init-array entries
+   and loads no vendor then. It reads the vendor list lazily, at the first
+   EGL call that needs a vendor. The env vars `__EGL_VENDOR_LIBRARY_FILENAMES`
+   and `__EGL_VENDOR_LIBRARY_DIRS` are read at that moment (see
+   "Env var timing"). Default dirs are `/etc/glvnd/egl_vendor.d` and
+   `/usr/share/glvnd/egl_vendor.d` (strings in `libEGL.so.1`).
+3. At that point glvnd `dlopen`s every `*.json` ICD it finds, to learn each
+   vendor's function table. Here that is `libEGL_mesa.so.0` (from
+   `50_mesa.json`, package `mesa`) and `libEGL_nvidia.so.0` (from
+   `10_nvidia.json`, package `nvidia-utils`). Loading `libEGL_nvidia`
+   pulls its dependencies: `libnvidia-eglcore`, `libnvidia-glsi`,
+   `libnvidia-gpucomp`, `libnvidia-egl-gbm`, `-wayland`, `-wayland2`,
+   `-xcb`, `-xlib`. That is about 26 MB PSS.
+4. Then glvnd picks the vendor for the display. `libEGL.so.1` contains the
+   string `wl_display_interface`, so it guesses the platform from the
+   pointer (a `wl_display` starts with a pointer to that interface). It
+   asks the vendors in order. Mesa answers, so Mesa renders. NVIDIA stays
+   mapped but unused.
+
+So the extra load is a side effect of "load all vendors, then pick", not of
+anything Gio asks for. NVIDIA's library is loaded because it is listed, not
+because the display is on NVIDIA.
+
+Not verified from source: I have no libglvnd source on this machine. Steps 3
+and 4 are from the binary (strings, `readelf`) plus behaviour. Whether
+glvnd also loads all vendors to build the client extension string is not
+tested. It does not matter here: the first call already loads them.
+
+### Env var timing (measured)
+
+Throwaway variant of `native-blank` that calls `os.Setenv` at different
+points. Go's `os.Setenv` also calls C `setenv` under cgo, so glvnd sees it.
+
+| Where `__EGL_VENDOR_LIBRARY_FILENAMES` is set | NVIDIA libs mapped |
+| --- | --- |
+| not set | yes |
+| Go `init()` | no |
+| start of `main()` | no |
+| after `app.Window` creation, in the window goroutine | no |
+| in the first `FrameEvent`, before `e.Frame()` | no |
+| after the first `e.Frame()` returned | yes (too late) |
+
+Conclusion: glvnd reads the variable lazily at the first EGL call, which in
+Gio is inside the first `e.Frame()` (the context is created then). Setting
+it in `main()` before `app.Main()` is safe and has margin.
+
+## Measurements: native-blank
+
+PSS of "NVIDIA libs" is the sum over mappings whose file name contains
+"nvidia". "Mesa/GL" is libgallium, libLLVM, libEGL, libGLdispatch,
+libGLESv2, libdrm and friends. Sizes in MB (kB / 1000, rounded).
+
+| Case | RSS | PSS | USS | NVIDIA libs PSS | Mesa/GL PSS | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1. Wayland, default | 209.0 | 70.4 | 43.3 | 26.2 | 15.0 | works |
+| 1. X11 (unset `WAYLAND_DISPLAY`), default | 206.8 | 67.7 | 40.5 | 26.2 | 15.0 | works |
+| 2. Wayland, `__EGL_VENDOR_LIBRARY_FILENAMES`=mesa json | 110.2 | 44.2 | 38.0 | 0 | 15.0 | works |
+| 2. X11, same | 105.8 | 39.4 | 33.1 | 0 | 15.0 | works |
+| 3. Wayland, `__EGL_VENDOR_LIBRARY_DIRS` = dir with only mesa json | 108.2 | 42.2 | 36.0 | 0 | 15.0 | works |
+| 3. X11, same | 105.9 | 39.4 | 33.1 | 0 | 15.0 | works |
+| 4. Wayland, `os.Setenv` in `init()` | 106.8 | 40.9 | 34.8 | 0 | 15.0 | works |
+| 4. X11, `os.Setenv` in `init()` | 105.9 | 39.5 | 33.2 | 0 | 15.1 | works |
+| 4. Wayland, `os.Setenv` at start of `main()` | 108.0 | 42.1 | 35.9 | 0 | 15.0 | works |
+| 4. X11, same | 105.9 | 39.5 | 33.1 | 0 | 15.0 | works |
+| 4. Wayland, set after window creation | 108.0 | 42.1 | 35.9 | 0 | 15.0 | works |
+| 4. Wayland, set in first `FrameEvent` | 107.9 | 42.0 | 35.8 | 0 | 15.0 | works |
+| 4. Wayland, set after first `e.Frame()` | 209.1 | 70.4 | 43.2 | 26.2 | 15.1 | no effect |
+| 5. Wayland, `__GLX_VENDOR_LIBRARY_NAME=mesa` | 207.9 | 69.5 | 42.4 | 26.2 | 15.0 | no effect |
+| 5. Wayland, `DRI_PRIME=0` | 209.0 | 70.4 | 43.3 | 26.2 | 15.0 | no effect |
+| 5. Wayland, `__NV_PRIME_RENDER_OFFLOAD=1` | 183.4 | 67.3 | 42.6 | 32.0 | 12.7 | changes the renderer, see below |
+| 5. Wayland, mesa json + `DRI_PRIME=1` | 140.6 | 80.7 | 73.4 | 0 | 35.7 | works, but llvmpipe |
+| 5. Wayland, mesa json + `DRI_PRIME=pci-0000_01_00_0` | 138.7 | 78.8 | 71.4 | 0 | 35.7 | works, but llvmpipe |
+| 6. Wayland, `LIBGL_ALWAYS_SOFTWARE=1` | 241.3 | 108.8 | 80.6 | 26.2 | 35.6 | works (llvmpipe), NVIDIA still mapped |
+| 6. X11, `LIBGL_ALWAYS_SOFTWARE=1` | 215.4 | 84.2 | 57.8 | 26.2 | 18.8 | works (llvmpipe), NVIDIA still mapped |
+| 6. Wayland, software + mesa json | 140.6 | 80.7 | 73.3 | 0 | 35.6 | works (llvmpipe) |
+| Risk. Wayland, nvidia json only | - | - | - | - | - | fails: `eglGetDisplay failed: 0x3000` |
+| Risk. X11, nvidia json only | - | - | - | - | - | fails: `eglGetDisplay failed: 0x3000` |
+| Risk. Wayland, json path missing | - | - | - | - | - | fails: `eglGetDisplay failed: 0x300c` |
+| `EGL_PLATFORM=wayland` | 209.1 | 70.5 | 43.4 | 26.2 | 15.1 | no effect |
+
+The anonymous (Go plus driver heap) share also drops by about 2 MB with
+Mesa only, and USS drops from 43 to 35 MB. The PSS saving is 26 to 28 MB
+on Wayland and 28 MB on X11.
+
+Notes on option 5:
+
+- `__GLX_VENDOR_LIBRARY_NAME` is for GLX vendor selection. It has no effect
+  on EGL. Confirmed, no change.
+- `DRI_PRIME=0` has no effect on vendor loading. With only Mesa allowed,
+  `DRI_PRIME=1` makes Mesa try the NVIDIA device. There is no Mesa driver
+  for it (no nouveau here), Mesa prints "failed to create dri2 screen"
+  and falls back to llvmpipe (`libLLVM` is mapped). PSS goes up by 37 MB.
+- `__NV_PRIME_RENDER_OFFLOAD=1` shifted things (more NVIDIA, less Mesa
+  heap, lower RSS). It likely makes NVIDIA the renderer. I did not confirm
+  the active renderer with a GL query. Not a way to save memory.
+
+## Measurements: full app (`thundergopher-native -demo`)
+
+Wayland, 3 runs, median.
+
+| Case | RSS | PSS | USS | NVIDIA libs PSS |
+| --- | --- | --- | --- | --- |
+| Default | 237.2 | 98.5 | 71.4 | 26.2 |
+| `__EGL_VENDOR_LIBRARY_FILENAMES`=mesa json | 136.0 | 69.8 | 63.6 | 0 |
+
+Saving: 28.6 MB PSS (29%), 101 MB RSS. Against the 345 MB PSS Wails app
+(not re-measured): 3.5x lighter by default, 4.9x with Mesa only.
+
+## Gio build tags
+
+`nowayland` and `nox11` only remove a windowing driver. They do not touch
+EGL vendor selection: both paths call the same `egl.NewContext` and the
+same `eglGetDisplay`. The earlier baseline in `docs/native.md` shows
+`nowayland` at the same PSS as unset `WAYLAND_DISPLAY`. `novulkan` and
+`noopengl` only remove a renderer backend. There is no Gio API or tag to
+pick an EGL vendor, and no `GIORENDERER` in v0.10.3.
+
+## Risks of forcing Mesa
+
+- NVIDIA-only desktop (proprietary driver): the mesa package is still
+  installed on most distros (here `libglvnd` depends on `mesa`). Mesa's EGL
+  would be forced, find no usable GPU driver, and fall back to llvmpipe
+  (software, +PSS and CPU) or fail. This is a regression for those users.
+- Forcing NVIDIA only fails here with `eglGetDisplay failed: 0x3000` on
+  both Wayland and X11. Cause not investigated. Likely the NVIDIA vendor
+  does not accept the legacy `eglGetDisplay` pointer on this setup. Do not
+  use it, and note that a pure-NVIDIA machine may rely on glvnd trying
+  both vendors in order.
+- A bad path (missing json) fails with 0x300c. Always check the file exists.
+- Hybrid laptop where the compositor runs on NVIDIA (rare, dGPU-only mode):
+  Mesa-only would give llvmpipe.
+- `DRI_PRIME=1` plus Mesa only gives llvmpipe on this machine (no nouveau).
+- Setting the variable in the app also overrides a value the user set. The
+  code below respects an existing value.
+- Child processes inherit it. The app starts none that use GL.
+
+## What a normal machine does by default
+
+Package facts from this machine (`pacman -Qo`): `50_mesa.json` is owned by
+`mesa`; `10_nvidia.json` is owned by `nvidia-utils`; `libEGL.so.1` is
+owned by `libglvnd`.
+
+(a) Intel or AMD only: only `50_mesa.json` exists (no nvidia-utils). glvnd
+loads `libEGL_mesa` only. No NVIDIA libs. This is the "Mesa only" row, so
+the app costs about 40 MB PSS for a blank window and about 65 to 70 MB for
+the full app (estimate: same Mesa stack as measured here; iris/radeonsi
+drivers differ slightly in size).
+
+(b) NVIDIA-only desktop: `10_nvidia.json` exists, and `50_mesa.json` also
+exists if mesa is installed (it usually is, as a glvnd dependency on Arch,
+and commonly elsewhere). glvnd loads both; NVIDIA renders. The Mesa stack
+is mapped but mostly unused. Expected cost: similar to the default row
+here, with NVIDIA doing the work (estimate, not measured: no such machine
+here). The saving there would be the Mesa libs, but forcing NVIDIA-only
+failed on this machine, so there is no safe cheap fix.
+
+(c) Hybrid laptop (this machine, and typical Optimus laptops): both json
+files exist, Mesa renders on the iGPU, NVIDIA libs are mapped for nothing.
+This is the only case where the 26 MB is wasted and the fix is safe.
+
+## Recommendation
+
+Do nothing by default. Do not set the variable unconditionally: it breaks
+or slows NVIDIA-only machines. Document it for hybrid-laptop users:
+
+```
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json thundergopher-native
+```
+
+(The path can differ per distro. Debian uses the same dir.) A `.desktop`
+file `Exec=env __EGL_VENDOR_LIBRARY_FILENAMES=... thundergopher-native`
+works too.
+
+If the saving is wanted automatically, use an opt-in or a conservative
+guard. The guard below sets it only when all of these hold: the user has
+not set either vendor variable, the Mesa json exists, and the primary
+(first) DRM card is Intel or AMD. It is a heuristic. It cannot see which
+GPU the compositor uses, so a user in dGPU-only mode would get llvmpipe.
+That is why I recommend opt-in (environment variable
+`THUNDERGOPHER_MESA_ONLY=1`), not automatic. Exact code for either, to put
+at the top of `main()` in `cmd/thundergopher-native/main.go`, before
+`app.Main()` and before any window is created:
+
+```go
+// preferMesaEGL stops libglvnd from mapping the NVIDIA EGL libraries
+// (about 26 MB PSS) on hybrid Intel/AMD + NVIDIA laptops. It must run
+// before Gio's first EGL call (the first e.Frame). Opt-in only.
+func preferMesaEGL() {
+	if os.Getenv("THUNDERGOPHER_MESA_ONLY") != "1" {
+		return
+	}
+	if os.Getenv("__EGL_VENDOR_LIBRARY_FILENAMES") != "" ||
+		os.Getenv("__EGL_VENDOR_LIBRARY_DIRS") != "" {
+		return // the user already chose
+	}
+	const mesa = "/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+	if _, err := os.Stat(mesa); err != nil {
+		return
+	}
+	os.Setenv("__EGL_VENDOR_LIBRARY_FILENAMES", mesa)
+}
+```
+
+Automatic variant (not recommended): drop the opt-in check, and add a
+check that `/sys/class/drm/card0/device/vendor` reads `0x8086` (Intel) or
+`0x1002` (AMD). Card numbering is not guaranteed to match the compositor's
+GPU, so this stays a guess.
+
+## Uncertain
+
+- libglvnd internals (vendor-load timing, platform guess, order of vendor
+  tries) are inferred from the binary and measured behaviour, not read from
+  source.
+- Why the NVIDIA-only case fails on X11 too is not known.
+- The active renderer under `__NV_PRIME_RENDER_OFFLOAD=1` was not queried.
+- Cases (a) and (b) are reasoning plus package facts, not measured.
+- The numbers are for the blank window and the demo app, on one machine.
+
+Scratch artifacts (throwaway, not in the repo):
+`/tmp/claude-1000/s/075776306902/scratchpad/egl/` (variant `main.go`,
+`m.py` measurement script, raw output `all2.out`).
