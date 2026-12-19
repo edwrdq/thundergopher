@@ -66,6 +66,12 @@ function safeHtml(html: string, allowRemote: boolean) {
   return `<meta http-equiv="Content-Security-Policy" content="${policy}">` + fitStyle + html;
 }
 
+// Panel labels are drawn by CSS from data-label and can't ellipsize, so
+// long text is cut here.
+function clip(s: string, n = 40) {
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
 const isField = (t: EventTarget) =>
   t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
 
@@ -214,6 +220,14 @@ export default function App() {
   const activeAccount = accounts?.find((a) => a.email === active);
   const unreadCount = useMemo(() => mails.filter((m) => m.Unread).length, [mails]);
 
+  // Live panel labels, system24 style ("Online — 812").
+  const listLabel = (() => {
+    const base = q ? `results: ${clip(q, 24)}` : "inbox";
+    if (!active || (loading && mails.length === 0)) return base;
+    return `${base} — ${mails.length}` + (unreadCount ? ` · ${unreadCount} new` : "");
+  })();
+  const readerLabel = msg ? `message — ${clip(msg.Subject || "(no subject)")}` : "message";
+
   const busyText = opening ? "opening..." : loading ? (q ? "searching..." : "loading...") : "";
 
   const move = (i: number) => setCursor(Math.max(0, Math.min(mails.length - 1, i)));
@@ -347,7 +361,7 @@ export default function App() {
         </ul>
       </Panel>
 
-      <Panel label={q ? `results: ${q}` : "inbox"} area="mail" focused={focusArea === "mail"}>
+      <Panel label={listLabel} area="mail" focused={focusArea === "mail"}>
         {accounts === null && <p className="muted">loading accounts...</p>}
         {accountsError && <p className="error">couldn't load accounts: {accountsError}</p>}
         {accounts !== null && !accountsError && accounts.length === 0 && (
@@ -384,7 +398,7 @@ export default function App() {
       </Panel>
 
       {view === "compose" ? (
-        <Panel label="compose" area="reader" focused={focusArea === "reader"}>
+        <Panel label={composeInit ? "compose — reply" : "compose"} area="reader" focused={focusArea === "reader"}>
           <div
             onFocusCapture={(e) => { if (isField(e.target)) setMode("INSERT"); }}
             onBlurCapture={() => setMode("NORMAL")}
@@ -420,7 +434,7 @@ export default function App() {
           </div>
         </Panel>
       ) : (
-        <Panel label="message" area="reader">
+        <Panel label={readerLabel} area="reader">
           {msgError ? (
             <p className="error">
               {mailErrorText(msgError).replace("load mail", "open email")}
