@@ -16,6 +16,9 @@ type Segment struct {
 	// Swatch shows the colour of account Acct before the text.
 	Swatch bool
 	Acct   int
+	// Click makes the segment a button (the "? keys" hint): hovering lifts
+	// its text to Text3 and shows a hand; read Click.Clicked after the frame.
+	Click *Hit
 }
 
 // StatusLine is .status: a mode block and a message on the left, segments
@@ -128,7 +131,10 @@ func (s StatusLine) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 			off := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
 			g := gtx
 			g.Constraints = layout.Constraints{Max: image.Pt(widths[i], lh)}
-			s.segment(g, env, seg)
+			d := s.segment(g, env, seg)
+			if seg.Click != nil {
+				seg.Click.Add(g, d.Size, false, true)
+			}
 			off.Pop()
 			x += widths[i]
 		}
@@ -149,8 +155,12 @@ func (s StatusLine) segment(gtx layout.Context, env *Env, seg Segment) layout.Di
 			layout.Rigid(layout.Spacer{Width: pxDp(gtx, ch)}.Layout),
 		)
 	}
+	col := th.Text3
+	if seg.Click != nil && !seg.Click.Hovered() {
+		col = th.Text4
+	}
 	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return env.Text(gtx, seg.Text, size, BodyWeight, th.Text3)
+		return env.Text(gtx, seg.Text, size, BodyWeight, col)
 	}))
 	if seg.Muted != "" {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
