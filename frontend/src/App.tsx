@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
+import Row from "./Row";
 import AccountsSettings from "./AccountsSettings";
 import Compose from "./Compose";
 import Idle from "./Idle";
@@ -313,23 +314,9 @@ export default function App() {
     return () => { stale = true; };
   }, [selected, active]);
 
-  // One mail row; `i` is the message's index in `mails` (dividers excluded).
-  const renderRow = (m: Summary, i: number) => (
-    <div
-      key={m.UID}
-      ref={(el) => { rowRefs.current[i] = el; }}
-      className={"row" + (m.Unread ? " unread" : "") + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
-      onClick={() => { setCursor(i); setSelected(m.UID); setView("mail"); }}
-    >
-      <div className="row-top">
-        <span className="from">
-          {active && m.FromAddr.toLowerCase() === active.toLowerCase() ? "me" : m.From}
-        </span>
-        <span className="date">{shortDate(String(m.Date))}</span>
-      </div>
-      <span className="subject">{m.Subject}</span>
-    </div>
-  );
+  // Stable (state setters and a ref only) so memoized rows don't re-render.
+  const pickRow = useCallback((i: number, uid: number) => { setCursor(i); setSelected(uid); setView("mail"); }, []);
+  const registerRow = useCallback((i: number, el: HTMLDivElement | null) => { rowRefs.current[i] = el; }, []);
 
   return (
     <div
@@ -422,7 +409,19 @@ export default function App() {
         {listItems.map((x) => x.kind === "divider"
           // Not focusable and not in `mails`, so j/k, gg/G and n/total skip it.
           ? <div key={`d-${x.label}`} className="divider" role="separator" aria-hidden="true">{x.label}</div>
-          : renderRow(x.item, x.index))}
+          : (
+            <Row
+              key={x.item.UID}
+              m={x.item}
+              index={x.index}
+              active={active}
+              isCursor={x.index === cursor}
+              isSelected={x.item.UID === selected}
+              onPick={pickRow}
+              register={registerRow}
+              dateText={shortDate}
+            />
+          ))}
       </Panel>
 
       {view === "compose" ? (
