@@ -15,7 +15,7 @@ func (t *ThemeService) ThemesDir() (string, error) {
 		return "", err
 	}
 	dir := filepath.Join(base, "thundergopher", "themes")
-	if err := os.MkdirAll(dir, 0o7555); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	return dir, nil
