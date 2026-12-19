@@ -66,7 +66,7 @@ export default function Compose({ accounts, active, closeRef, contacts, initial,
   }, [step]);
 
   if (accounts.length === 0) {
-    return <p className="muted">add an account in settings first</p>;
+    return <p className="muted">no accounts yet · gs opens settings</p>;
   }
 
   const recipients = to.split(/[,;]/).map((s) => s.trim()).filter(Boolean);

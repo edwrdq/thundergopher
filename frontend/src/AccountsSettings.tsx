@@ -138,7 +138,7 @@ export default function AccountsSettings({ accounts, active, onUse, onSaved, onD
       <section className="panel" data-label="accounts">
         <div className="panel-body">
           {accounts.length === 0 ? (
-            <p className="muted">no accounts yet. add one below.</p>
+            <p className="muted">no accounts yet · add one below</p>
           ) : (
             <ul className="list accounts">
               {accounts.map((a, i) => (

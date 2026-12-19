@@ -398,7 +398,7 @@ export default function App() {
         {accountsError && <p className="error">couldn't load accounts: {accountsError}</p>}
         {accounts !== null && !accountsError && accounts.length === 0 && (
           <p className="muted">
-            no accounts yet.{" "}
+            no accounts yet ·{" "}
             <button className="btn" onClick={() => setView("settings")}>open settings (gs)</button>
           </p>
         )}
@@ -410,7 +410,11 @@ export default function App() {
           </p>
         )}
         {loading && mails.length === 0 && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
-        {!loading && !error && q && mails.length === 0 && <p className="muted">no matches</p>}
+        {!loading && !error && active && mails.length === 0 && (
+          <p className="muted">
+            {q ? `no matches for '${clip(q, 30)}' · / edits the search` : "no mail in the last 14 days"}
+          </p>
+        )}
         {listItems.map((x) => x.kind === "divider"
           // Not focusable and not in `mails`, so j/k, gg/G and n/total skip it.
           ? <div key={`d-${x.label}`} className="divider" role="separator" aria-hidden="true">{x.label}</div>
@@ -463,7 +467,7 @@ export default function App() {
             </p>
           ) : !msg ? (
             selected !== null ? (
-              <p className="muted">loading...</p>
+              <p className="muted">opening...</p>
             ) : (
               <Idle
                 account={activeAccount}
