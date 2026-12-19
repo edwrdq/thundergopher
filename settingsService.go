@@ -14,6 +14,9 @@ func (s *SettingsService) Accounts() ([]config.Account, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.Accounts == nil {
+		return []config.Account{}, nil
+	}
 	return cfg.Accounts, nil
 }
 
