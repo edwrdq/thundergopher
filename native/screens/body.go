@@ -4,6 +4,8 @@ import (
 	"image"
 	"io"
 	"math"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -16,12 +18,14 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
+	"github.com/go-text/typesetting/segmenter"
 	"golang.org/x/image/math/fixed"
 )
 
@@ -359,10 +363,18 @@ type bodySelection struct {
 	scrolled     time.Time   // last automatic scroll step
 	click        gesture.Click
 	drag         gesture.Drag
+	// upper says that head, at a soft wrap, is the end of the upper line and
+	// not the start of the lower one: the two are the same rune offset.
+	// hitUpper is that answer for the last posAt.
+	upper, hitUpper bool
+	// goal is the column (x in the chunk) that Up and Down aim for.
+	goal    fixed.Int26_6
+	hasGoal bool
 }
 
 func (s *bodySelection) clear() {
 	s.anchor, s.head, s.dragging = bodyPos{}, bodyPos{}, false
+	s.upper, s.hasGoal = false, false
 }
 
 // add registers the selection's input area in the current clip.
@@ -400,6 +412,7 @@ func (s *bodySelection) within(ci int) (start, end int, ok bool) {
 // posAt is the body position under p, from the rows of the last frame.
 func (a *App) posAt(gtx layout.Context, p image.Point) (bodyPos, bool) {
 	r := &a.reader
+	r.sel.hitUpper = false
 	for i, row := range r.rows {
 		if p.Y >= row.top+row.height && i < len(r.rows)-1 {
 			continue
@@ -413,7 +426,15 @@ func (a *App) posAt(gtx layout.Context, p image.Point) (bodyPos, bool) {
 		}
 		gtx.Constraints = r.rowW
 		a.shapeChunk(gtx, row.chunk)
-		return bodyPos{row.chunk, min(n, r.glyphs.runeAt(p.X, p.Y-row.top))}, true
+		at := min(n, r.glyphs.runeAt(p.X, p.Y-row.top))
+		lines := r.glyphs.lines()
+		for i, l := range lines {
+			if p.Y-row.top < l.bottom || i == len(lines)-1 {
+				r.sel.hitUpper = l.soft && at == l.end
+				break
+			}
+		}
+		return bodyPos{row.chunk, at}, true
 	}
 	return bodyPos{}, false
 }
@@ -440,12 +461,13 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 		}
 		gtx.Execute(key.FocusCmd{Tag: s})
 		s.dragging, s.pointer = false, e.Position
+		s.upper, s.hasGoal = s.hitUpper, false
 		switch {
 		case e.Modifiers == key.ModShift:
 			s.head = p
 		case e.NumClicks == 2:
 			txt := []rune(a.msg.blocks[p.chunk].text)
-			s.anchor, s.head = p, p
+			s.anchor, s.head, s.upper = p, p, false
 			for s.anchor.rune > 0 && !unicode.IsSpace(txt[s.anchor.rune-1]) {
 				s.anchor.rune--
 			}
@@ -454,7 +476,7 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 			}
 		case e.NumClicks >= 3:
 			txt := []rune(a.msg.blocks[p.chunk].text)
-			s.anchor, s.head = p, p
+			s.anchor, s.head, s.upper = p, p, false
 			for s.anchor.rune > 0 && txt[s.anchor.rune-1] != '\n' {
 				s.anchor.rune--
 			}
@@ -478,7 +500,7 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 		case pointer.Drag, pointer.Release:
 			s.pointer = e.Position.Round()
 			if p, ok := a.posAt(gtx, s.pointer); ok {
-				s.head = p
+				s.head, s.upper, s.hasGoal = p, s.hitUpper, false
 			}
 			s.dragging = e.Kind == pointer.Drag
 		case pointer.Cancel:
@@ -488,7 +510,7 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 	if s.dragging {
 		// The text may have scrolled under a pointer that did not move.
 		if p, ok := a.posAt(gtx, s.pointer); ok {
-			s.head = p
+			s.head, s.upper = p, s.hitUpper
 		}
 		edge, d := gtx.Dp(8), 0
 		switch {
@@ -512,6 +534,18 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 			key.Filter{Focus: s, Name: "C", Required: key.ModShortcut},
 			key.Filter{Focus: s, Name: "X", Required: key.ModShortcut},
 			key.Filter{Focus: s, Name: "A", Required: key.ModShortcut},
+			// Extending the selection, as widget.Selectable did: with the
+			// word modifier by word. Only asked for while the body has focus,
+			// and none of these are in the keymap.
+			key.Filter{Focus: s, Name: key.NameLeftArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
+			key.Filter{Focus: s, Name: key.NameRightArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
+			key.Filter{Focus: s, Name: key.NameUpArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
+			key.Filter{Focus: s, Name: key.NameDownArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
+			// Home and End also without Shift, as in widget.Selectable.
+			key.Filter{Focus: s, Name: key.NameHome, Optional: key.ModShift},
+			key.Filter{Focus: s, Name: key.NameEnd, Optional: key.ModShift},
+			key.Filter{Focus: s, Name: key.NameHome, Required: key.ModShift | key.ModShortcut},
+			key.Filter{Focus: s, Name: key.NameEnd, Required: key.ModShift | key.ModShortcut},
 		)
 		if !ok {
 			break
@@ -520,7 +554,10 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		if ke.Name == "A" {
+		if ke.Name != "A" && ke.Name != "C" && ke.Name != "X" {
+			a.moveSelection(gtx, h, ke)
+		} else if ke.Name == "A" {
+			s.upper, s.hasGoal = false, false
 			if n := len(a.msg.blocks); n > 0 {
 				s.anchor = bodyPos{}
 				s.head = bodyPos{n - 1, utf8.RuneCountInString(a.msg.blocks[n-1].text)}
@@ -562,4 +599,393 @@ func (a *App) selectedText() string {
 		}
 	}
 	return b.String()
+}
+
+// ---- keyboard selection ----
+
+// The keys do what widget.Selectable's do (Gio v0.10.3 widget/selectable.go,
+// processKey and command, and widget/text.go, MoveLines, MoveLineStart,
+// MoveLineEnd and MoveWord), over the chunks on screen: a collapsed quote is
+// stepped over, and chunks are joined by one newline, as in selectedText. Only
+// the chunks the moving end is in are shaped.
+
+// shown reports whether chunk ci is on a row: not in a collapsed quote.
+func (a *App) shown(ci int) bool {
+	parts := a.msg.parts
+	pi := sort.Search(len(parts), func(i int) bool { return parts[i].end > ci })
+	return pi < len(parts) && (!parts[pi].collapsible() || a.reader.expanded[pi])
+}
+
+// nextShown is the nearest shown chunk after (dir 1) or before (-1) ci.
+func (a *App) nextShown(ci, dir int) (int, bool) {
+	for ci += dir; ci >= 0 && ci < len(a.msg.blocks); ci += dir {
+		if a.shown(ci) {
+			return ci, true
+		}
+	}
+	return 0, false
+}
+
+// chunkRunes is the runes of a chunk and its grapheme cluster boundaries,
+// found for a window at a time.
+type chunkRunes struct {
+	r      []rune
+	lo, hi int
+	bound  []bool // bound[i-lo]: a cluster starts at rune i
+}
+
+// sureBoundary reports a boundary that needs no look at the neighbours: the
+// ends of the text, beside a newline, or between two ASCII runes (the body has
+// no carriage returns).
+func (c *chunkRunes) sureBoundary(i int) bool {
+	return i <= 0 || i >= len(c.r) || c.r[i-1] == '\n' || c.r[i] == '\n' || c.r[i-1] < 0x80 && c.r[i] < 0x80
+}
+
+// boundary reports whether a grapheme cluster starts at rune i.
+func (c *chunkRunes) boundary(i int) bool {
+	if c.sureBoundary(i) {
+		return true
+	}
+	if i <= c.lo || i >= c.hi {
+		c.lo, c.hi = i-1, i+1
+		for !c.sureBoundary(c.lo) {
+			c.lo--
+		}
+		for !c.sureBoundary(c.hi) {
+			c.hi++
+		}
+		c.bound = make([]bool, c.hi-c.lo)
+		var seg segmenter.Segmenter
+		seg.Init(c.r[c.lo:c.hi])
+		for it := seg.GraphemeIterator(); it.Next(); {
+			c.bound[it.Grapheme().Offset] = true
+		}
+	}
+	return c.bound[i-c.lo]
+}
+
+// mover moves the selection's head for one key press.
+type mover struct {
+	a     *App
+	gtx   layout.Context
+	runes map[int]*chunkRunes
+}
+
+func (m *mover) chunk(ci int) *chunkRunes {
+	c := m.runes[ci]
+	if c == nil {
+		c = &chunkRunes{r: []rune(m.a.msg.blocks[ci].text)}
+		m.runes[ci] = c
+	}
+	return c
+}
+
+// peek is the rune after p (dir 1) or before it (-1), if there is one.
+func (m *mover) peek(p bodyPos, dir int) (rune, bool) {
+	txt := m.chunk(p.chunk).r
+	i := p.rune
+	if dir < 0 {
+		i--
+	}
+	if i >= 0 && i < len(txt) {
+		return txt[i], true
+	}
+	_, ok := m.a.nextShown(p.chunk, dir)
+	return '\n', ok
+}
+
+// step moves p by one grapheme cluster; at the edge of a chunk that is the
+// newline to the next shown one.
+func (m *mover) step(p bodyPos, dir int) bodyPos {
+	c := m.chunk(p.chunk)
+	if dir > 0 && p.rune < len(c.r) || dir < 0 && p.rune > 0 {
+		p.rune += dir
+		for !c.boundary(p.rune) {
+			p.rune += dir
+		}
+		return p
+	}
+	ci, ok := m.a.nextShown(p.chunk, dir)
+	if !ok {
+		return p
+	}
+	if dir > 0 {
+		return bodyPos{ci, 0}
+	}
+	return bodyPos{ci, len(m.chunk(ci).r)}
+}
+
+// word moves p past the spaces and the word in direction dir.
+func (m *mover) word(p bodyPos, dir int) bodyPos {
+	space := func(want bool) bool {
+		r, ok := m.peek(p, dir)
+		return ok && unicode.IsSpace(r) == want
+	}
+	for space(true) {
+		p = m.step(p, dir)
+	}
+	p = m.step(p, dir)
+	for space(false) {
+		p = m.step(p, dir)
+	}
+	return p
+}
+
+// visLine is one line of a shaped chunk, as wrapped on screen.
+type visLine struct {
+	first, last int  // glyphs
+	start, end  int  // runes; end is before the newline, if there is one
+	soft        bool // wrapped: end is also the next line's start
+	top, bottom int
+}
+
+// lines splits shaped text into its visual lines; at least one.
+func (t shapedText) lines() []visLine {
+	var out []visLine
+	first := 0
+	for i, sg := range t {
+		r := glyphBox(sg.g)
+		if i == first {
+			out = append(out, visLine{first: i, start: sg.start, top: r.Min.Y, bottom: r.Max.Y})
+		}
+		l := &out[len(out)-1]
+		l.top, l.bottom = min(l.top, r.Min.Y), max(l.bottom, r.Max.Y)
+		if sg.g.Flags&text.FlagLineBreak == 0 && i < len(t)-1 {
+			continue
+		}
+		l.last, l.end = i, sg.start
+		if sg.g.Flags&text.FlagParagraphBreak == 0 {
+			l.end += t.clusterRunes(i)
+			l.soft = i < len(t)-1
+		}
+		first = i + 1
+	}
+	if out == nil {
+		out = []visLine{{last: -1}}
+	}
+	return out
+}
+
+// lineOf is the line rune boundary at is on; upper chooses at a soft wrap.
+func lineOf(lines []visLine, at int, upper bool) int {
+	for i, l := range lines {
+		if at < l.end || at == l.end && (upper || !l.soft) {
+			return i
+		}
+	}
+	return len(lines) - 1
+}
+
+// clusters calls f for each cluster of a line: its first rune, rune count and
+// the x of its leading and trailing edges (leading is the right one in right
+// to left text).
+func (t shapedText) clusters(l visLine, f func(start, n int, lead, trail fixed.Int26_6)) {
+	for i := l.first; i <= l.last; i++ {
+		left, right := t[i].g.X, t[i].g.X+t[i].g.Advance
+		for i < l.last && t[i].g.Flags&text.FlagClusterBreak == 0 {
+			i++
+			left, right = min(left, t[i].g.X), max(right, t[i].g.X+t[i].g.Advance)
+		}
+		if t[i].g.Flags&text.FlagTowardOrigin != 0 {
+			left, right = right, left
+		}
+		f(t[i].start, t[i].runes, left, right)
+	}
+}
+
+// xOf is the x of rune boundary at on line l.
+func (t shapedText) xOf(l visLine, at int) fixed.Int26_6 {
+	var x fixed.Int26_6
+	found := false
+	t.clusters(l, func(start, n int, lead, trail fixed.Int26_6) {
+		switch {
+		case found:
+		case at == start:
+			x, found = lead, true
+		case at > start && at < start+n:
+			x, found = lead+(trail-lead)*fixed.Int26_6(at-start)/fixed.Int26_6(n), true
+		case at == start+n:
+			x = trail
+		}
+	})
+	return x
+}
+
+// atX is the grapheme boundary of line l closest to x; of two at the same x
+// (a trimmed trailing space has no width) the later one.
+func (t shapedText) atX(l visLine, x fixed.Int26_6, c *chunkRunes) int {
+	at, best := l.start, fixed.Int26_6(math.MaxInt32)
+	t.clusters(l, func(start, n int, lead, trail fixed.Int26_6) {
+		for k := 0; k <= n; k++ {
+			px := lead
+			if n > 0 {
+				px += (trail - lead) * fixed.Int26_6(k) / fixed.Int26_6(n)
+			}
+			d := max(px-x, x-px)
+			if p := start + k; p <= l.end && d <= best && c.boundary(p) {
+				at, best = p, d
+			}
+		}
+	})
+	return at
+}
+
+// farRight is the goal column after End: every Down or Up stays at line ends.
+const farRight = fixed.Int26_6(math.MaxInt32 / 2)
+
+// moveSelection applies an arrow, Home or End key. h is the height of the
+// body. With Shift the selection is extended; Home and End without it put both
+// ends at the new place (Selectable's selectionClear).
+func (a *App) moveSelection(gtx layout.Context, h int, k key.Event) {
+	r := &a.reader
+	s := &r.sel
+	if r.rowW.Max.X <= 0 || len(a.msg.blocks) == 0 {
+		return // no text has been laid out
+	}
+	m := &mover{a: a, gtx: gtx, runes: map[int]*chunkRunes{}}
+	m.gtx.Constraints = r.rowW
+	dir := 1
+	switch k.Name {
+	case key.NameUpArrow, key.NameLeftArrow, key.NameHome:
+		dir = -1
+	}
+	if (k.Name == key.NameLeftArrow || k.Name == key.NameRightArrow) && gtx.Locale.Direction.Progression() == system.TowardOrigin {
+		dir = -dir
+	}
+	head := s.head
+	// The end may be inside a quote folded since it was put there.
+	if !a.shown(head.chunk) {
+		ci, ok := a.nextShown(head.chunk, dir)
+		d := dir
+		if !ok {
+			d = -dir
+			if ci, ok = a.nextShown(head.chunk, d); !ok {
+				return
+			}
+		}
+		head = bodyPos{ci, 0}
+		if d < 0 {
+			head.rune = len(m.chunk(ci).r)
+		}
+		s.upper = false
+	}
+	// The last chunk shaped, kept for showHead: a long one is not cheap.
+	var lines []visLine
+	var size image.Point
+	shaped := -1
+	shape := func(ci int) {
+		if ci != shaped {
+			size, shaped = a.shapeChunk(m.gtx, ci), ci
+			lines = r.glyphs.lines()
+		}
+	}
+	vertical := false
+	upper := false
+	switch k.Name {
+	case key.NameLeftArrow, key.NameRightArrow:
+		if k.Modifiers.Contain(key.ModShortcutAlt) {
+			head = m.word(head, dir)
+		} else {
+			head = m.step(head, dir)
+		}
+	case key.NameUpArrow, key.NameDownArrow:
+		vertical = true
+		shape(head.chunk)
+		i := lineOf(lines, head.rune, s.upper)
+		if !s.hasGoal {
+			s.goal, s.hasGoal = r.glyphs.xOf(lines[i], head.rune), true
+		}
+		upper = s.upper
+		i += dir
+		if i < 0 || i >= len(lines) {
+			ci, ok := a.nextShown(head.chunk, dir)
+			if !ok {
+				break // already on the first or last line
+			}
+			head.chunk = ci
+			shape(ci)
+			i = 0
+			if dir < 0 {
+				i = len(lines) - 1
+			}
+		}
+		head.rune = r.glyphs.atX(lines[i], s.goal, m.chunk(head.chunk))
+		upper = lines[i].soft && head.rune == lines[i].end
+	case key.NameHome, key.NameEnd:
+		s.goal, s.hasGoal = 0, true
+		if dir > 0 {
+			s.goal = farRight
+		}
+		if k.Modifiers.Contain(key.ModShortcut) {
+			// The first or last shown chunk.
+			from := -1
+			if dir > 0 {
+				from = len(a.msg.blocks)
+			}
+			ci, ok := a.nextShown(from, -dir)
+			if !ok {
+				return
+			}
+			head = bodyPos{ci, 0}
+			if dir > 0 {
+				head.rune = len(m.chunk(ci).r)
+			}
+			break
+		}
+		shape(head.chunk)
+		l := lines[lineOf(lines, head.rune, s.upper)]
+		head.rune = l.start
+		if dir > 0 {
+			head.rune, upper = l.end, l.soft
+		}
+	}
+	s.head, s.upper = head, upper
+	if !vertical && k.Name != key.NameHome && k.Name != key.NameEnd {
+		s.hasGoal = false
+	}
+	if !k.Modifiers.Contain(key.ModShift) {
+		s.anchor = head
+	}
+	shape(head.chunk)
+	a.showHead(h, dir, lines, size)
+}
+
+// showHead scrolls so the line of the moving end is in view. dir is the way it
+// moved: a chunk that is off screen comes in at that edge. lines and size are
+// those of the chunk it is in.
+func (a *App) showHead(h, dir int, lines []visLine, size image.Point) {
+	r := &a.reader
+	ci := r.sel.head.chunk
+	l := lines[lineOf(lines, r.sel.head.rune, r.sel.upper)]
+	for _, row := range r.rows {
+		if row.chunk != ci {
+			continue
+		}
+		d := 0
+		switch {
+		case row.top+l.top < 0:
+			d = row.top + l.top
+		case row.top+l.bottom > h:
+			d = row.top + l.bottom - h
+		}
+		if d != 0 {
+			r.list.Position.Offset += d
+			r.list.Position.BeforeEnd = true
+			// For a second key in the same frame.
+			for j := range r.rows {
+				r.rows[j].top -= d
+			}
+		}
+		return
+	}
+	i := slices.IndexFunc(r.vis, func(v visItem) bool { return v.chunk == ci })
+	if i < 0 {
+		return
+	}
+	off := l.top
+	if dir > 0 {
+		off = l.bottom - h
+	}
+	r.list.Position.First, r.list.Position.Offset, r.list.Position.BeforeEnd = i, off, true
+	r.rows = append(r.rows[:0], bodyRow{chunk: ci, top: -off, height: size.Y})
 }

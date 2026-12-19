@@ -273,8 +273,6 @@ func (a *App) layoutBody(gtx layout.Context, w, h int) {
 		r.links = map[[3]int]*gesture.Click{}
 		r.toggles = map[int]*gesture.Click{}
 	}
-	// Selection input first, against the rows of the last frame.
-	a.updateSelection(gtx, h)
 	// The rows: a toggle for each big quote, then its chunks unless collapsed.
 	r.vis = r.vis[:0]
 	for pi, p := range m.parts {
@@ -288,6 +286,8 @@ func (a *App) layoutBody(gtx layout.Context, w, h int) {
 			r.vis = append(r.vis, visItem{part: pi, chunk: ci})
 		}
 	}
+	// Selection input before drawing, against the rows of the last frame.
+	a.updateSelection(gtx, h)
 	bg := gtx
 	bg.Constraints = layout.Constraints{Min: image.Pt(w, h), Max: image.Pt(w, h)}
 	var mats [nStyles]op.CallOp
