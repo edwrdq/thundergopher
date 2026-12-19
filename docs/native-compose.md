@@ -166,7 +166,7 @@ a headless context (layout and event handling, no GPU painting).
 | Paste (ctrl+V) | editor requests the clipboard, a `transfer.DataEvent` inserts the text | auto |
 | Clipboard on Wayland | `wl_data_device` selection, mime types `text/plain;charset=utf8`, `UTF8_STRING`, `text/plain`, `TEXT`, `STRING`. No primary-selection protocol | source; copying to and from other apps is human |
 | Clipboard on X11 | owns `CLIPBOARD` and `PRIMARY` on write, reads `CLIPBOARD` as `UTF8_STRING`; answers TARGETS. Middle-click paste is not implemented | source; human |
-| Undo / redo | exists: ctrl+Z, ctrl+shift+Z. **ctrl+Y does nothing.** Each typed edit event is its own history entry (undo goes back about one character at a time). A prefill (`SetText`, the reply quote) is in the history, so ctrl+Z can remove it; history cannot be cleared from outside | auto and source |
+| Undo / redo | ctrl+Z undoes, ctrl+shift+Z and ctrl+Y redo, a word or a 1 s pause at a time, from the field's own history (`native/ui/history.go`), capped at 200 steps or 1 MiB. A prefill cannot be undone away. Password fields keep no history | auto |
 | Word movement ctrl+Left/Right | works | auto |
 | ctrl+Backspace / ctrl+Delete | **broken in Gio v0.10.3 on Linux/Windows** (the editor's shortcut branch returns before the delete-word case, because `ModShortcut == ModShortcutAlt == ModCtrl`). Fixed in `native/ui/wordkeys.go`; same word rule as Gio (run of spaces or of non-spaces) | auto, found by a failing test |
 | Home / End | line start / end (laid-out lines) | auto for hard newlines; wrapped-line behaviour by source |
@@ -186,7 +186,6 @@ a headless context (layout and event handling, no GPU painting).
 ### What is still painful
 
 - A font installed while the app runs needs a restart to be used.
-- No ctrl+Y, and undo is per keystroke. A reply quote can be undone away.
 - No IME on X11; Wayland IME untested with a real input method.
 - Clipboard with other apps, and the primary selection, untested in a real
   window; middle-click paste does not exist.
