@@ -12,6 +12,7 @@ export interface Message {
 
 export interface Summary {
     "UID": number;
+    "Account": string;
     "From": string;
     "Subject": string;
     "Date": string;

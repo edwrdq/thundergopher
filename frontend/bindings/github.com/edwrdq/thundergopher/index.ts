@@ -3,9 +3,11 @@
 
 import * as GreetService from "./greetservice.js";
 import * as MailService from "./mailservice.js";
+import * as SettingsService from "./settingsservice.js";
 import * as ThemeService from "./themeservice.js";
 export {
     GreetService,
     MailService,
+    SettingsService,
     ThemeService
 };

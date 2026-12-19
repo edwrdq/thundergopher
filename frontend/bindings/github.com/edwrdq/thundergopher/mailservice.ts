@@ -9,14 +9,18 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as mail$0 from "./mail/models.js";
 
-export function Inbox(): $CancellablePromise<mail$0.Summary[] | null> {
-    return $Call.ByID(2279048210);
+export function Inbox(email: string): $CancellablePromise<mail$0.Summary[] | null> {
+    return $Call.ByID(2279048210, email);
 }
 
-export function Open(uid: number): $CancellablePromise<mail$0.Message | null> {
-    return $Call.ByID(3053166690, uid);
+export function InboxAll(): $CancellablePromise<mail$0.Summary[] | null> {
+    return $Call.ByID(4135695625);
 }
 
-export function Search(query: string): $CancellablePromise<mail$0.Summary[] | null> {
-    return $Call.ByID(425535122, query);
+export function Open(email: string, uid: number): $CancellablePromise<mail$0.Message | null> {
+    return $Call.ByID(3053166690, email, uid);
+}
+
+export function Search(email: string, query: string): $CancellablePromise<mail$0.Summary[] | null> {
+    return $Call.ByID(425535122, email, query);
 }
