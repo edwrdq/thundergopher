@@ -18,7 +18,7 @@ at about 345 MB PSS.
   plain values in that state.
 - Existing hard deadlines in `mail/` (inbox, search, open) stay in force.
 
-## Package layout (planned)
+## Package layout
 
 | Path | Purpose |
 | --- | --- |
@@ -195,4 +195,34 @@ Findings:
 - Consider setting `__EGL_VENDOR_LIBRARY_FILENAMES` at start to cut about
   25 MB on hybrid machines. Needs care: it must be set before the first EGL
   call and can break NVIDIA-only systems.
-- Measure again with real screens, fonts and a full inbox.
+- Measure again against a real account with a full inbox (done here only
+  with demo data, see below).
+
+## Full app (phase 3, demo mode)
+
+`thundergopher-native -demo`: all screens, embedded DM Mono, 3 fake accounts
+and 40 fake mails loaded, inbox shown. Stripped binary 13.5 MB
+(`-tags novulkan`). Idle 8 s on Wayland, 3 runs each, measured.
+
+| Case | RSS | PSS | USS |
+|---|---|---|---|
+| Wayland, default GLVND | 230 MB | 95 MB | 69 MB |
+| Wayland, Mesa only | 132 MB | 64 MB | 58 MB |
+
+- Against the 345 MB PSS Wails app: about 3.6x lighter by default, about
+  5.4x with Mesa only.
+- Compared with the blank window, the real UI adds about 27 MB PSS (fonts,
+  shaper caches, ops, demo data).
+- Not measured: a real account, many opened messages, long scrolling, resize
+  CPU. Real mail adds summaries and bodies to the Go heap; expect a few MB.
+
+## Verdict so far
+
+- Memory: clearly lighter, by a large margin, and idle CPU is zero.
+- Look: the headless renders match the system24 layout (labels on the
+  borders, row states, status line). Gaps: no letter-spacing in Gio, small
+  caps are synthesized, a few glyphs (`▾` `›`) come from a fallback font.
+- Missing before it can replace Wails: HTML rendering (plain text only now),
+  compose (next phase), and the full keymap (only j/k, Enter, `/`, Escape).
+- Needs a hands-on check in a real window: key routing, mouse, picker,
+  text selection, HiDPI, theme live reload.
