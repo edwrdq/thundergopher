@@ -1,0 +1,198 @@
+# Native UI (Gio) plan and Phase 0 baseline
+
+## Goal
+
+Replace the Wails v3 + WebKitGTK frontend with a native Gio UI, if it is
+clearly lighter. The Wails app stays working on `main`. This branch
+(`native`) only adds new packages and commands. The current Wails app idles
+at about 345 MB PSS.
+
+## Architecture
+
+- The Gio frame loop runs on one goroutine (`app.Main` plus one window loop).
+- Nothing in the frame loop blocks. No network, disk or keyring calls there.
+- Every IMAP/SMTP/keyring call runs on its own goroutine.
+- A goroutine writes its result into UI state (guarded by a mutex, or sent on
+  a channel that the frame loop drains), then calls `window.Invalidate()`.
+- The frame loop only reads state and draws. Loading and error states are
+  plain values in that state.
+- Existing hard deadlines in `mail/` (inbox, search, open) stay in force.
+
+## Package layout (planned)
+
+| Path | Purpose |
+| --- | --- |
+| `core/` | Thin glue over `config`, `mail` and the keyring. `Accounts`, `Inbox`, `Search`, `Open`, `InboxAll`, `SaveAccount`, `DeleteAccount`, a plain-text body helper, and native settings (chosen theme) in `~/.config/thundergopher/native.json`. No send path in this phase. |
+| `native/theme/` | JSON theme engine. |
+| `native/fonts/` | Embedded OFL monospace font. |
+| `native/ui/` | Widgets: Panel, StatusLine, Keycap, Row, Picker, Input, List. |
+| `native/screens/` | Inbox, message, search, settings. |
+| `cmd/thundergopher-native/` | The app. |
+| `cmd/native-gallery/` | Widget gallery. |
+| `cmd/native-blank/` | Phase 0 baseline: one empty Gio window. |
+
+## Later cleanup
+
+`core/` will duplicate the account resolution and cache that live in package
+main (`mailservice.go`, `accounts.go`, `settingsService.go`). Later,
+`MailService` should be refactored onto `core/`. Not done in this phase.
+
+## Linux build requirements
+
+Gio uses cgo and pkg-config on Linux. Names below were checked on this
+machine with `pacman -Qo`. Debian and Fedora names are from memory and
+should be verified.
+
+Build time (headers + pkg-config files):
+
+| pkg-config module | Arch | Debian/Ubuntu | Fedora |
+| --- | --- | --- | --- |
+| `egl` | libglvnd | libegl1-mesa-dev (or libglvnd-dev) | libglvnd-devel |
+| `wayland-egl`, `wayland-client`, `wayland-cursor` | wayland | libwayland-dev | wayland-devel |
+| `xkbcommon` | libxkbcommon | libxkbcommon-dev | libxkbcommon-devel |
+| `xkbcommon-x11` | libxkbcommon-x11 | libxkbcommon-x11-dev | libxkbcommon-x11-devel |
+| `x11`, `x11-xcb` | libx11 | libx11-dev, libx11-xcb-dev | libX11-devel, libxcb-devel |
+| `xcursor` | libxcursor | libxcursor-dev | libXcursor-devel |
+| `xfixes` | libxfixes | libxfixes-dev | libXfixes-devel |
+| `vulkan/vulkan.h` | vulkan-headers | libvulkan-dev | vulkan-headers |
+
+Important: Gio compiles its Vulkan backend by default (`-Werror`). Without
+`vulkan/vulkan.h` the build fails in `gioui.org/internal/vk`. On this machine
+`vulkan-headers` is NOT installed (only `vulkan-icd-loader`). Either install
+`vulkan-headers`, or build with `-tags novulkan`. Also needed: `gcc`.
+
+Run time (linked, from `ldd`): `libEGL.so.1`, `libwayland-egl`,
+`libwayland-client`, `libwayland-cursor`, `libxkbcommon`, `libxkbcommon-x11`,
+`libX11`, `libX11-xcb`, `libXcursor`, `libXfixes` and their dependencies
+(`libxcb`, `libXrender`, `libXau`, `libXdmcp`, `libGLdispatch`, `libffi`).
+
+Loaded at run time with `dlopen` (not in `ldd`):
+
+| Library | Where in Gio | Notes |
+| --- | --- | --- |
+| `libGLESv2.so.3.0`, then `libGLESv2.so.2` | `internal/gl/gl_unix.go` | OpenGL ES entry points. Provided by libglvnd. |
+| `libvulkan.so.1` | `internal/vk/vulkan.go` | Only tried when EGL fails (Wayland) and when not built with `novulkan`. |
+| GPU driver libs (via libEGL/GLVND) | Mesa `libgallium`, `libEGL_mesa`, `libLLVM`, NVIDIA `libEGL_nvidia` etc. | Pulled in by GLVND, not by Gio directly. A Mesa or NVIDIA EGL driver must be installed. |
+
+No GTK, GLib or WebKit is needed.
+
+## How Gio picks the display server and renderer (read from source v0.10.3)
+
+- Display: Wayland driver is tried first, then X11 (`app/os_unix.go`). If
+  `WAYLAND_DISPLAY` is unset or the connection fails, X11 is used. Build tags
+  `nowayland` / `nox11` remove one. No runtime env var.
+- Renderer on Wayland: EGL (OpenGL ES) first, then Vulkan (`app/os_wayland.go`).
+- Renderer on X11: EGL only. Vulkan is hard-disabled (`vulkanBuggy = true`,
+  `app/os_x11.go`).
+- No `GIORENDERER` variable exists in this version. Tags `noopengl` and
+  `novulkan` remove a backend.
+- Gio has no CPU renderer. Its `gpu/` package needs OpenGL, Vulkan, Metal or
+  D3D11. Software rendering means Mesa llvmpipe through EGL
+  (`LIBGL_ALWAYS_SOFTWARE=1`).
+
+## Baseline numbers
+
+Binary: `cmd/native-blank`, built with `-tags novulkan` (see above). Machine:
+Intel Raptor Lake-P UHD (i915, Mesa) plus NVIDIA AD106M RTX 4070 Max-Q
+(proprietary driver), Wayland session with XWayland. Sizes are measured.
+
+| Build | Size |
+| --- | --- |
+| normal | 11.2 MB (11216144 B) |
+| stripped (`-s -w`) | 7.7 MB (7713160 B) |
+| stripped, `nowayland` | 7.4 MB |
+| stripped, `nox11` | 6.8 MB |
+
+`ldd` of the stripped binary (full output):
+
+```
+	linux-vdso.so.1
+	libEGL.so.1 => /usr/lib/libEGL.so.1
+	libwayland-egl.so.1 => /usr/lib/libwayland-egl.so.1
+	libwayland-cursor.so.0 => /usr/lib/libwayland-cursor.so.0
+	libwayland-client.so.0 => /usr/lib/libwayland-client.so.0
+	libm.so.6 => /usr/lib/libm.so.6
+	libxkbcommon-x11.so.0 => /usr/lib/libxkbcommon-x11.so.0
+	libxkbcommon.so.0 => /usr/lib/libxkbcommon.so.0
+	libX11-xcb.so.1 => /usr/lib/libX11-xcb.so.1
+	libXcursor.so.1 => /usr/lib/libXcursor.so.1
+	libXfixes.so.3 => /usr/lib/libXfixes.so.3
+	libX11.so.6 => /usr/lib/libX11.so.6
+	libxcb.so.1 => /usr/lib/libxcb.so.1
+	libresolv.so.2 => /usr/lib/libresolv.so.2
+	libc.so.6 => /usr/lib/libc.so.6
+	libGLdispatch.so.0 => /usr/lib/libGLdispatch.so.0
+	libffi.so.8 => /usr/lib/libffi.so.8
+	/lib64/ld-linux-x86-64.so.2
+	libxcb-xkb.so.1, libXrender.so.1, libXau.so.6, libXdmcp.so.6
+```
+
+GTK, GLib and WebKit do not appear. Confirmed by `ldd` and by
+`/proc/PID/maps`.
+
+### Idle memory (measured)
+
+Window open, 8 s idle, `/proc/PID/smaps_rollup`. Median of 3 runs. USS is
+Private_Clean + Private_Dirty. Idle CPU was 0 ticks over 5 s in every case.
+
+| Case | RSS | PSS | USS |
+| --- | --- | --- | --- |
+| Wayland, default (all EGL vendors visible) | 203.9 MB | 68.6 MB | 42.1 MB |
+| X11 via unset `WAYLAND_DISPLAY` | 201.9 MB | 66.0 MB | 39.3 MB |
+| X11 via `-tags nowayland` | 201.5 MB | 65.6 MB | 39.0 MB |
+| Wayland, Mesa EGL only (Intel) | 105.5 MB | 41.0 MB | 35.0 MB |
+| X11, Mesa EGL only (Intel) | 103.0 MB | 38.2 MB | 32.0 MB |
+| Wayland, software (Mesa llvmpipe) | 138.1 MB | 79.6 MB | 72.4 MB |
+| X11, software (Mesa llvmpipe) | 109.5 MB | 52.3 MB | 47.0 MB |
+| NVIDIA EGL only (Wayland and X11) | fails: `eglGetDisplay failed: 0x3000` | | |
+
+"Mesa EGL only" uses `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`.
+Software adds `LIBGL_ALWAYS_SOFTWARE=1`.
+
+Comparison with Wails (345 MB PSS, from the earlier baseline, not re-measured
+here): Gio default is about 5x lower in PSS (68.6 vs 345). Mesa-only is about
+8x lower (41 vs 345).
+
+Not measured:
+
+- Vulkan backend. `vulkan-headers` is missing, so a Vulkan-enabled binary
+  cannot be built here. Vulkan runs on Wayland only, and only if EGL fails.
+- CPU while resizing. Idle CPU is 0, resize was not driven.
+- Any real UI. This is an empty window; real screens will add Go heap,
+  glyph atlas and font memory.
+
+### GPU driver share (measured, from `/proc/PID/smaps`, one run each)
+
+Mappings grouped by file name. "Mesa/GL stack" is libgallium, libLLVM,
+libEGL, libGLdispatch, libGLESv2, libdrm, libgbm, SPIRV-Tools and their
+helper libs. "Anon" is Go heap plus driver heap; they cannot be separated
+from smaps.
+
+| Group | Wayland default PSS | Wayland Mesa-only PSS | Wayland software PSS |
+| --- | --- | --- | --- |
+| NVIDIA libs | 25.6 MB | 0 | 0 |
+| Mesa/GL stack libs | 14.8 MB | 14.8 MB | 40.0 MB |
+| Anonymous (Go + driver heap) | 16.6 MB | 12.1 MB | 31.8 MB |
+| Go binary | 6.7 MB | 6.7 MB | 6.7 MB |
+| Other (libc, X, wayland, misc) | 7.3 MB | 9.3 MB | 9.4 MB |
+| shm | 0.3 MB | 0.3 MB | 2.3 MB |
+
+Findings:
+
+- About 40 MB of the 68.6 MB default PSS is GPU driver libraries (25.6 NVIDIA
+  + 14.8 Mesa). That is roughly 60%.
+- GLVND loads every installed EGL vendor, so NVIDIA libs get mapped even
+  though they are not the ones that render. This hybrid-GPU machine pays about
+  25 MB for that. A machine with one vendor will not.
+- No `/dev/dri` or `/dev/nvidia*` mappings were present.
+- Software rendering is not cheaper. llvmpipe pulls in LLVM and uses more heap
+  (+39 MB PSS vs Mesa hardware on Wayland).
+
+## Open items for later phases
+
+- Install `vulkan-headers` or standardize on `-tags novulkan` in the build
+  task. Decide before CI.
+- Consider setting `__EGL_VENDOR_LIBRARY_FILENAMES` at start to cut about
+  25 MB on hybrid machines. Needs care: it must be set before the first EGL
+  call and can break NVIDIA-only systems.
+- Measure again with real screens, fonts and a full inbox.
