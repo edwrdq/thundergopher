@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/edwrdq/thundergopher/config"
 )
@@ -81,6 +82,35 @@ func (s *SettingsService) SetTheme(name string) error {
 	cfg.Theme = name
 	if err := cfg.Save(); err != nil {
 		return fmt.Errorf("save config: %w", err)
+	}
+	return nil
+}
+
+func (s *SettingsService) DeleteAccount(email string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	want := config.Normalize(email)
+	i := slices.IndexFunc(cfg.Accounts, func(a config.Account) bool {
+		return config.Normalize(a.Email) == want
+	})
+	if i < 0 {
+		// %w keeps the sentinel so callers can use errors.Is(err, config.ErrAccountNotFound).
+		return fmt.Errorf("delete account %q: %w", email, config.ErrAccountNotFound)
+	}
+
+	// slices.Delete removes element i and shifts the rest down.
+	cfg.Accounts = slices.Delete(cfg.Accounts, i, i+1)
+
+	// Save config before deleting the keyring entry: if the second step fails we
+	// leave an orphaned secret, never an account listed with no password.
+	if err := cfg.Save(); err != nil {
+		return fmt.Errorf("save config: %w", err)
+	}
+	if err := config.DeletePassword(want); err != nil {
+		return fmt.Errorf("account removed but password cleanup failed: %w", err)
 	}
 	return nil
 }
