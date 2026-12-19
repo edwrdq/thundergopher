@@ -53,7 +53,7 @@ func NewDemo(now time.Time) *Demo {
 	}
 	d.mails["ada@example.org"] = demoMails(now, 1000, []demoSpec{
 		{"Grace Hopper", "grace@work.example.org", "Re: nanosecond cable lengths for the new rack", 0, 9*60 + 41, true},
-		{"Alan Turing", "alan@lists.example.org", "Meeting moved to Thursday", 0, 8*60 + 15, true},
+		{"Alan Turing", "alan@lists.example.org", "Re: Meeting moved to Thursday", 0, 8*60 + 15, true},
 		{"Margaret Hamilton", "margaret@example.org", "Guidance software review: priority displays and a long tail of detail that must be cut off by the list", 0, 7*60 + 2, false},
 		{"Ada Lovelace", "ada@example.org", "Notes to self: analytical engine reading list", 1, 22*60 + 10, false},
 		{"Edsger Dijkstra", "edsger@example.org", "Re: structured programming, a short rebuttal", 1, 17*60 + 30, true},
@@ -193,7 +193,9 @@ func (d *Demo) Open(email string, uid uint32) (*mail.Message, error) {
 			continue
 		}
 		msg := &mail.Message{From: m.From, FromAddr: m.FromAddr, Subject: m.Subject, Date: m.Date}
-		if uid%4 == 0 {
+		if uid == demoThreadUID {
+			msg.Text = demoThread()
+		} else if uid%4 == 0 {
 			msg.HTML = demoHTML(m.From)
 		} else {
 			msg.Text = demoText(m.From)
@@ -201,6 +203,53 @@ func (d *Demo) Open(email string, uid uint32) (*mail.Message, error) {
 		return msg, nil
 	}
 	return nil, errors.New("message not found")
+}
+
+// demoThreadUID is the demo message with a long quoted thread and links: the
+// second one in the first account, the one the "message" scene opens.
+const demoThreadUID = 1001
+
+// demoThread is a reply with nested quotes, an attribution line and several
+// links (fake domains only).
+func demoThread() string {
+	return `Hi Ada,
+
+Thursday works for me. The agenda and the notes are here:
+
+  - agenda: https://example.org/meetings/2026/thursday-sync
+  - status page: http://status.example.net/overview
+  - write me at mailto:alan@lists.example.org or ask Grace.
+  - the draft (see https://example.org/drafts/cable-lengths.html).
+  - docs at www.example.com/docs/getting-started, and
+  - the tracking link https://example.org/r/9f8e7d6c5b4a/redirect?campaign=weekly-digest&source=newsletter&medium=email&term=thursday-sync&content=header-link&session=4c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d
+
+Short version: same room, one hour later.
+
+On Tue, 12 May 2026 at 16:40, Grace Hopper <grace@work.example.org> wrote:
+> Can we move it to Thursday? The room is taken on Wednesday.
+> Same time is fine for me.
+
+On Mon, 11 May 2026 at 09:12, Ada Lovelace <ada@example.org> wrote:
+> Meeting is on Wednesday at 10, in the usual room.
+>
+> Please read the notes beforehand:
+> https://example.org/notes/engine-reading-list
+>
+> > On Fri, 8 May 2026 at 17:05, Alan Turing <alan@lists.example.org> wrote:
+> > > Is anyone free next week to go through the machine
+> > > tables? I would like a second pair of eyes on page 12.
+> > >
+> > > Thanks,
+> > > Alan
+> >
+> > I can do Wednesday or Thursday, mornings are better.
+> > The cable lengths are in the shared folder.
+> >
+> Great, Wednesday it is.
+
+Best,
+Alan
+`
 }
 
 func demoText(from string) string {
