@@ -124,17 +124,29 @@ type benchServer struct {
 // startServer starts a TLS IMAP server with nmsg messages of ~bodyKB HTML each.
 func startServer(tb testing.TB, nmsg, bodyKB int) benchServer {
 	tb.Helper()
+	html := newsletterHTML(bodyKB)
+	now := time.Now()
+	raws := make([][]byte, nmsg)
+	for i := range raws {
+		// Arrival order: higher sequence number / UID = newer message.
+		d := now.Add(-time.Duration(nmsg-1-i) * time.Minute).Truncate(time.Second)
+		raws[i] = multipartMessage(fmt.Sprintf("Sender %d", i%7), fmt.Sprintf("Newsletter issue %d", i), d, html)
+	}
+	return startServerRaw(tb, raws...)
+}
+
+// startServerRaw starts a TLS IMAP server whose INBOX holds the given raw
+// RFC 5322 messages, UIDs 1..n in order.
+func startServerRaw(tb testing.TB, raws ...[]byte) benchServer {
+	tb.Helper()
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser(benchUser, benchPass)
 	if err := u.Create("INBOX", nil); err != nil {
 		tb.Fatal(err)
 	}
-	html := newsletterHTML(bodyKB)
-	now := time.Now()
-	for i := 0; i < nmsg; i++ {
-		// Arrival order: higher sequence number / UID = newer message.
-		d := now.Add(-time.Duration(nmsg-1-i) * time.Minute).Truncate(time.Second)
-		raw := multipartMessage(fmt.Sprintf("Sender %d", i%7), fmt.Sprintf("Newsletter issue %d", i), d, html)
+	now := time.Now().Truncate(time.Second)
+	for i, raw := range raws {
+		d := now.Add(-time.Duration(len(raws)-1-i) * time.Minute)
 		_, err := u.Append("INBOX", bytesLiteral{bytes.NewReader(raw), int64(len(raw))}, &imap.AppendOptions{Time: d})
 		if err != nil {
 			tb.Fatal(err)

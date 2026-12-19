@@ -2,12 +2,18 @@ package mail
 
 import (
 	"bytes"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
+	"mime/quotedprintable"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
-	_ "github.com/emersion/go-message/charset"
+	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/emersion/go-message/charset"
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -45,10 +51,12 @@ func Open(a Account, uid uint32) (*Message, error) {
 		return nil, fmt.Errorf("select: %w", err)
 	}
 
-	section := &imap.FetchItemBodySection{Peek: true}
-	msgs, err := c.Fetch(imap.UIDSetNum(imap.UID(uid)), &imap.FetchOptions{
-		Envelope:    true,
-		BodySection: []*imap.FetchItemBodySection{section},
+	// Step 1: envelope and structure only, no body bytes.
+	uidSet := imap.UIDSetNum(imap.UID(uid))
+	msgs, err := c.Fetch(uidSet, &imap.FetchOptions{
+		Envelope:      true,
+		UID:           true,
+		BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
 	}).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
@@ -67,10 +75,167 @@ func Open(a Account, uid uint32) (*Message, error) {
 		}
 	}
 
-	if err := parseBody(m.FindBodySection(section), out); err != nil {
+	// Step 2: fetch only the text parts. A structure with no usable text
+	// part, or any fetch/decode problem, falls back to a capped fetch of the
+	// whole message.
+	if h, p := findTextParts(m.BodyStructure); h != nil || p != nil {
+		if err := fetchTextParts(c, uidSet, h, p, out); err == nil {
+			return out, nil
+		}
+		out.HTML, out.Text = "", ""
+	}
+	if err := fetchCapped(c, uidSet, out); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// Inline cid: images: they never rendered and still do not. Only text/html and
+// text/plain parts are read, image parts of a multipart/related are never
+// extracted or rewritten to data: URIs, and bluemonday strips the src of an
+// <img> whose scheme is not http/https (cid: included), leaving <img alt=..>.
+// Open keeps exactly that behavior (see TestOpenCidImagesAreDropped).
+
+// maxFallbackBytes caps the whole-message fallback fetch.
+const maxFallbackBytes = 1 << 20
+
+// fetchCapped fetches BODY.PEEK[]<0.maxFallbackBytes> and parses it with
+// parseBody. A capped fetch can cut the message off, and parseBody then fails
+// on the part that was cut, though it keeps the parts it finished before
+// that. Decision: when the reply reached the cap and at least one text part
+// was parsed, return that partial result; otherwise return parseBody's error.
+func fetchCapped(c *imapclient.Client, uidSet imap.UIDSet, out *Message) error {
+	section := &imap.FetchItemBodySection{
+		Peek:    true,
+		Partial: &imap.SectionPartial{Offset: 0, Size: maxFallbackBytes},
+	}
+	msgs, err := c.Fetch(uidSet, &imap.FetchOptions{
+		UID:         true,
+		BodySection: []*imap.FetchItemBodySection{section},
+	}).Collect()
+	if err != nil {
+		return fmt.Errorf("fetch: %w", err)
+	}
+	if len(msgs) == 0 {
+		return errors.New("message not found")
+	}
+	raw := msgs[0].FindBodySection(section)
+	if err := parseBody(raw, out); err != nil {
+		if len(raw) >= maxFallbackBytes && (out.HTML != "" || out.Text != "") {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// textPart is a text/html or text/plain leaf of the body structure.
+type textPart struct {
+	path     []int
+	encoding string // Content-Transfer-Encoding
+	charset  string
+}
+
+// findTextParts walks the body structure and returns the first text/html and
+// the first text/plain leaf that is not an attachment, descending into every
+// multipart (mixed, alternative, related, ...) but not into message/rfc822.
+func findTextParts(bs imap.BodyStructure) (htmlPart, plainPart *textPart) {
+	var walk func(bs imap.BodyStructure, path []int)
+	walk = func(bs imap.BodyStructure, path []int) {
+		switch p := bs.(type) {
+		case *imap.BodyStructureMultiPart:
+			for i, ch := range p.Children {
+				walk(ch, append(slices.Clone(path), i+1))
+			}
+		case *imap.BodyStructureSinglePart:
+			if d := p.Disposition(); d != nil && strings.EqualFold(d.Value, "attachment") {
+				return
+			}
+			tp := &textPart{path: path, encoding: strings.ToLower(p.Encoding), charset: p.Params["charset"]}
+			switch p.MediaType() {
+			case "text/html":
+				if htmlPart == nil {
+					htmlPart = tp
+				}
+			case "text/plain":
+				if plainPart == nil {
+					plainPart = tp
+				}
+			}
+		}
+	}
+	switch p := bs.(type) {
+	case *imap.BodyStructureMultiPart:
+		walk(p, nil)
+	case *imap.BodyStructureSinglePart:
+		// A non-multipart message is addressed as part 1.
+		walk(p, []int{1})
+	}
+	return htmlPart, plainPart
+}
+
+// fetchTextParts fetches BODY.PEEK[part] for the chosen parts in one FETCH
+// and decodes them into out.
+func fetchTextParts(c *imapclient.Client, uidSet imap.UIDSet, htmlPart, plainPart *textPart, out *Message) error {
+	var parts []*textPart
+	var secs []*imap.FetchItemBodySection
+	secOf := map[*textPart]*imap.FetchItemBodySection{}
+	for _, tp := range []*textPart{htmlPart, plainPart} {
+		if tp == nil {
+			continue
+		}
+		sec := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierNone, Part: tp.path, Peek: true}
+		parts = append(parts, tp)
+		secs = append(secs, sec)
+		secOf[tp] = sec
+	}
+	msgs, err := c.Fetch(uidSet, &imap.FetchOptions{UID: true, BodySection: secs}).Collect()
+	if err != nil {
+		return fmt.Errorf("fetch: %w", err)
+	}
+	if len(msgs) == 0 {
+		return errors.New("message not found")
+	}
+	for _, tp := range parts {
+		text, err := decodePart(msgs[0].FindBodySection(secOf[tp]), tp)
+		if err != nil {
+			return err
+		}
+		if tp == htmlPart {
+			out.HTML = htmlPolicy.Sanitize(text)
+		} else {
+			out.Text = text
+		}
+	}
+	return nil
+}
+
+// decodePart undoes the transfer encoding and converts the charset to UTF-8.
+func decodePart(raw []byte, tp *textPart) (string, error) {
+	var r io.Reader = bytes.NewReader(raw)
+	switch tp.encoding {
+	case "base64":
+		r = base64.NewDecoder(base64.StdEncoding, r)
+	case "quoted-printable":
+		r = quotedprintable.NewReader(r)
+	case "", "7bit", "8bit", "binary":
+	default:
+		return "", fmt.Errorf("unsupported transfer encoding %q", tp.encoding)
+	}
+	switch strings.ToLower(tp.charset) {
+	case "", "utf-8", "utf8", "us-ascii", "ascii":
+	default:
+		cr, err := charset.Reader(tp.charset, r)
+		if err != nil {
+			return "", fmt.Errorf("charset %q: %w", tp.charset, err)
+		}
+		r = cr
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return "", fmt.Errorf("decoding part: %w", err)
+	}
+	return string(b), nil
 }
 
 // parseBody fills out.HTML and out.Text from a raw RFC 5322 message.
