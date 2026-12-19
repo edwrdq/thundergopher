@@ -7,6 +7,8 @@ runs, range in brackets where it matters.
 
 ## Summary
 
+Fonts have since been changed; see section 6 for current totals.
+
 - At the inbox, the real account uses **89.5 MB USS** and demo mode 62.8 MB.
   After 5 opens and 40 s idle: 108.5 and 63.4 MB.
 - The largest thing that differs between the two is **fallback fonts**: about
@@ -194,6 +196,77 @@ this repo 0.42 MB, Gio 0.64, go-text 1.25, everything else (standard library,
 IMAP, type data) 5.92. So our own code is roughly 5% of the binary's symbols.
 That its share of resident pages is similar is inferred. The embedded DM Mono
 files are 150 KB.
+
+## 6. Fonts mapped from the file (after the tables above)
+
+Sections 1 to 5 describe the build before this change.
+
+go-text copies every font table onto the Go heap. The app now points the large
+tables at a mapping of the font file instead (`native/fonts/mapped.go`, Linux
+only), and calls `debug.FreeOSMemory` once, after the first background font load.
+
+Real account, Wayland, 1280x800, median of 3 runs (range), MB:
+
+| | Before | After |
+| --- | --- | --- |
+| USS, inbox loaded | 89.7 (85.5-91.8) | 70.8 (70.0-72.7) |
+| USS, 5 opens + 40 s idle | 107.4 (107.1-109.2) | 79.4 (78.4-79.6) |
+| PSS, inbox loaded | 116.2 (112.0-118.3) | 97.3 (96.5-99.3) |
+| PSS, 5 opens + 40 s idle | 133.9 (133.6-135.7) | 106.0 (105.1-106.3) |
+
+Each half measured alone (a separate set of runs):
+
+| Variant | Inbox USS | 5 opens + idle USS |
+| --- | --- | --- |
+| Before | 91.2 (83.5-91.8) | 107.2 (106.6-108.7) |
+| Free once, heap font copies | 86.8 (83.5-88.6) | 107.0 (106.6-107.5) |
+| Mapped, never freed | 93.5 (84.0-97.3) | 80.7 (77.2-81.2) |
+| Mapped, free once (2 runs) | 73.7 (71.4-76.0) | 80.7 (79.3-82.1) |
+| Mapped, free after each load | 73.3 (72.3-75.1) | 80.7 (78.2-81.1) |
+
+- One `Mapped, free once` run of the three did not reach the inbox. Its output
+  was empty and the cause is unknown. 11 later launches of the shipped build
+  all got through.
+- The free took about 1 ms on the loader goroutine. The longest GC pause seen
+  was 0.25 ms.
+- Emoji and CJK look the same: the `compose-unicode` gallery PNG is byte
+  identical to the previous build's.
+- First load of CJK plus emoji takes about 23 ms instead of 8, in the
+  background (demo mode). Each font is parsed twice.
+- Font pages that another program also maps are not counted in USS. On the real
+  account the app had no private font file pages; demo mode showed about 2 MB.
+- This relies on go-text keeping slices into its table buffers. The size test in
+  `mapped_test.go` should fail if an upgrade changes that. Truncating a font
+  file in place while the app runs would crash it.
+
+Options not taken (demo mode and parse sizes, not real-account runs):
+monochrome emoji (costs more than the mapped colour font and covers fewer
+emoji), parsing fewer tables (the large tables, CFF and CBDT, are the ones
+needed), unloading idle faces (at most about 4 MB, and shapers keep them),
+monochrome emoji in list rows (adds a face).
+
+Parse garbage was not reduced. That needs a fork of go-text or replacing its
+font selection.
+
+### The "everything else" 11.9 MB (real account, inbox, before the change)
+
+| Part | MB | Kind |
+| --- | --- | --- |
+| Go runtime metadata | 5.0 | measured |
+| GPU vertex and render buffers on the Go heap | 3.0 | inferred |
+| Text layout and glyph caches | 2.1 | inferred |
+| Goroutine stacks | 0.8 | size measured, residency inferred |
+| Shared memory | 0.4 | measured |
+| Go runtime and library init | 0.3 | inferred |
+| Gio ops, window, input | 0.2 | inferred |
+| Our UI and mail code, heap | 0.2 | inferred |
+| Thread stacks, GPU-mapped buffers | 0.0 | measured |
+
+The parts add to 12.0 because of rounding. In demo mode the runtime metadata was
+mostly `immortal metadata` (3.3 MB) and `profiler hash buckets` (1.3 MB); the
+second is probably larger here than in a normal run, because the measurement
+samples the heap more finely. Thread arenas of the C allocator are inside the
+"C heap" row of section 5, not here.
 
 ## Not measured
 
