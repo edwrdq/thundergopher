@@ -9,6 +9,12 @@
 //	THUNDERGOPHER_MEMDRIVE_SCROLL=<n>  scroll positions per message (default 0)
 //	THUNDERGOPHER_MEMDRIVE_EXIT=1      close the window when done
 //	THUNDERGOPHER_MEMDRIVE_BODYKB=<n>  with -demo only: synthetic bodies of n KB
+//	THUNDERGOPHER_MEMDRIVE_PAUSE=<d>   wait d after each checkpoint line, so an
+//	                                   outside tool can read /proc/<pid>/smaps
+//	THUNDERGOPHER_MEMDRIVE_FULLSCREEN=1  cover the whole output
+//	THUNDERGOPHER_MEMDRIVE_LIST=1      after "inbox", report the size of the list
+//	                                   and of each account's inbox (counts and
+//	                                   bytes only; fetches the other inboxes)
 //
 // The window must stay visible: the driver advances on frames. A Wayland
 // compositor sends no frames to a covered or minimised window; X11 does not
@@ -28,6 +34,7 @@ import (
 	"runtime/pprof"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/app"
@@ -35,6 +42,22 @@ import (
 
 	"github.com/edwrdq/thundergopher/native/screens"
 )
+
+// A finer heap profile than the default 512 KB sampling.
+func init() {
+	if os.Getenv("THUNDERGOPHER_MEMDRIVE") != "" {
+		runtime.MemProfileRate = 16 << 10
+	}
+}
+
+var frameW, frameH, framePxPerDp atomic.Int64
+
+// memFrame records the window's real size in pixels.
+func memFrame(e app.FrameEvent) {
+	frameW.Store(int64(e.Size.X))
+	frameH.Store(int64(e.Size.Y))
+	framePxPerDp.Store(int64(e.Metric.PxPerDp * 1000))
+}
 
 func startMemDrive(win *app.Window, a *screens.App) {
 	path := os.Getenv("THUNDERGOPHER_MEMDRIVE")
@@ -51,6 +74,9 @@ func startMemDrive(win *app.Window, a *screens.App) {
 	}
 	if kb, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_BODYKB")); kb > 0 {
 		a.MemSynth(kb)
+	}
+	if os.Getenv("THUNDERGOPHER_MEMDRIVE_FULLSCREEN") == "1" {
+		win.Option(app.Fullscreen.Option())
 	}
 	go drive(win, a, out)
 }
@@ -84,6 +110,7 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	scroll, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_SCROLL"))
 	failed, textBytes, chunks := 0, 0, 0
 	opened := 0
+	pause, _ := time.ParseDuration(os.Getenv("THUNDERGOPHER_MEMDRIVE_PAUSE"))
 
 	checkpoint := func(label string) {
 		if freeos {
@@ -92,9 +119,10 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
 		r := smaps()
-		fmt.Fprintf(out, "%s freeos=%t opened=%d failed=%d textKB=%d chunks=%d USS_kB=%d PSS_kB=%d RSS_kB=%d GoHeapRSS_kB=%d HeapAlloc_kB=%d HeapInuse_kB=%d HeapIdle_kB=%d HeapReleased_kB=%d Sys_kB=%d TotalAlloc_kB=%d NextGC_kB=%d NumGC=%d\n",
+		fmt.Fprintf(out, "%s freeos=%t opened=%d failed=%d textKB=%d chunks=%d USS_kB=%d PSS_kB=%d RSS_kB=%d GoHeapRSS_kB=%d HeapAlloc_kB=%d HeapInuse_kB=%d HeapIdle_kB=%d HeapReleased_kB=%d Sys_kB=%d TotalAlloc_kB=%d NextGC_kB=%d NumGC=%d StackInuse_kB=%d W=%d H=%d PxPerDpMilli=%d\n",
 			label, freeos, opened, failed, textBytes>>10, chunks, r.uss, r.pss, r.rss, r.goheap,
-			ms.HeapAlloc>>10, ms.HeapInuse>>10, ms.HeapIdle>>10, ms.HeapReleased>>10, ms.Sys>>10, ms.TotalAlloc>>10, ms.NextGC>>10, ms.NumGC)
+			ms.HeapAlloc>>10, ms.HeapInuse>>10, ms.HeapIdle>>10, ms.HeapReleased>>10, ms.Sys>>10, ms.TotalAlloc>>10, ms.NextGC>>10, ms.NumGC, ms.StackInuse>>10, frameW.Load(), frameH.Load(), framePxPerDp.Load())
+		time.Sleep(pause)
 		if prof != "" {
 			runtime.GC() // after the numbers: makes the profile current
 			f, err := os.OpenFile(filepath.Join(prof, label+".heap"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
@@ -112,6 +140,15 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	onFrame(a, func() { count = a.MemCount() })
 	time.Sleep(3 * time.Second)
 	checkpoint("inbox")
+	if os.Getenv("THUNDERGOPHER_MEMDRIVE_LIST") == "1" {
+		var lines []string
+		onFrame(a, func() { lines = a.MemList() })
+		lines = append(lines, a.MemInboxes()...) // fetches, off the frame goroutine
+		for _, l := range lines {
+			fmt.Fprintln(out, l)
+		}
+		fmt.Fprintln(out, "listdone")
+	}
 
 	open := func(n int) {
 		var ok bool

@@ -159,6 +159,7 @@ func run(win *app.Window, a *screens.App) error {
 				e.Abort()
 			}
 		case app.FrameEvent:
+			memFrame(e)
 			gtx := app.NewContext(&ops, e)
 			a.Layout(gtx)
 			e.Frame(gtx.Ops)

@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"strings"
 	"time"
+	"unsafe"
 
 	"gioui.org/layout"
 
@@ -73,6 +74,41 @@ func (a *App) MemScroll(frac float32) {
 
 // MemBack leaves the open message.
 func (a *App) MemBack() { a.closeMessage() }
+
+// ---- list size ----
+
+// summaryBytes is the memory a summary list holds: its array plus the string
+// data each entry points at (shared strings counted each time).
+func summaryBytes(m []mail.Summary) (array, text int) {
+	array = cap(m) * int(unsafe.Sizeof(mail.Summary{}))
+	for _, s := range m {
+		text += len(s.Account) + len(s.From) + len(s.FromAddr) + len(s.Subject)
+	}
+	return array, text
+}
+
+// MemList reports the list the app holds now. Call it on the frame goroutine.
+func (a *App) MemList() []string {
+	array, text := summaryBytes(a.mails)
+	items := cap(a.items) * int(unsafe.Sizeof(Item{}))
+	return []string{fmt.Sprintf("list held n=%d array_B=%d strings_B=%d rows=%d rows_B=%d", len(a.mails), array, text, len(a.items), items)}
+}
+
+// MemInboxes fetches each account's inbox and reports its size. Accounts are
+// numbered, never named. It blocks: not for the frame goroutine.
+func (a *App) MemInboxes() []string {
+	accts, err := a.be.Accounts()
+	if err != nil {
+		return []string{"list accounts_failed=1"}
+	}
+	var out []string
+	for i, ac := range accts {
+		m, err := a.be.Inbox(ac.Email)
+		array, text := summaryBytes(m)
+		out = append(out, fmt.Sprintf("list account=%d n=%d array_B=%d strings_B=%d failed=%t", i+1, len(m), array, text, err != nil))
+	}
+	return out
+}
 
 // ---- synthetic bodies (demo only) ----
 
