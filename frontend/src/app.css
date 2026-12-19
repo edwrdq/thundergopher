@@ -503,3 +503,19 @@ body {
     height: 0.65em;
     vertical-align: baseline;
 }
+
+/* ---------- hover and focus polish ---------- */
+.row, .list li {
+    transition: background var(--border-hover-transition), border-color var(--border-hover-transition);
+}
+.btn, .compose, .remote-banner button {
+    transition: border-color var(--border-hover-transition), background var(--border-hover-transition);
+}
+/* Keyboard focus is always visible; mouse clicks don't draw it. */
+.btn:focus-visible, .compose:focus-visible, .remote-banner button:focus-visible,
+.list li:focus-visible {
+    outline: 1px solid var(--border-hover);
+    outline-offset: 1px;
+}
+/* Compose keeps its own focus look (border only). */
+.compose-view .btn:focus-visible { outline: none; }
