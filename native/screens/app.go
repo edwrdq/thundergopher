@@ -86,6 +86,8 @@ type App struct {
 	openGen int
 	msgErr  string
 	msg     *messageView
+	// browser is the open-HTML-in-browser action (htmlview.go).
+	browser htmlBrowser
 
 	// Memory trimming (trimLater). freeMemory and trimDelay are fields so
 	// tests can replace them.

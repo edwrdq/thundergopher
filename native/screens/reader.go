@@ -34,6 +34,9 @@ type messageView struct {
 	// into drawable chunks; built on the worker goroutine (see buildBody).
 	parts  []bodyPart
 	blocks []bodyChunk
+	// html is the sanitized mail.Message.HTML, kept only for the
+	// open-in-browser key; it goes when the message is closed.
+	html string
 }
 
 func newMessageView(m *mail.Message) *messageView {
@@ -43,7 +46,7 @@ func newMessageView(m *mail.Message) *messageView {
 	body = strings.ReplaceAll(body, "\t", "    ")
 	mv := &messageView{
 		Subject: m.Subject, From: m.From, FromAddr: m.FromAddr, Date: m.Date,
-		Body: body, FromHTML: fromHTML,
+		Body: body, FromHTML: fromHTML, html: m.HTML,
 	}
 	mv.parts, mv.blocks = buildBody(body)
 	return mv

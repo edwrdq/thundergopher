@@ -53,6 +53,58 @@ go test  -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
 Or `task native:check`; `task native:build` writes `bin/thundergopher-native`
 and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
 
+## Open HTML in the browser (interim)
+
+The reader draws plain text only. Until HTML is rendered inside the app, `b`
+writes the open message's HTML to a temporary page and runs `xdg-open` on it.
+Code: `native/screens/htmlview.go`.
+
+It runs only on that key press: never on open, load, timer or restore. A
+message without HTML gets a status-line note and nothing is written. Presses
+within 1 s of the last one are ignored, so a held key opens one tab.
+
+The page is the sanitized `mail.Message.HTML` inside our own document. The
+sanitizer keeps remote image URLs, so the head (before any byte of the
+message) holds a Content-Security-Policy that allows only inline styles and
+`data:` images, plus `referrer: no-referrer` and DNS prefetch off. Remote
+images, fonts, style sheets, frames, scripts, forms, connections, objects,
+media and `<base>` are blocked. So newsletters look broken where they rely on
+remote content, and there is no button to load it.
+
+What a meta CSP cannot do:
+
+- Stop navigation. Clicking a link in the page goes there, without the
+  confirm box the reader shows, and link text can differ from the address.
+  The site then learns your IP address and anything encoded in the link.
+- Bind the browser itself. Extensions can ignore or bypass it, and DNS
+  prefetch off is a request a browser may not honour.
+- `sandbox`, `frame-ancestors` and reporting are ignored in a meta tag.
+
+Relative links and image paths resolve against the temporary `file:` URL, so
+they do not work (relative images are blocked too). The browser history and
+recent-files lists may keep the file path (the title is just `mail`).
+
+The sanitizer writes the content of `<style>` without escaping. Markup put
+there stays CSS text to a browser; `TestSanitizedPageHasNoActiveTags` parses
+the finished page to check that no `meta`, `base`, `link`, `script`, frame or
+form element comes out of hostile input.
+
+Files:
+
+- Folder `thundergopher-html-<uid>` in `$XDG_RUNTIME_DIR`, else in the system
+  temp directory. Mode 0700; if it is a symlink, someone else's or not 0700,
+  nothing is written. Files are 0600, named `p<pid>-<random>.html`.
+- The message is on disk unencrypted until the app exits.
+- Deleted on window close and on SIGINT, SIGTERM and SIGHUP. After a crash or
+  SIGKILL the next start deletes them (only in the folder it then uses). After
+  the app exits, reloading the browser tab fails.
+- A second running instance shares the folder and leaves the first one's files
+  alone: startup removes only files whose process is gone (checked in
+  `/proc`), exit removes only its own. A reused process id can delay removal.
+- Unverified: a sandboxed browser (Flatpak or Snap) may be unable to read
+  either location, since it has its own `/tmp` and runtime directory. Not
+  tested with any real browser.
+
 ## Linux build requirements
 
 Gio uses cgo and pkg-config on Linux. Names below were checked on this
@@ -266,7 +318,7 @@ and 40 fake mails loaded, inbox shown. Stripped binary 13.5 MB
 - Look: the headless renders match the system24 layout (labels on the
   borders, row states, status line). Gaps: no letter-spacing in Gio, small
   caps are synthesized, a few glyphs (`▾` `›`) come from a fallback font.
-- Missing before it can replace Wails: HTML rendering (litehtml spike).
+- Missing before it can replace Wails: HTML rendering (litehtml spike); `b` opens HTML in a browser meanwhile.
   Compose and the full keymap landed in phases 4-5.
 - Needs a hands-on check in a real window: key routing, mouse, picker,
   text selection, HiDPI, theme live reload.

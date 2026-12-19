@@ -31,7 +31,7 @@ func (a *App) layoutHelp(gtx layout.Context) {
 	rowPad := gtx.Dp(2)
 
 	keyW, descW := 0, 0
-	table := helpRows()
+	table := allHelpRows()
 	for _, r := range table {
 		keyW = max(keyW, env.Measure(gtx, r[0], th.FontSize, ui.BodyWeight).X)
 		descW = max(descW, env.Measure(gtx, r[1], th.FontSize, ui.BodyWeight).X)

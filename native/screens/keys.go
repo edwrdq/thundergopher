@@ -45,7 +45,7 @@ func (a *App) actionActive(act Action) bool {
 	}
 	if a.composeActive() {
 		switch act {
-		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp:
+		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp, ActOpenHTML:
 			return false
 		}
 	}
@@ -56,7 +56,7 @@ func (a *App) actionActive(act Action) bool {
 // widget that handles Enter itself (a button, a picker) has focus.
 func (a *App) activeBinds(enterOK bool) []Bind {
 	var out []Bind
-	for _, b := range Keymap {
+	for _, b := range binds() {
 		if !a.actionActive(b.Action) {
 			continue
 		}
@@ -79,7 +79,7 @@ func (a *App) activeBinds(enterOK bool) []Bind {
 //   - Enter is requested only when no button, picker or checkbox has focus;
 //   - Escape is not requested while the theme picker is open, so it can close.
 //
-// The filters are built from Keymap (the active binds), and each key press is
+// The filters are built from binds() (the active ones), and each key press is
 // matched against it by dispatchKey. Nothing here can send mail: no action
 // reaches the send path (see compose_confirm.go).
 func (a *App) handleKeys(gtx layout.Context) {
@@ -216,6 +216,8 @@ func (a *App) run(gtx layout.Context, act Action) {
 		a.openCompose(nil)
 	case ActReply:
 		a.replyToOpen()
+	case ActOpenHTML:
+		a.openHTML()
 	}
 }
 

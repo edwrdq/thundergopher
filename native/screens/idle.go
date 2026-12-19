@@ -79,7 +79,7 @@ func (a *App) layoutIdle(gtx layout.Context) layout.Dimensions {
 		ui.FillRect(gtx, image.Rect(0, 0, W, line), th.Active)
 		ch := env.Ch(gtx, th.FsSM, ui.BodyWeight)
 		keyW := 7 * ch
-		table := idleRows()
+		table := allIdleRows()
 		texts := make([]string, len(table))
 		for i, r := range table {
 			texts[i] = r[0]

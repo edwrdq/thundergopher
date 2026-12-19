@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ const (
 	ActSettings    Action = "settings"
 	ActCompose     Action = "compose"
 	ActReply       Action = "reply"
+	// ActOpenHTML is native only: the web app draws HTML itself.
+	ActOpenHTML Action = "openHTML"
 )
 
 // Bind is one key (or key sequence) bound to an action.
@@ -38,10 +41,11 @@ type Bind struct {
 	Desc   string
 }
 
-// Keymap is the one key -> action table. It mirrors keys.ts's keymap entry by
-// entry (same order, same text). The key dispatcher, the help overlay and the
-// idle cheat sheet all read it, so they cannot drift apart. There is no mark
-// or unmark bind: keys.ts has none.
+// Keymap is the key -> action table shared with the web app. It mirrors keys.ts's keymap entry by
+// entry (same order, same text); binds only the native app has are in
+// NativeKeymap. The key dispatcher reads binds(), the help overlay
+// allHelpRows() and the idle cheat sheet allIdleRows(), which cover both, so
+// they cannot drift apart. There is no mark or unmark bind: keys.ts has none.
 var Keymap = []Bind{
 	{"j", ActDown, "next email"},
 	{"k", ActUp, "previous email"},
@@ -62,6 +66,14 @@ var Keymap = []Bind{
 	{"Escape", ActClose, "leave a field; close help, settings or compose (asks before discarding a draft)"},
 }
 
+// NativeKeymap holds the binds the web app has no use for.
+var NativeKeymap = []Bind{
+	{"b", ActOpenHTML, "open this email's HTML in the browser"},
+}
+
+// binds is every bind: the shared ones and the native ones.
+func binds() []Bind { return slices.Concat(Keymap, NativeKeymap) }
+
 // SequenceTimeout is how long a pending key prefix ("g") waits for the next
 // key (keys.ts: 1000 ms).
 const SequenceTimeout = time.Second
@@ -80,7 +92,7 @@ func FormatKeys(keys string) string {
 // keysFor is every bind for an action, formatted and joined with " / ".
 func keysFor(act Action) string {
 	var out []string
-	for _, b := range Keymap {
+	for _, b := range binds() {
 		if b.Action == act {
 			out = append(out, FormatKeys(b.Keys))
 		}
@@ -92,6 +104,32 @@ func keysFor(act Action) string {
 type idleKey struct {
 	Action Action
 	Label  string
+}
+
+// nativeIdleShown are the native binds on the cheat sheet.
+var nativeIdleShown = []idleKey{
+	{ActOpenHTML, "HTML in browser"},
+}
+
+// allHelpRows are helpRows with the native binds ahead of "?" and Escape.
+func allHelpRows() [][2]string {
+	rows := helpRows()
+	at := slices.IndexFunc(Keymap, func(b Bind) bool { return b.Action == ActHelp })
+	native := make([][2]string, len(NativeKeymap))
+	for i, b := range NativeKeymap {
+		native[i] = [2]string{FormatKeys(b.Keys), b.Desc}
+	}
+	return slices.Insert(rows, at, native...)
+}
+
+// allIdleRows are idleRows with the native ones ahead of the last, "all keys".
+func allIdleRows() [][2]string {
+	rows := idleRows()
+	native := make([][2]string, len(nativeIdleShown))
+	for i, k := range nativeIdleShown {
+		native[i] = [2]string{keysFor(k.Action), k.Label}
+	}
+	return slices.Insert(rows, len(rows)-1, native...)
 }
 
 // idleShown are the keys worth seeing at a glance; the rest is behind `?`.
