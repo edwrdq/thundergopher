@@ -346,3 +346,36 @@ frames and the driver gives up after 60 s.
 ```
 env THUNDERGOPHER_MEMDRIVE=out.txt THUNDERGOPHER_MEMDRIVE_EXIT=1 thundergopher-native
 ```
+
+### Real account, numbers only
+
+Same two builds and driver against the real Bridge account, 3 runs each, 20
+opens of small messages (35 KB of text in all). MB, median (range). Wayland and
+X11 were run separately. "Before" is c7eb23b, "after" is 3eb6478.
+
+| Wayland | USS before | USS after | PSS before | PSS after |
+| --- | --- | --- | --- | --- |
+| inbox | 73 (71-75) | 93 (92-94) | 103 (97-105) | 122 (121-123) |
+| after 5 opens | 209 (209-211) | 149 (143-151) | 239 (235-240) | 179 (169-181) |
+| 40 s idle | 211 (205-212) | 109 (106-115) | 237 (232-242) | 139 (132-145) |
+| after 20 opens | 204 (203-213) | 164 (160-168) | 230 (230-243) | 194 (186-198) |
+| back at inbox | 205 (203-214) | 164 (160-169) | 231 (230-244) | 194 (186-198) |
+| back, 40 s idle | 206 (203-215) | 136 (129-137) | 232 (230-244) | 166 (156-166) |
+
+| X11 | USS before | USS after | PSS before | PSS after |
+| --- | --- | --- | --- | --- |
+| inbox | 75 (70-77) | 92 (90-96) | 105 (100-107) | 122 (120-126) |
+| after 5 opens | 195 (191-219) | 148 (148-148) | 225 (221-249) | 178 (178-178) |
+| 40 s idle | 195 (193-220) | 109 (108-110) | 225 (223-249) | 139 (138-140) |
+| after 20 opens | 208 (202-213) | 166 (163-168) | 238 (232-243) | 196 (193-198) |
+| back at inbox | 209 (202-213) | 166 (163-168) | 239 (232-243) | 196 (193-198) |
+| back, 40 s idle | 210 (202-213) | 136 (135-136) | 240 (232-243) | 166 (165-166) |
+
+The inbox is about 20 MB **higher** than before. One heap profile of the
+"after" build shows why: fallback fonts. At the inbox, 10 MB of 22 MB live heap
+is the colour emoji bitmap table. After 5 opens and 40 s idle, font tables
+loaded by `fonts.(*Fallback).work` are about 36 MB of 54 MB live heap (CFF
+outlines 18 MB, emoji bitmaps 10 MB). go-text copies these tables onto the Go
+heap and they stay for the session. This is the price of drawing CJK and emoji
+instead of boxes.
+
