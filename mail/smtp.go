@@ -17,7 +17,11 @@ import (
 	"github.com/emersion/go-smtp"
 )
 
-const smtpDialTimeout = 15 * time.Second
+const (
+	smtpDialTimeout       = 15 * time.Second
+	smtpCommandTimeout    = 30 * time.Second
+	smtpSubmissionTimeout = 2 * time.Minute
+)
 
 // smtpConnect dials, secures (STARTTLS or implicit TLS) and authenticates.
 // The caller must Close the returned client.
@@ -45,6 +49,8 @@ func smtpConnect(a Account) (*smtp.Client, error) {
 		}
 		c = smtp.NewClient(conn)
 	}
+	c.CommandTimeout = smtpCommandTimeout
+	c.SubmissionTimeout = smtpSubmissionTimeout
 
 	if err := c.Auth(sasl.NewPlainClient("", a.User, a.Pass)); err != nil {
 		c.Close()
@@ -93,9 +99,8 @@ func Send(a Account, to []string, subject, body string) error {
 	if err := c.SendMail(from.Address, addrs, bytes.NewReader(msg)); err != nil {
 		return fmt.Errorf("sending: %w", err)
 	}
-	if err := c.Quit(); err != nil {
-		return fmt.Errorf("smtp quit: %w", err)
-	}
+	// The server already accepted the message; QUIT is best effort.
+	_ = c.Quit()
 	return nil
 }
 
