@@ -174,7 +174,7 @@ a headless context (layout and event handling, no GPU painting).
 | Wrapping | wraps at the width at word boundaries, an unbroken 300-character word breaks across lines; content scrolls vertically, caret kept in view, wheel scroll supported | auto (wheel feel: human) |
 | Tab | not text: the editor does not claim it, so the window moves focus (To, Cc, Subject, Body order). A literal tab cannot be typed; pasting one keeps it | auto |
 | Non-ASCII text | accents, combining marks, CJK, emoji and a ZWJ family round-trip exactly; Backspace and arrows act on grapheme clusters (the ZWJ family is one step) | auto |
-| Non-ASCII drawing | DM Mono has accented Latin and `€£¥` only. Cyrillic, Greek, CJK, emoji and most arrow glyphs come from system fonts. **In the render on this machine accents, Cyrillic and Greek draw, but CJK, Korean, emoji and `☕` draw as empty boxes** even though Noto CJK and Noto Color Emoji are installed. Cause not investigated (suspects: `.ttc` collections not used as fallback, colour bitmap emoji not drawable). The text itself is intact, only the display is wrong; the reader has the same limit | `compose-unicode.png`; coverage numbers by `TestDMMonoGlyphCoverage` |
+| Non-ASCII drawing | DM Mono has accented Latin and `€£¥`; other scripts and colour emoji come from system fonts loaded on first use (`native/fonts/fallback.go`). CJK, Korean and bitmap colour emoji draw on this machine. COLR-only emoji fonts would draw blank (from reading the source). Han uses one variant whatever the language | auto and headless render `compose-unicode` |
 | Long paste, 100 KB (108,740 runes, wrapped, about 450 lines) | paste plus first layout about 22 ms; a later frame about 30 microseconds; one keystroke at 100 KB (two frames) about 11 ms; ctrl+End under 0.1 ms; `Insert` without layout about 18 ms (3 runs, 16-core machine, no GPU painting) | auto, `TestTextAreaLongPasteTiming` |
 | IME and compose key, logic | `key.CompositionEvent` + `key.EditEvent` replaces the composition range; the editor reports selection and snippet to the platform; `key.SelectionEvent` moves the caret | auto |
 | IME on Wayland | text-input-v3 (preedit, commit, surrounding text, cursor rectangle) | source; a real IME (fcitx5, ibus) is human |
@@ -185,8 +185,7 @@ a headless context (layout and event handling, no GPU painting).
 
 ### What is still painful
 
-- CJK and emoji draw as boxes here (see above); needs an investigation of
-  Gio's system-font fallback, or embedding a fallback font.
+- A font installed while the app runs needs a restart to be used.
 - No ctrl+Y, and undo is per keystroke. A reply quote can be undone away.
 - No IME on X11; Wayland IME untested with a real input method.
 - Clipboard with other apps, and the primary selection, untested in a real
