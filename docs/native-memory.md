@@ -245,3 +245,104 @@ GPU, so this stays a guess.
 Scratch artifacts (throwaway, not in the repo):
 `/tmp/claude-1000/s/075776306902/scratchpad/egl/` (variant `main.go`,
 `m.py` measurement script, raw output `all2.out`).
+
+## Memory growth after opening mail
+
+Real account, at c7eb23b: USS went from 72 MB (inbox) to 116-158 MB after 5
+opens and stayed there after 40 s idle. Everything below is synthetic or demo
+data on the machine described above.
+
+### Cause
+
+Heap profiles showed no body cache and no unbounded cache in the app. The
+growth is memory kept after drawing:
+
+- A visible chunk of the body is shaped and painted whole, off-screen lines
+  included. With a 24-line limit and long lines, one chunk was many screens.
+  That sets the size of Gio's glyph path cache (bounded by entry count, not
+  bytes), its layout cache and its GPU vertex buffer.
+- The vertex buffer (`gpu.(*drawOps).writeVertCache`) is on the Go heap, is
+  only ever truncated, and so keeps the size of the largest frame drawn. An
+  app cannot shrink it.
+- An idle app allocates nothing, so no collection runs and freed memory stays
+  resident.
+- System fallback fonts (CJK, emoji) stay loaded once used.
+
+### Changes, and what each one did
+
+Headless GPU harness, 20 messages of 60 KB, USS in MB, "no scroll / scroll".
+The "chunks", "both" and "both and `GOGC=50`" rows are medians of 3 runs, the
+other rows one run each. The harness trimmed 300 ms after the last open; the app waits 2 s.
+
+| Variant | after 5 | after 20 | back, idle | p95 frame, ms |
+| --- | --- | --- | --- | --- |
+| unchanged | 218 / 317 | 282 / 339 | 202 / 243 | 53 / 75 |
+| chunks of at most 800 bytes | 161 / 226 | 220 / 282 | 177 / 204 | 22 / 23 |
+| `FreeOSMemory` after open and close | 147 / 202 | 188 / 226 | 187 / 226 | 56 / 80 |
+| both | 120 / 167 | 166 / 192 | 166 / 191 | 22 / 24 |
+| reset reader state on close | 216 / 317 | 280 / 338 | 200 / 243 | 57 / 76 |
+| `GOGC=50` | 183 / 264 | 223 / 277 | 192 / 241 | 58 / 77 |
+| both and `GOGC=50` | 117 / 163 | 161 / 184 | 161 / 184 | 23 / 24 |
+
+- Kept: the chunk limit (`chunkBytes`, body.go). It also cut CPU time of the
+  run (1.5 to 0.9 s, 4.6 to 2.2 s with scrolling) and the first frame of a
+  message from about 48 to 19 ms.
+- Kept: `debug.FreeOSMemory` 2 s after the last open or close, on a timer
+  goroutine (`trimLater`, app.go). One call took about 3 ms.
+- Dropped: resetting the reader on close (no effect) and `GOGC=50` (3-7 MB on
+  top of the two kept changes, more collections).
+- Do not use `GOMEMLIMIT`: below the live heap it makes the collector run
+  continuously (up to 20 times the CPU).
+- A one-line chunk is copied out of the body, or the shaper's cache would keep
+  the whole body after the message is closed.
+
+`native/screens/memory_test.go` covers bounded heap growth, release of the
+body on close, the trim and the chunk limit.
+
+### Before and after, real window
+
+`thundergopher-native -demo` built with the driver below, 60 KB synthetic
+bodies, fresh process per run, median of 3 (range), USS in MB. "Before" is
+c7eb23b; "unfixed" is 2331d86 (fallback fonts, own selection) without the two
+changes.
+
+Wayland:
+
+| Checkpoint | Before | Unfixed | After |
+| --- | --- | --- | --- |
+| inbox | 65 (62-65) | 58 (56-58) | 54 (53-58) |
+| after 5 opens | 241 (238-241) | 219 (209-245) | 171 (165-173) |
+| 40 s idle | 241 (238-241) | 219 (212-244) | 113 (113-114) |
+| after 20 opens | 249 (247-256) | 292 (291-293) | 206 (204-208) |
+| back at inbox | 250 (248-257) | 292 (291-293) | 206 (206-208) |
+| back, 40 s idle | 251 (249-258) | 293 (292-295) | 160 (159-160) |
+
+X11:
+
+| Checkpoint | Before | Unfixed | After |
+| --- | --- | --- | --- |
+| inbox | 63 (62-63) | 56 (55-182) | 53 (53-57) |
+| after 5 opens | 240 (239-240) | 211 (208-221) | 163 (161-171) |
+| 40 s idle | 240 (239-240) | 211 (208-221) | 113 (113-114) |
+| after 20 opens | 257 (251-262) | 289 (287-291) | 206 (204-214) |
+| back at inbox | 258 (253-264) | 291 (287-291) | 206 (204-218) |
+| back, 40 s idle | 259 (253-264) | 291 (289-291) | 161 (160-161) |
+
+PSS is 26 to 29 MB above USS in every run. The 182 MB in the X11 "unfixed"
+inbox range is a single outlier. Wayland with the ordinary (tiny) demo
+bodies, before and after: inbox 66 and 64, 5 opens 89 and 69, 40 s idle 89
+and 61, back and idle 92 and 67.
+
+"after 5", "after 20" and "back at inbox" are read before the 2 s trim has
+run; the idle rows are after it.
+
+### Measurement driver
+
+Build with `-tags novulkan,memdrive`. It only opens and closes messages and
+writes numbers. Options are listed in
+`cmd/thundergopher-native/memdrive.go`. A covered Wayland window gets no
+frames and the driver gives up after 60 s.
+
+```
+env THUNDERGOPHER_MEMDRIVE=out.txt THUNDERGOPHER_MEMDRIVE_EXIT=1 thundergopher-native
+```
