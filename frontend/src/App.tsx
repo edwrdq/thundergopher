@@ -67,6 +67,13 @@ function safeHtml(html: string, allowRemote: boolean) {
 const isField = (t: EventTarget) =>
   t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
 
+// Readable text for a failed mail call, plus the raw error for .muted.small.
+function mailErrorText(err: string) {
+  return /connection refused|dial/i.test(err)
+    ? "couldn't reach the mail server (is Proton Bridge running?)"
+    : "couldn't load mail";
+}
+
 export default function App() {
   // null while the first load is in flight.
   const [accounts, setAccounts] = useState<Account[] | null>(null);
@@ -87,6 +94,9 @@ export default function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [msg, setMsg] = useState<Message | null>(null);
   const [msgError, setMsgError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  // Account the current list belongs to; the list is cleared only when it changes.
+  const listOwner = useRef<string | null>(null);
   // Per-message permission to load remote content; reset on every open.
   const [allowRemote, setAllowRemote] = useState(false);
   const hasRemote = useMemo(() => !!msg?.HTML && hasRemoteContent(msg.HTML), [msg]);
@@ -165,6 +175,8 @@ export default function App() {
     say(`deleted ${email}`);
   };
 
+  const busyText = opening ? "opening..." : loading ? (q ? "searching..." : "loading...") : "";
+
   const move = (i: number) => setCursor(Math.max(0, Math.min(mails.length - 1, i)));
   // HTML bodies live in a sandboxed (opaque-origin) iframe we can't script, so
   // only plain-text bodies can be scrolled from here.
@@ -200,6 +212,10 @@ export default function App() {
   useEffect(() => {
     const id = ++reqId.current;
     setError(null);
+    if (listOwner.current !== active) {
+      listOwner.current = active;
+      setMails([]);
+    }
     if (!active) {
       setMails([]);
       setLoading(false);
@@ -226,9 +242,10 @@ export default function App() {
     setMsg(null);
     setMsgError(null);
     setAllowRemote(false);
+    setOpening(true);
     MailService.Open(active, selected)
-      .then((m) => { if (!stale) setMsg(m); })
-      .catch((e) => { if (!stale) setMsgError(String(e)); });
+      .then((m) => { if (!stale) { setMsg(m); setOpening(false); } })
+      .catch((e) => { if (!stale) { setMsgError(String(e)); setOpening(false); } });
     return () => { stale = true; };
   }, [selected, active]);
 
@@ -283,10 +300,16 @@ export default function App() {
             <button className="btn" onClick={() => setView("settings")}>open settings (gs)</button>
           </p>
         )}
-        {loading && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
-        {error && <p className="error">couldn't load mail: {error}</p>}
+        {error && (
+          <p className="error">
+            {mailErrorText(error)}
+            <br />
+            <span className="muted small">{error}</span>
+          </p>
+        )}
+        {loading && mails.length === 0 && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
         {!loading && !error && q && mails.length === 0 && <p className="muted">no matches</p>}
-        {!loading && mails.map((m, i) => (
+        {mails.map((m, i) => (
           <div
             key={m.UID}
             ref={(el) => { rowRefs.current[i] = el; }}
@@ -335,7 +358,11 @@ export default function App() {
       ) : (
         <Panel label="message" area="reader">
           {msgError ? (
-            <p className="error">couldn't open email: {msgError}</p>
+            <p className="error">
+              {mailErrorText(msgError).replace("load mail", "open email")}
+              <br />
+              <span className="muted small">{msgError}</span>
+            </p>
           ) : !msg ? (
             <p className="muted">{selected !== null ? "loading..." : "select an email"}</p>
           ) : (
@@ -374,7 +401,11 @@ export default function App() {
       <div className="status" style={{ gridArea: "status" }}>
         <span className="status-left">
           <span className="mode">{mode}</span>
-          {status && <span className={status.error ? "error" : ""}>{status.text}</span>}
+          {status ? (
+            <span className={status.error ? "error" : ""}>{status.text}</span>
+          ) : (
+            busyText && <span className="muted">{busyText}</span>
+          )}
         </span>
         <span className="muted">{active ?? "no account"} · gt/gT switch · ? for keys</span>
       </div>
