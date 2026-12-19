@@ -29,6 +29,12 @@ import (
 // only shapes and draws the visible chunks; selection spans them.
 const blockLines = 24
 
+// chunkBytes ends a chunk early when its lines are long. A visible chunk is
+// shaped and painted whole, off-screen lines included, so this bounds the
+// memory and time of a frame (docs/native-memory.md). Chunks only break
+// between lines: a single longer line stays one chunk.
+const chunkBytes = 800
+
 // collapseOver is the quoted block size above which a block starts collapsed.
 const collapseOver = 3
 
@@ -49,8 +55,9 @@ type linkRange struct {
 	url        string
 }
 
-// bodyChunk is up to blockLines lines of the body, ready to draw: the text
-// exactly as in the message, one style per rune and the links in it.
+// bodyChunk is a few lines of the body (see blockLines and chunkBytes), ready
+// to draw: the text exactly as in the message, one style per rune and the
+// links in it.
 type bodyChunk struct {
 	text   string
 	styles []style
@@ -101,8 +108,10 @@ func buildBody(body string) ([]bodyPart, []bodyChunk) {
 			j++
 		}
 		p := bodyPart{quote: quote, lines: j - i, first: len(chunks)}
-		for k := i; k < j; k += blockLines {
-			chunks = append(chunks, makeChunk(lines[k:min(k+blockLines, j)]))
+		for k := i; k < j; {
+			end := chunkEnd(lines[:j], k)
+			chunks = append(chunks, makeChunk(lines[k:end]))
+			k = end
 		}
 		p.end = len(chunks)
 		parts = append(parts, p)
@@ -111,9 +120,27 @@ func buildBody(body string) ([]bodyPart, []bodyChunk) {
 	return parts, chunks
 }
 
+// chunkEnd is where the chunk that starts at lines[start] ends. Empty lines
+// cost nothing and never make a chunk of their own.
+func chunkEnd(lines []string, start int) int {
+	end, size := start+1, len(lines[start])
+	for end < len(lines) && end-start < blockLines &&
+		(size == 0 || lines[end] == "" || size+1+len(lines[end]) <= chunkBytes) {
+		size += 1 + len(lines[end])
+		end++
+	}
+	return end
+}
+
 func makeChunk(lines []string) bodyChunk {
 	var c bodyChunk
 	c.text = strings.Join(lines, "\n")
+	if len(lines) == 1 {
+		// Join returns the line itself, a slice of the whole body. The shaper
+		// caches the text it shapes, which would keep the body alive after
+		// the message is closed.
+		c.text = strings.Clone(c.text)
+	}
 	c.styles = make([]style, 0, utf8.RuneCountInString(c.text))
 	off := 0 // rune offset of the current line
 	for li, line := range lines {
