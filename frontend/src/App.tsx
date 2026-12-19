@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
 import AccountsSettings from "./AccountsSettings";
+import Compose from "./Compose";
 import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService, SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
@@ -63,13 +64,18 @@ function safeHtml(html: string, allowRemote: boolean) {
   return `<meta http-equiv="Content-Security-Policy" content="${policy}">` + fitStyle + html;
 }
 
+const isField = (t: EventTarget) =>
+  t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+
 export default function App() {
   // null while the first load is in flight.
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [accountsError, setAccountsError] = useState<string | null>(null);
   // Email of the account the mail panels show.
   const [active, setActive] = useState<string | null>(null);
-  const [view, setView] = useState<"mail" | "settings">("mail");
+  const [view, setView] = useState<"mail" | "settings" | "compose">("mail");
+  // Set by Compose; routes Esc through its discard-draft check.
+  const composeClose = useRef<(() => void) | null>(null);
   // Bumped to reload the inbox without changing query or account.
   const [reload, setReload] = useState(0);
 
@@ -166,10 +172,15 @@ export default function App() {
     halfUp: () => scrollBody(-1),
     loadRemote: () => { if (msg && hasRemote) setAllowRemote(true); },
     help: () => setHelp((h) => !h),
-    close: () => { if (help) setHelp(false); else setView("mail"); },
+    close: () => {
+      if (help) setHelp(false);
+      else if (view === "compose" && composeClose.current) composeClose.current();
+      else setView("mail");
+    },
     nextAccount: () => cycleAccount(1),
     prevAccount: () => cycleAccount(-1),
     settings: () => setView((v) => (v === "settings" ? "mail" : "settings")),
+    compose: () => setView("compose"),
   });
 
   useEffect(() => { refreshAccounts(); }, []);
@@ -229,7 +240,7 @@ export default function App() {
       </Panel>
 
       <Panel label="folders" area="folders">
-        <button className="compose">compose</button>
+        <button className="compose" onClick={() => setView("compose")}>compose</button>
         <ul className="list">
           {folders.map((f) => (
             <li
@@ -279,7 +290,22 @@ export default function App() {
         ))}
       </Panel>
 
-      {view === "settings" ? (
+      {view === "compose" ? (
+        <Panel label="compose" area="reader">
+          <div
+            onFocusCapture={(e) => { if (isField(e.target)) setMode("INSERT"); }}
+            onBlurCapture={() => setMode("NORMAL")}
+          >
+            <Compose
+              accounts={accounts ?? []}
+              active={active}
+              closeRef={composeClose}
+              onSent={(to) => { setView("mail"); setMode("NORMAL"); say(`sent to ${to}`); }}
+              onClose={() => { setView("mail"); setMode("NORMAL"); }}
+            />
+          </div>
+        </Panel>
+      ) : view === "settings" ? (
         <Panel label="settings" area="reader">
           <div
             onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) setMode("INSERT"); }}

@@ -304,3 +304,10 @@ body {
 .btn:disabled { color: var(--text-4); cursor: default; }
 .form-actions { display: flex; gap: 8px; }
 .account-form .error { margin: 0; }
+
+.compose-view { height: auto; }
+.compose-view .panel-body { height: auto; overflow: visible; }
+.compose-form, .compose-confirm { display: flex; flex-direction: column; gap: var(--gap); }
+.compose-form .error, .compose-confirm .error { margin: 0; }
+.compose-body { min-height: 14em; resize: vertical; }
+.compose-form .form-actions { align-items: center; }
