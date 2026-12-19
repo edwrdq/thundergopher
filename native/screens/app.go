@@ -8,8 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gioui.org/io/event"
-	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 
@@ -111,6 +109,23 @@ type App struct {
 	openSettingsBtn                   ui.Button
 	reader                            readerState
 	set                               settingsState
+
+	// Keys and focus (keys.go, help.go).
+	km   matcher
+	help bool
+	// focus is the panel the keyboard drives (.panel.focused); a click on a
+	// panel sets it. It changes how panels are drawn, not what keys do.
+	focus    area
+	prevView view
+	// hits are the mouse areas over the three columns (they only note presses,
+	// events still reach what is inside) and the help overlay.
+	hitFolders, hitMail, hitReader ui.Hit
+	hitScrim, hitHelp              ui.Hit
+	hitKeys                        ui.Hit
+	navCompose                     navItem
+	// readerH is the height of the reader panel's content, for half-page
+	// scrolling of the open message.
+	readerH int
 }
 
 // New builds the app. The theme is applied with SetTheme (before the first
@@ -474,97 +489,6 @@ func (a *App) otherFocus(gtx layout.Context) bool {
 	return a.view == viewSettings && a.set.widgetFocused(gtx)
 }
 
-// handleKeys is the one place the global keys live. It runs at the top of the
-// frame, before any widget asks for events, with filters that do not name a
-// focus tag, so it works when the list or nothing has focus. A key.Event is
-// consumed by the first Event call whose filter matches it, so what this asks
-// for must not collide with a focused widget:
-//
-//   - while typing, only Escape is requested: the editor keeps Enter and
-//     the letters (letters arrive as edit events, not as these key events);
-//   - Enter is requested only when no button, picker or checkbox has focus;
-//   - Escape is not requested while the theme picker is open, so it can close.
-//
-// The keys: j/k move the cursor, Enter opens, "/" focuses search, c composes,
-// r replies, Escape leaves an input, closes settings or compose (compose asks
-// before discarding a draft) or clears the search.
-//
-// All key handling is here and in onKey, so the full keymap can move later.
-func (a *App) handleKeys(gtx layout.Context) {
-	typing := a.typing(gtx)
-	inCompose := a.composeActive()
-	var filters []event.Filter
-	if !typing {
-		// While composing, the list keys stay off: j/k and Enter must not move
-		// or open anything behind the draft.
-		if !inCompose {
-			filters = append(filters,
-				key.Filter{Name: "J"}, key.Filter{Name: "K"}, key.Filter{Name: "/"})
-			if !a.otherFocus(gtx) {
-				filters = append(filters, key.Filter{Name: key.NameReturn}, key.Filter{Name: key.NameEnter})
-			}
-		}
-		// c and r only open compose (nothing is sent by them).
-		filters = append(filters, key.Filter{Name: "C"}, key.Filter{Name: "R"})
-	}
-	if !(a.view == viewSettings && a.set.picker.Open()) && !(inCompose && a.compose.ownsEscape()) {
-		filters = append(filters, key.Filter{Name: key.NameEscape})
-	}
-	if len(filters) == 0 {
-		return
-	}
-	for {
-		ev, ok := gtx.Event(filters...)
-		if !ok {
-			break
-		}
-		ke, ok := ev.(key.Event)
-		if !ok || ke.State != key.Press {
-			continue
-		}
-		a.onKey(gtx, ke.Name, typing)
-	}
-}
-
-// onKey applies one global key press. typing is whether an input had focus.
-func (a *App) onKey(gtx layout.Context, name key.Name, typing bool) {
-	switch name {
-	case key.NameEscape:
-		switch {
-		case typing:
-			wasSearch := a.search.Focused(gtx)
-			gtx.Execute(key.FocusCmd{Tag: nil})
-			if wasSearch {
-				a.clearSearch()
-			}
-		case a.view == viewCompose:
-			a.composeEscape()
-		case a.view == viewSettings:
-			a.view = viewMail
-		case a.query != "":
-			a.clearSearch()
-		}
-	case "/":
-		if !typing {
-			a.search.Focus(gtx)
-		}
-	case "C":
-		if !typing {
-			a.openCompose(nil)
-		}
-	case "R":
-		if !typing {
-			a.replyToOpen()
-		}
-	case "J", "K", key.NameReturn, key.NameEnter:
-		if typing {
-			return
-		}
-		a.list.HandleKey(name, len(a.items))
-		a.pollList()
-	}
-}
-
 // pollList applies the list's events (a row activated opens its message).
 func (a *App) pollList() {
 	for {
@@ -576,6 +500,20 @@ func (a *App) pollList() {
 			a.openItem(ev.Index)
 		}
 	}
+}
+
+// updateFocus moves the focus look with the view: opening compose or settings
+// puts it on the reader panel, coming back puts it on the mail list.
+func (a *App) updateFocus() {
+	if a.view == a.prevView {
+		return
+	}
+	if a.view == viewMail {
+		a.focus = areaMail
+	} else {
+		a.focus = areaReader
+	}
+	a.prevView = a.view
 }
 
 // ---- layout ----
@@ -607,6 +545,7 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	if a.view != viewSettings {
 		a.set.visible = false
 	}
+	a.updateFocus()
 	a.handleKeys(gtx)
 
 	ws := gtx.Constraints.Max
@@ -624,18 +563,23 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	statusH := status.Layout(sg, env).Size.Y
 	m.Stop()
 
-	place := func(x, y, w, h int, f func(gtx layout.Context)) {
+	place := func(x, y, w, h int, hit *ui.Hit, f func(gtx layout.Context)) {
 		st := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 		cg := gtx
 		cg.Constraints = layout.Constraints{Min: image.Pt(w, h), Max: image.Pt(w, h)}
 		f(cg)
+		if hit != nil {
+			// Above the panel, letting events through: a press anywhere in it
+			// focuses the panel.
+			hit.Add(cg, image.Pt(w, h), true, false)
+		}
 		st.Pop()
 	}
 
 	areaW := max(0, ws.X-left-right)
 	// Row 1: search, as tall as its content.
 	searchH := a.searchHeight(gtx)
-	place(left, top, areaW, searchH, func(gtx layout.Context) { a.layoutSearch(gtx) })
+	place(left, top, areaW, searchH, nil, func(gtx layout.Context) { a.layoutSearch(gtx) })
 
 	// Row 2 starts after the search row and a row gap; row 3 (status) sits at
 	// the bottom with margin-top -0.75 gap.
@@ -650,9 +594,11 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	c2 := min(rest, max(gtx.Dp(260), rest*10/26))
 	c3 := rest - c2
 
-	place(left, y2, c1, h2, func(gtx layout.Context) { a.layoutFolders(gtx) })
-	place(left+c1+colGap, y2, c2, h2, func(gtx layout.Context) { a.layoutMailPanel(gtx) })
-	place(left+c1+c2+2*colGap, y2, c3, h2, func(gtx layout.Context) {
+	place(left, y2, c1, h2, &a.hitFolders, func(gtx layout.Context) { a.layoutFolders(gtx) })
+	place(left+c1+colGap, y2, c2, h2, &a.hitMail, func(gtx layout.Context) { a.layoutMailPanel(gtx) })
+	place(left+c1+c2+2*colGap, y2, c3, h2, &a.hitReader, func(gtx layout.Context) {
+		a.readerH = max(0, h2-2*(gtx.Dp(a.Env.Th.BorderThickness)+gtx.Dp(a.Env.Th.PanelPad)))
+		a.pReader.Focused = a.panelFocused(gtx, areaReader)
 		switch {
 		case a.view == viewSettings:
 			a.layoutSettings(gtx)
@@ -667,6 +613,28 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	sg.Constraints = layout.Constraints{Max: image.Pt(areaW, statusH)}
 	status.Layout(sg, env)
 	st.Pop()
+	if a.hitKeys.Clicked() {
+		a.run(gtx, ActHelp)
+	}
+
+	if a.hitFolders.Pressed() {
+		a.focus = areaFolders
+	}
+	if a.hitMail.Pressed() {
+		a.focus = areaMail
+	}
+	if a.hitReader.Pressed() {
+		a.focus = areaReader
+	}
+	if a.help {
+		a.layoutHelp(gtx)
+		if a.hitScrim.Clicked() {
+			a.help = false
+		}
+		a.hitHelp.Clicked()
+	} else {
+		a.hitScrim.Clicked()
+	}
 	return layout.Dimensions{Size: ws}
 }
 

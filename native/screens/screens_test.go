@@ -698,7 +698,7 @@ func TestEscapeClosesSettingsAndOtherKeysDoNothing(t *testing.T) {
 	}
 	// Keys outside the allowed set are ignored.
 	c0 := a.cursorMail()
-	for _, k := range []key.Name{"G", "O", "Q", "?"} {
+	for _, k := range []key.Name{"Q", "X", "Z", "1"} {
 		h.press(k)
 	}
 	if a.cursorMail() != c0 || a.view != viewMail || a.sel.ok || a.search.Focused(h.gtx) {
