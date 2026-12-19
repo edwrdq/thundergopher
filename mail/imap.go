@@ -1,13 +1,16 @@
 package mail
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+	"golang.org/x/sync/errgroup"
 )
 
 type Summary struct {
@@ -20,17 +23,76 @@ type Summary struct {
 	Unread   bool // no \Seen flag; never changed by this app
 }
 
+// connectTimeout bounds TCP connect for every dial. accountTimeout bounds the
+// whole per-account work done by InboxAll (connect, TLS, login, fetch). They
+// are variables so tests can shorten them.
+var (
+	connectTimeout = 20 * time.Second
+	accountTimeout = 20 * time.Second
+)
+
 func dial(a Account) (*imapclient.Client, error) {
-	opts := &imapclient.Options{}
-	opts.TLSConfig = tlsConfig(a.Host)
-	if a.StartTLS {
-		return imapclient.DialStartTLS(a.Host, opts)
+	return dialTimeout(a, 0)
+}
+
+// dialTimeout connects with a TCP connect timeout. If total > 0 it also sets
+// a deadline on the connection, so every later read and write fails once
+// total has elapsed, even when the server accepts TCP and then goes silent.
+func dialTimeout(a Account, total time.Duration) (*imapclient.Client, error) {
+	d := net.Dialer{Timeout: connectTimeout}
+	conn, err := d.Dial("tcp", a.Host)
+	if err != nil {
+		return nil, err
 	}
-	return imapclient.DialTLS(a.Host, opts)
+	if total > 0 {
+		hard := time.Now().Add(total)
+		conn.SetDeadline(hard)
+		// imapclient resets read/write deadlines itself, so clamp them.
+		conn = &hardDeadlineConn{Conn: conn, hard: hard}
+	}
+	opts := &imapclient.Options{TLSConfig: tlsConfig(a.Host)}
+	if a.StartTLS {
+		c, err := imapclient.NewStartTLS(conn, opts)
+		if err != nil {
+			conn.Close()
+			return nil, err
+		}
+		return c, nil
+	}
+	return imapclient.New(tls.Client(conn, opts.TLSConfig), opts), nil
+}
+
+// hardDeadlineConn never lets a deadline be later than hard (or cleared).
+type hardDeadlineConn struct {
+	net.Conn
+	hard time.Time
+}
+
+func (c *hardDeadlineConn) clamp(t time.Time) time.Time {
+	if t.IsZero() || t.After(c.hard) {
+		return c.hard
+	}
+	return t
+}
+
+func (c *hardDeadlineConn) SetDeadline(t time.Time) error {
+	return c.Conn.SetDeadline(c.clamp(t))
+}
+
+func (c *hardDeadlineConn) SetReadDeadline(t time.Time) error {
+	return c.Conn.SetReadDeadline(c.clamp(t))
+}
+
+func (c *hardDeadlineConn) SetWriteDeadline(t time.Time) error {
+	return c.Conn.SetWriteDeadline(c.clamp(t))
 }
 
 func Inbox(a Account, n uint32, days int) ([]Summary, error) {
-	c, err := dial(a)
+	return inbox(a, n, days, 0)
+}
+
+func inbox(a Account, n uint32, days int, total time.Duration) ([]Summary, error) {
+	c, err := dialTimeout(a, total)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
 	}
@@ -142,39 +204,37 @@ func Search(a Account, query string, n uint32) ([]Summary, error) {
 	return summaries(c, found.AllSeqNums(), n)
 }
 
-type inboxResult struct {
-	summaries []Summary
-	err       error
-}
-
+// InboxAll fetches every account concurrently (at most 4 at a time), each
+// bounded by accountTimeout. A failing or hung account does not hide the
+// others: results of the good accounts are returned together with the errors
+// of the bad ones, joined in account order.
 func InboxAll(accts []Account, n uint32, days int) ([]Summary, error) {
-	results := make(chan inboxResult, len(accts))
-	for _, a := range accts {
-		go func() {
-			s, err := Inbox(a, n, days)
+	sums := make([][]Summary, len(accts))
+	errs := make([]error, len(accts))
+
+	var g errgroup.Group
+	g.SetLimit(4)
+	for i, a := range accts {
+		g.Go(func() error {
+			s, err := inbox(a, n, days, accountTimeout)
 			if err != nil {
-				err = fmt.Errorf("%s: %w", a.User, err)
-			} else {
-				for i := range s {
-					s[i].Account = a.User
-				}
+				errs[i] = fmt.Errorf("%s: %w", a.User, err)
+				return nil
 			}
-			results <- inboxResult{s, err}
-		}()
+			for j := range s {
+				s[j].Account = a.User
+			}
+			sums[i] = s
+			return nil
+		})
 	}
+	g.Wait()
 
 	var out []Summary
-	var errs []error
-	for range accts {
-		r := <-results
-		if r.err != nil {
-			errs = append(errs, r.err)
-			continue
-		}
-		out = append(out, r.summaries...)
+	for _, s := range sums {
+		out = append(out, s...)
 	}
-
-	slices.SortFunc(out, func(a, b Summary) int {
+	slices.SortStableFunc(out, func(a, b Summary) int {
 		return b.Date.Compare(a.Date)
 	})
 	if len(out) > int(n) {
