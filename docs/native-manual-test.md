@@ -381,6 +381,106 @@ Press `g` then `s` to open settings. Press **Escape** to close it.
   `INSERT` while typing in a field. Marker: **not verifiable automatically**
   for the feel.
 
+## 14. Long messages
+
+Use a message with a very long line or long paragraphs. Demo mode may not have
+one, so use a **[real account]** message if needed.
+
+- [ ] Open a message whose body is one very long line with no line breaks.
+  Scroll to the end of that line. Expected: the whole line is shown, and its
+  last word is visible, not cut off at the window edge. Marker: **has automated
+  test (check feel only)**: `TestWholeBodySingleLongLineWithSpaces` and
+  `TestWholeBodySingleLongLineWithoutSpaces` in `native/screens/longline_test.go`.
+- [ ] Open a message with several very long paragraphs, mixed with short lines
+  and quoted lines. Expected: every paragraph is shown in full, to its last
+  word, in order. Marker: **has automated test (check feel only)**:
+  `TestWholeBodyLongParagraphsMixedWithLinesAndQuotes` in
+  `native/screens/longline_test.go`.
+- [ ] Scroll to the bottom of the same message. Expected: the last words of
+  the message are there, matching another mail client. Marker: **has automated
+  test (check feel only)**: `TestWholeBodyEndMarkerIsDisplayed` in
+  `native/screens/longline_test.go`.
+
+## 15. HTML in the browser (`b`)
+
+Press `b` in the message view. It writes the message HTML to a temporary page
+and opens it in your browser. The steps below use **[real account]** only
+where the demo mail cannot show the case. The demo HTML mail has a link but no
+image.
+
+- [ ] Open a demo message with no HTML part (a text-only demo mail). Press `b`.
+  Expected: the status line reads `this message has no HTML part`. No browser
+  opens and no file is written. Marker: **has automated test (check feel only)**:
+  `TestHTMLKeyOpensPage` in `native/screens/htmlview_test.go`.
+- [ ] Open a demo message that has HTML (every fourth demo mail). Press `b`.
+  Expected: the status line reads `opening HTML in browser (remote content
+  blocked)`, and your browser opens the page once. Marker: **not verifiable
+  automatically** (it starts a real browser). `TestHTMLKeyOpensPage` covers the
+  logic with a fake opener.
+- [ ] Open a message with HTML. Wait a few seconds, move to another message
+  with `j`, then come back. Expected: no browser opens unless you press `b`.
+  Marker: **has automated test (check feel only)**: `TestHTMLOnlyOnKey` in
+  `native/screens/htmlview_test.go`.
+- [ ] Hold `b` down for about a second. Expected: only one browser tab opens.
+  Marker: **has automated test (check feel only)**: `TestHTMLKeyOpensPage` in
+  `native/screens/htmlview_test.go`.
+- [ ] **[real account]** Open a newsletter with a remote image (an `<img>` with
+  an `https://` address). Press `b`. Expected: the image does not load in the
+  browser; its place is empty or broken. Marker: **not verifiable automatically**.
+  `TestPageCSPAndHead` in `native/screens/htmlview_test.go` checks the policy text only.
+- [ ] In the browser page from a demo HTML mail, click its link. Expected: the browser goes to the address directly. The
+  app's **open this link in your browser?** bar does not appear. Marker:
+  **not verifiable automatically**.
+- [ ] Press `b` on a demo HTML message, then close the window. Expected: no
+  `p<pid>-*.html` file is left in the folder below. The folder is
+  `$XDG_RUNTIME_DIR/thundergopher-html-<uid>` (for example
+  `/run/user/1000/thundergopher-html-1000`). If `$XDG_RUNTIME_DIR` is not set, it
+  is `thundergopher-html-<uid>` in the system temp directory (`$TMPDIR`, or
+  `/tmp`). While the window is open, the file is there with mode `0600`. Marker:
+  **has automated test (check feel only)**: `TestPageCleanup` and
+  `TestPageFilePermissionsAndName` in `native/screens/htmlview_test.go`. The
+  real window close is **not verifiable automatically**.
+- [ ] Note whether a Flatpak or Snap browser can open the page. Its sandbox may
+  not see the temporary folder. Record the browser name, the install type, and
+  what you see. Expected: unknown. Marker: **not verifiable automatically**.
+  `docs/native.md` says this is unverified.
+
+## 16. Keyboard selection in the message view
+
+Open a message with several lines, and press keys in the body (not in a
+field). Keys are from `native/screens/selectkeys_test.go` and
+`native/screens/body.go`. On Linux, `ctrl` is the word modifier.
+
+- [ ] Press `shift` + `Left` or `Right`. Expected: the selection grows or
+  shrinks by one character (one accented or emoji cluster at a time). Marker:
+  **has automated test (check feel only)**: `TestShiftArrowsByClusterAndWord` in
+  `native/screens/selectkeys_test.go`.
+- [ ] Press `shift` + `Up` or `Down`. Expected: the selection grows by one line,
+  and the moving end keeps its column. Marker: **has automated test (check feel
+  only)**: `TestShiftUpDownKeepsTheColumn` in `native/screens/selectkeys_test.go`.
+- [ ] Press `ctrl` + `shift` + `Left` or `Right`. Expected: the selection grows or
+  shrinks by one word. Marker: **has automated test (check feel only)**:
+  `TestShiftArrowsByClusterAndWord` in `native/screens/selectkeys_test.go`.
+- [ ] Press `shift` + `End`, then `shift` + `Home`. Expected: the selection
+  runs to the end or start of the visual line, including a wrapped line. Marker:
+  **has automated test (check feel only)**: `TestHomeEnd` and
+  `TestHomeEndOnWrappedLines` in `native/screens/selectkeys_test.go`.
+- [ ] Press `ctrl` + `shift` + `End`, then `ctrl` + `shift` + `Home`. Expected:
+  the selection runs to the end or start of the whole body, across paragraphs.
+  Marker: **has automated test (check feel only)**: `TestShiftKeysCrossChunks` in
+  `native/screens/selectkeys_test.go`.
+- [ ] Press `End` and `Home` with no modifier. Expected: the selection
+  clears (no caret is drawn). Then `shift` +
+  `Right` starts a new selection from there. Marker: **has automated test (check
+  feel only)**: `TestHomeEnd` in `native/screens/selectkeys_test.go`.
+- [ ] Press `ctrl` + `End` with no shift. Expected: nothing moves, because the
+  app does not take that key here. Marker: **has automated test (check feel
+  only)**: `TestHomeEnd` in `native/screens/selectkeys_test.go`.
+- [ ] Open the **Subject** field of compose, or the search field, and press
+  `shift` + `Left`. Expected: the field handles the key, not the message body.
+  Marker: **has automated test (check feel only)**: `TestShiftKeysNeedBodyFocus`
+  in `native/screens/selectkeys_test.go`.
+
 ## Tests cited
 
 These test names were found by reading the `*_test.go` files in the repo.
@@ -408,6 +508,13 @@ They were not run for this checklist.
 - `native/ui/recipient_test.go`: `TestCtrlBackspaceInInput`
 - `native/theme/theme_test.go`: `TestWatcher`, `TestWatcherBadFromTheStart`, `TestLoadOrDefault`
 - `native/fonts/fallback_test.go`: `TestSystemCJK`, `TestSystemEmoji`
+- `native/screens/longline_test.go`: `TestWholeBodySingleLongLineWithSpaces`,
+  `TestWholeBodySingleLongLineWithoutSpaces`, `TestWholeBodyLongParagraphsMixedWithLinesAndQuotes`,
+  `TestWholeBodyEndMarkerIsDisplayed`
+- `native/screens/htmlview_test.go`: `TestPageCSPAndHead`, `TestPageFilePermissionsAndName`,
+  `TestPageCleanup`, `TestHTMLOnlyOnKey`, `TestHTMLKeyOpensPage`
+- `native/screens/selectkeys_test.go`: `TestShiftArrowsByClusterAndWord`, `TestShiftUpDownKeepsTheColumn`,
+  `TestHomeEnd`, `TestHomeEndOnWrappedLines`, `TestShiftKeysCrossChunks`, `TestShiftKeysNeedBodyFocus`
 
 `TestSaveAccountValidation` was looked for and not found, so it is not cited.
 The settings validation item is marked as not verifiable instead.
