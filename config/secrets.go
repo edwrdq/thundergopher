@@ -34,3 +34,15 @@ func HasPassword(email string) (bool, error) {
 	}
 	return false, err
 }
+
+// DeletePassword removes the stored password. A missing entry counts as success.
+// Other helpers here take the email as given (callers normalize), but we
+// normalize defensively so a differently-cased email still hits the stored key.
+func DeletePassword(email string) error {
+	err := keyring.Delete(keyringService, Normalize(email))
+	// errors.Is sees through %w wrapping, so it matches the sentinel reliably.
+	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return fmt.Errorf("delete password from keyring: %w", err)
+	}
+	return nil
+}
