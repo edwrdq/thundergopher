@@ -100,7 +100,12 @@ func (in *Input) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	selM := colorMacro(gtx, WithAlpha(th.Border, 0.4)) // selection tint derived from the theme
 
 	rec := op.Record(gtx.Ops)
-	d := in.ed.Layout(g, env.Shaper, env.Font(BodyWeight), th.FontSize, textM, selM)
+	shown := in.ed.Text()
+	if in.Password && shown != "" {
+		shown = string(PasswordMask) // only the mask is drawn
+	}
+	sh := env.ShaperFor(shown)
+	d := in.ed.Layout(g, sh, env.Font(BodyWeight), th.FontSize, textM, selM)
 	call := rec.Stop()
 	size := image.Pt(W, d.Size.Y+2*(py+line))
 

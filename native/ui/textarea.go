@@ -120,7 +120,8 @@ func (t *TextArea) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	selM := colorMacro(gtx, WithAlpha(th.Border, 0.4))
 
 	rec := op.Record(gtx.Ops)
-	d := t.ed.Layout(g, env.Shaper, env.Font(BodyWeight), th.FontSize, textM, selM)
+	sh := env.ShaperFor(t.ed.Text())
+	d := t.ed.Layout(g, sh, env.Font(BodyWeight), th.FontSize, textM, selM)
 	call := rec.Stop()
 	size := image.Pt(W, max(d.Size.Y+pad, gtx.Constraints.Min.Y))
 

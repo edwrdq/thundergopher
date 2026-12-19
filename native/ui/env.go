@@ -16,6 +16,7 @@ import (
 	"image/color"
 	"strings"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -25,6 +26,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/edwrdq/thundergopher/native/fonts"
 	"github.com/edwrdq/thundergopher/native/theme"
 )
 
@@ -34,8 +36,22 @@ const BodyWeight = font.Light
 // Env bundles what every widget needs. Create a new Env (or just replace Th)
 // when the theme changes; it is cheap.
 type Env struct {
-	Th     *theme.Theme
+	Th *theme.Theme
+	// Shaper is used only when Fallback is nil (deterministic tests). Widgets
+	// must get their shaper from ShaperFor.
 	Shaper *text.Shaper
+	// Fallback, when set, loads system fonts in the background for glyphs DM
+	// Mono lacks.
+	Fallback *fonts.Fallback
+}
+
+// ShaperFor returns the text shaper to draw s with. With Fallback set it also
+// asks for any font s still needs; it does not wait for it.
+func (e *Env) ShaperFor(s string) *text.Shaper {
+	if e.Fallback != nil {
+		return e.Fallback.ShaperFor(s)
+	}
+	return e.Shaper
 }
 
 // Font returns the theme font at weight w.
@@ -79,7 +95,50 @@ func (e *Env) text(gtx layout.Context, s string, size unit.Sp, w font.Weight, c 
 		// Cut at any character, like CSS text-overflow: ellipsis.
 		lbl.WrapPolicy = text.WrapGraphemes
 	}
-	return lbl.Layout(gtx, e.Shaper, e.Font(w), size, s, mat)
+	if chromeSymbol(s) {
+		return e.symbol(gtx, lbl, s, size, w, c)
+	}
+	return lbl.Layout(gtx, e.ShaperFor(s), e.Font(w), size, s, mat)
+}
+
+// chromeSymbol reports the symbols the UI itself draws that DM Mono lacks: the
+// picker arrows and the status line separator. They are painted as shapes, so
+// that the app's own chrome never makes it read the system fonts.
+func chromeSymbol(s string) bool { return s == "▾" || s == "▴" || s == "│" }
+
+// symbol paints a chrome symbol in the cell a "0" would take.
+func (e *Env) symbol(gtx layout.Context, lbl widget.Label, s string, size unit.Sp, w font.Weight, c color.NRGBA) layout.Dimensions {
+	cell := gtx
+	cell.Constraints.Min = image.Point{}
+	m := op.Record(gtx.Ops)
+	d := lbl.Layout(cell, e.ShaperFor("0"), e.Font(w), size, "0", op.CallOp{})
+	m.Stop()
+	width, height := float32(d.Size.X), float32(d.Size.Y)
+	if s == "│" {
+		x := d.Size.X / 2
+		FillRect(gtx, image.Rect(x, 0, x+max(1, gtx.Dp(1)), d.Size.Y), c)
+		d.Size = gtx.Constraints.Constrain(d.Size)
+		return d
+	}
+	em := float32(gtx.Sp(size))
+	half, tall := width/2, em*0.3
+	top := height - float32(d.Baseline) - em*0.45
+	base, tip := top, top+tall
+	if s == "▴" {
+		base, tip = tip, base
+	}
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	p.MoveTo(f32.Pt(width/2-half, base))
+	p.LineTo(f32.Pt(width/2+half, base))
+	p.LineTo(f32.Pt(width/2, tip))
+	p.Close()
+	area := clip.Outline{Path: p.End()}.Op().Push(gtx.Ops)
+	paint.ColorOp{Color: c}.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+	area.Pop()
+	d.Size = gtx.Constraints.Constrain(d.Size)
+	return d
 }
 
 // Measure returns the size s would take on one line, without drawing it.

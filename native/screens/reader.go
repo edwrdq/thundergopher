@@ -378,8 +378,9 @@ func (a *App) layoutChunk(gtx layout.Context, ci int, mats *[nStyles]op.CallOp, 
 	s.LineHeight = th.FontSize
 	s.LineHeightScale = th.LineHeight
 	fnt := env.Font(ui.BodyWeight)
-	d := s.Layout(gtx, env.Shaper, fnt, th.FontSize, clear, selc)
-	paintStyled(gtx, env.Shaper, fnt, th.FontSize, th.FontSize, th.LineHeight, ch.text, ch.styles, mats)
+	sh := env.ShaperFor(ch.text)
+	d := s.Layout(gtx, sh, fnt, th.FontSize, clear, selc)
+	paintStyled(gtx, sh, fnt, th.FontSize, th.FontSize, th.LineHeight, ch.text, ch.styles, mats)
 	line := max(1, gtx.Dp(1))
 	for li, l := range ch.links {
 		r.regs = s.Regions(l.start, l.end, r.regs[:0])

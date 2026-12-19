@@ -103,6 +103,7 @@ func main() {
 	win := new(app.Window)
 	win.Option(app.Title("thundergopher"), app.Size(unit.Dp(w), unit.Dp(h)))
 	a.app.SetInvalidate(win.Invalidate)
+	a.app.Env.Fallback.SetInvalidate(win.Invalidate)
 	a.app.SetClose(func() { win.Perform(system.ActionClose) })
 	startWatcher(ctx, a.app, name)
 	a.app.Start()
@@ -127,7 +128,7 @@ func (b built) be0() *screens.Demo { return b.be.(*screens.Demo) }
 func newApp(be screens.Backend, snd core.Sender, themeName string) built {
 	a := screens.New(be)
 	a.SetSender(snd)
-	a.Env.Shaper = fonts.NewShaper()
+	a.Env.Fallback = fonts.NewFallback()
 	t, err := theme.LoadOrDefault(themeName)
 	a.SetTheme(t, err)
 	a.SetThemeName(themeName)
@@ -178,6 +179,11 @@ func renderPNG(a *screens.App, path string, w, h int, scale float32) error {
 	}
 	gtx.Metric.PxPerDp, gtx.Metric.PxPerSp = scale, scale
 	a.Layout(gtx)
+	// Fallback fonts load in the background: draw again until none are new.
+	for a.Env.Fallback.Wait() {
+		ops.Reset()
+		a.Layout(gtx)
+	}
 	if err := win.Frame(&ops); err != nil {
 		return err
 	}

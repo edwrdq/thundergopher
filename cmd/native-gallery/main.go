@@ -98,7 +98,7 @@ type item struct {
 
 func newGallery(name string) *gallery {
 	g := &gallery{opened: 5}
-	g.env.Shaper = fonts.NewShaper()
+	g.env.Fallback = fonts.NewFallback()
 	infos, _ := theme.List()
 	for i, in := range infos {
 		g.names = append(g.names, in.Name)
@@ -181,6 +181,7 @@ func (g *gallery) cycleTheme() {
 }
 
 func (g *gallery) run(win *app.Window) error {
+	g.env.Fallback.SetInvalidate(win.Invalidate)
 	var ops op.Ops
 	for {
 		switch e := win.Event().(type) {
@@ -207,6 +208,11 @@ func (g *gallery) renderPNG(path string, w, h int, scale float32) error {
 	}
 	gtx.Metric.PxPerDp, gtx.Metric.PxPerSp = scale, scale
 	g.layout(gtx)
+	// Fallback fonts load in the background: draw again until none are new.
+	for g.env.Fallback.Wait() {
+		ops.Reset()
+		g.layout(gtx)
+	}
 	if err := win.Frame(&ops); err != nil {
 		return err
 	}
