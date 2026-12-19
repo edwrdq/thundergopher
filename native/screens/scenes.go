@@ -3,11 +3,13 @@ package screens
 import (
 	"fmt"
 	"time"
+
+	"gioui.org/layout"
 )
 
 // Scenes are the named states a headless render can show (see Prepare).
 var Scenes = []string{"inbox", "accounts", "message", "message-html", "settings", "settings-form",
-	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode"}
+	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle"}
 
 // settle runs queued results until nothing is in flight or the timeout hits.
 func (a *App) settle(timeout time.Duration) error {
@@ -41,6 +43,8 @@ func (a *App) settle(timeout time.Duration) error {
 //	compose-reply    a reply to the plain-text message
 //	compose-discard  a dirty draft with "discard draft?" asked
 //	compose-unicode  accents, Cyrillic, Greek, CJK and emoji in the body
+//	help          the keys overlay (?) over the inbox
+//	idle          the idle reader (account, counts, key cheat sheet), cursor on the first mail
 func (a *App) Prepare(scene string) error {
 	a.Start()
 	if err := a.settle(5 * time.Second); err != nil {
@@ -61,6 +65,10 @@ func (a *App) Prepare(scene string) error {
 		if i := a.firstRow(); i >= 0 {
 			a.list.SetCursor(i + 2) // somewhere inside the list
 		}
+	case "idle":
+		a.list.SetCursor(a.firstRow())
+	case "help":
+		a.run(layout.Context{}, ActHelp)
 	case "accounts":
 		a.selectAll()
 		if err := a.settle(5 * time.Second); err != nil {

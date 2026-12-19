@@ -8,16 +8,6 @@ import (
 	"github.com/edwrdq/thundergopher/native/ui"
 )
 
-// keyHints are the keys that work in this build, and nothing else.
-var keyHints = []ui.KeyHint{
-	{Keys: []string{"j", "k"}, Desc: "next / previous"},
-	{Keys: []string{"enter"}, Desc: "open"},
-	{Keys: []string{"/"}, Desc: "search"},
-	{Keys: []string{"c"}, Desc: "compose"},
-	{Keys: []string{"r"}, Desc: "reply"},
-	{Keys: []string{"esc"}, Desc: "back"},
-}
-
 // layoutIdle is the reader's view when nothing is open (Idle.tsx).
 func (a *App) layoutIdle(gtx layout.Context) layout.Dimensions {
 	env := &a.Env
@@ -76,32 +66,51 @@ func (a *App) layoutIdle(gtx layout.Context) layout.Dimensions {
 		})
 	} else if a.accountsLoaded {
 		add(func(gtx layout.Context) layout.Dimensions {
-			return wrapText(gtx, env, "no accounts yet · open settings", th.Text4)
+			return wrapText(gtx, env, "no accounts yet · gs opens settings", th.Text4)
 		})
 	}
 
 	gapw()
 	// Key list: border-top 1px Active, padding-top gap, grid of >=14em cells.
+	// Each cell is a key column (as wide as the widest key text, at least 7ch)
+	// and the label. The keys come from Keymap.
 	add(func(gtx layout.Context) layout.Dimensions {
 		line := max(1, gtx.Dp(1))
 		ui.FillRect(gtx, image.Rect(0, 0, W, line), th.Active)
+		ch := env.Ch(gtx, th.FsSM, ui.BodyWeight)
+		keyW := 7 * ch
+		table := idleRows()
+		texts := make([]string, len(table))
+		for i, r := range table {
+			texts[i] = r[0]
+			keyW = max(keyW, env.Measure(gtx, texts[i], th.FsSM, ui.BodyWeight).X)
+		}
 		colW := gtx.Sp(th.Em(14))
 		n := max(1, (W+gap)/(colW+gap))
 		cell := (W - (n-1)*gap) / n
 		var rows []layout.FlexChild
 		rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return vgap(gtx, line+gap) }))
-		for i := 0; i < len(keyHints); i += n {
+		for i := 0; i < len(table); i += n {
 			i := i
 			rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				var cells []layout.FlexChild
-				for j := i; j < min(i+n, len(keyHints)); j++ {
+				for j := i; j < min(i+n, len(table)); j++ {
 					j := j
 					if j > i {
 						cells = append(cells, layout.Rigid(layout.Spacer{Width: dp(gtx, gap)}.Layout))
 					}
 					cells = append(cells, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints = layout.Constraints{Min: image.Pt(cell, 0), Max: image.Pt(cell, 1<<20)}
-						return keyHints[j].Layout(gtx, env)
+						return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints = layout.Constraints{Min: image.Pt(keyW, 0), Max: image.Pt(keyW, 1<<20)}
+								return env.Small(gtx, texts[j], th.Text4)
+							}),
+							layout.Rigid(layout.Spacer{Width: dp(gtx, ch)}.Layout),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return env.Small(gtx, table[j][1], th.Text3)
+							}),
+						)
 					}))
 				}
 				return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
