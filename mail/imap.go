@@ -31,6 +31,15 @@ var (
 	accountTimeout = 20 * time.Second
 )
 
+// defaultCallTimeout is the hard overall deadline of Inbox, Search, Open,
+// Send and CheckSMTP: connect, TLS, login, commands and transfer together.
+// callTimeout starts at that value; tests may shorten it.
+const defaultCallTimeout = 30 * time.Second
+
+var callTimeout = defaultCallTimeout
+
+// dial connects with no overall deadline; only benchmarks and tests that
+// drive a client by hand use it. Every exported call uses dialTimeout.
 func dial(a Account) (*imapclient.Client, error) {
 	return dialTimeout(a, 0)
 }
@@ -88,7 +97,7 @@ func (c *hardDeadlineConn) SetWriteDeadline(t time.Time) error {
 }
 
 func Inbox(a Account, n uint32, days int) ([]Summary, error) {
-	return inbox(a, n, days, 0)
+	return inbox(a, n, days, callTimeout)
 }
 
 func inbox(a Account, n uint32, days int, total time.Duration) ([]Summary, error) {
@@ -175,7 +184,7 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 }
 
 func Search(a Account, query string, n uint32) ([]Summary, error) {
-	c, err := dial(a)
+	c, err := dialTimeout(a, callTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
 	}

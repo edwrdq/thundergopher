@@ -32,22 +32,30 @@ func smtpConnect(a Account) (*smtp.Client, error) {
 	cfg := tlsConfig(a.SMTPHost)
 	d := &net.Dialer{Timeout: smtpDialTimeout}
 
+	raw, err := d.Dial("tcp", a.SMTPHost)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to %s: %w", a.SMTPHost, err)
+	}
+	// Hard overall deadline for the whole connection. go-smtp resets the
+	// deadline per command, so clamp every later SetDeadline to it.
+	hard := time.Now().Add(callTimeout)
+	raw.SetDeadline(hard)
+	var conn net.Conn = &hardDeadlineConn{Conn: raw, hard: hard}
+
 	var c *smtp.Client
 	if a.SMTPStartTLS {
-		conn, err := d.Dial("tcp", a.SMTPHost)
-		if err != nil {
-			return nil, fmt.Errorf("connecting to %s: %w", a.SMTPHost, err)
-		}
 		c, err = smtp.NewClientStartTLS(conn, cfg)
 		if err != nil {
+			conn.Close()
 			return nil, fmt.Errorf("starttls with %s: %w", a.SMTPHost, err)
 		}
 	} else {
-		conn, err := tls.DialWithDialer(d, "tcp", a.SMTPHost, cfg)
-		if err != nil {
+		tc := tls.Client(conn, cfg)
+		if err := tc.Handshake(); err != nil {
+			conn.Close()
 			return nil, fmt.Errorf("connecting to %s: %w", a.SMTPHost, err)
 		}
-		c = smtp.NewClient(conn)
+		c = smtp.NewClient(tc)
 	}
 	c.CommandTimeout = smtpCommandTimeout
 	c.SubmissionTimeout = smtpSubmissionTimeout

@@ -49,33 +49,10 @@ func TestInboxAllHungAccountTimesOut(t *testing.T) {
 	accountTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { accountTimeout = old })
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	var held []net.Conn
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			held = append(held, c) // accept, never write
-		}
-	}()
-	t.Cleanup(func() {
-		ln.Close()
-		<-done
-		for _, c := range held {
-			c.Close()
-		}
-	})
+	hungAddr := silentServer(t)
 
 	good := startServer(t, 4, 1).acct
-	hung := Account{Host: ln.Addr().String(), User: "hung@example.test", Pass: "x"}
+	hung := Account{Host: hungAddr, User: "hung@example.test", Pass: "x"}
 
 	start := time.Now()
 	out, err := InboxAll([]Account{hung, good}, 50, 14)

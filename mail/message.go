@@ -31,7 +31,7 @@ type Message struct {
 }
 
 func Open(a Account, uid uint32) (*Message, error) {
-	c, err := dial(a)
+	c, err := dialTimeout(a, callTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
 	}
