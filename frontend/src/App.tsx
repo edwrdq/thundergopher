@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
+import AccountsSettings from "./AccountsSettings";
 import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService, SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
@@ -68,6 +69,9 @@ export default function App() {
   const [accountsError, setAccountsError] = useState<string | null>(null);
   // Email of the account the mail panels show.
   const [active, setActive] = useState<string | null>(null);
+  const [view, setView] = useState<"mail" | "settings">("mail");
+  // Bumped to reload the inbox without changing query or account.
+  const [reload, setReload] = useState(0);
 
   const [query, setQuery] = useState("");
   const [mails, setMails] = useState<Summary[]>([]);
@@ -83,7 +87,10 @@ export default function App() {
 
   // Keyboard cursor in the mail list; separate from the opened email.
   const [cursor, setCursor] = useState(0);
-  const [mode, setMode] = useState<"NORMAL" | "SEARCH">("NORMAL");
+  const [mode, setMode] = useState<"NORMAL" | "SEARCH" | "INSERT">("NORMAL");
+  // Vim-style one-line message in the status bar; clears itself.
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const statusTimer = useRef<number | undefined>(undefined);
   const [help, setHelp] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const textBodyRef = useRef<HTMLPreElement>(null);
@@ -95,6 +102,50 @@ export default function App() {
 
   useEffect(() => { setCursor(0); }, [mails]);
   useEffect(() => { rowRefs.current[cursor]?.scrollIntoView({ block: "nearest" }); }, [cursor]);
+
+  const say = (text: string, error = false) => {
+    setStatus({ text, error });
+    clearTimeout(statusTimer.current);
+    statusTimer.current = window.setTimeout(() => setStatus(null), 4000);
+  };
+  useEffect(() => () => clearTimeout(statusTimer.current), []);
+
+  const refreshAccounts = () =>
+    SettingsService.Accounts()
+      .then((a) => {
+        const list = a ?? [];
+        setAccounts(list);
+        setAccountsError(null);
+        setActive((cur) => (cur && list.some((x) => x.email === cur) ? cur : list[0]?.email ?? null));
+      })
+      .catch((e) => {
+        setAccounts((cur) => cur ?? []);
+        setAccountsError(String(e));
+      });
+
+  const switchAccount = (email: string) => {
+    if (email === active) return;
+    setActive(email);
+    setSelected(null);
+    setMsg(null);
+    setMsgError(null);
+    const list = accounts ?? [];
+    say(`switched to ${email} [${list.findIndex((a) => a.email === email) + 1}/${list.length}]`);
+  };
+
+  const cycleAccount = (dir: number) => {
+    const list = accounts ?? [];
+    if (list.length === 0) return say("E: no accounts (gs opens settings)", true);
+    if (list.length === 1) return say(`E: only one account (${list[0].email})`, true);
+    const i = list.findIndex((a) => a.email === active);
+    switchAccount(list[(i + dir + list.length) % list.length].email);
+  };
+
+  const onAccountSaved = async (email: string) => {
+    await refreshAccounts();
+    setReload((n) => n + 1);
+    say(`account saved: ${email}`);
+  };
 
   const move = (i: number) => setCursor(Math.max(0, Math.min(mails.length - 1, i)));
   // HTML bodies live in a sandboxed (opaque-origin) iframe we can't script, so
@@ -109,24 +160,19 @@ export default function App() {
     up: () => move(cursor - 1),
     first: () => move(0),
     last: () => move(mails.length - 1),
-    open: () => { const m = mails[cursor]; if (m) setSelected(m.UID); },
+    open: () => { const m = mails[cursor]; if (m) { setSelected(m.UID); setView("mail"); } },
     search: () => searchRef.current?.focus(),
     halfDown: () => scrollBody(1),
     halfUp: () => scrollBody(-1),
     loadRemote: () => { if (msg && hasRemote) setAllowRemote(true); },
     help: () => setHelp((h) => !h),
-    closeHelp: () => setHelp(false),
+    close: () => { if (help) setHelp(false); else setView("mail"); },
+    nextAccount: () => cycleAccount(1),
+    prevAccount: () => cycleAccount(-1),
+    settings: () => setView((v) => (v === "settings" ? "mail" : "settings")),
   });
 
-  useEffect(() => {
-    SettingsService.Accounts()
-      .then((a) => {
-        const list = a ?? [];
-        setAccounts(list);
-        setActive((cur) => (cur && list.some((x) => x.email === cur) ? cur : list[0]?.email ?? null));
-      })
-      .catch((e) => { setAccounts([]); setAccountsError(String(e)); });
-  }, []);
+  useEffect(() => { refreshAccounts(); }, []);
 
   useEffect(() => {
     const id = ++reqId.current;
@@ -149,7 +195,7 @@ export default function App() {
     }
     const t = setTimeout(load, 350);
     return () => clearTimeout(t);
-  }, [q, active]);
+  }, [q, active, reload]);
 
   useEffect(() => {
     if (selected === null || !active) return;
@@ -189,11 +235,19 @@ export default function App() {
             <li
               key={f}
               className={f === "inbox" && !q ? "active" : ""}
-              onClick={f === "inbox" ? () => setQuery("") : undefined}
+              onClick={f === "inbox" ? () => { setQuery(""); setView("mail"); } : undefined}
             >
               {f}
             </li>
           ))}
+        </ul>
+        <ul className="list settings-link">
+          <li
+            className={view === "settings" ? "active" : ""}
+            onClick={() => setView((v) => (v === "settings" ? "mail" : "settings"))}
+          >
+            settings
+          </li>
         </ul>
       </Panel>
 
@@ -201,7 +255,10 @@ export default function App() {
         {accounts === null && <p className="muted">loading accounts...</p>}
         {accountsError && <p className="error">couldn't load accounts: {accountsError}</p>}
         {accounts !== null && !accountsError && accounts.length === 0 && (
-          <p className="muted">no accounts yet. add one in settings.</p>
+          <p className="muted">
+            no accounts yet.{" "}
+            <button className="btn" onClick={() => setView("settings")}>open settings (gs)</button>
+          </p>
         )}
         {loading && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
         {error && <p className="error">couldn't load mail: {error}</p>}
@@ -211,7 +268,7 @@ export default function App() {
             key={m.UID}
             ref={(el) => { rowRefs.current[i] = el; }}
             className={"row" + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
-            onClick={() => { setCursor(i); setSelected(m.UID); }}
+            onClick={() => { setCursor(i); setSelected(m.UID); setView("mail"); }}
           >
             <div className="row-top">
               <span className="from">{m.From}</span>
@@ -222,46 +279,65 @@ export default function App() {
         ))}
       </Panel>
 
-      <Panel label="message" area="reader">
-        {msgError ? (
-          <p className="error">couldn't open email: {msgError}</p>
-        ) : !msg ? (
-          <p className="muted">{selected !== null ? "loading..." : "select an email"}</p>
-        ) : (
-          <div className="reader">
-            <header className="reader-head">
-              <h2>{msg.Subject || "(no subject)"}</h2>
-              <div className="meta">
-                <span className="meta-from">
-                  {msg.From || msg.FromAddr}
-                  {msg.From && <span className="muted small"> &lt;{msg.FromAddr}&gt;</span>}
-                </span>
-                <span className="muted small">{fullDate(String(msg.Date))}</span>
-              </div>
-            </header>
-            {hasRemote && !allowRemote && (
-              <div className="remote-banner">
-                <span>Remote content blocked to protect your privacy</span>
-                <button onClick={() => setAllowRemote(true)}>load remote content (i)</button>
-              </div>
-            )}
-            {msg.HTML ? (
-              <iframe
-                className="body"
-                title="email body"
-                sandbox=""
-                srcDoc={safeHtml(msg.HTML, allowRemote)}
-              />
-            ) : (
-              <pre ref={textBodyRef} className="body text">{msg.Text}</pre>
-            )}
+      {view === "settings" ? (
+        <Panel label="settings" area="reader">
+          <div
+            onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) setMode("INSERT"); }}
+            onBlurCapture={() => setMode("NORMAL")}
+          >
+            <AccountsSettings
+              accounts={accounts ?? []}
+              active={active}
+              onUse={switchAccount}
+              onSaved={onAccountSaved}
+            />
           </div>
-        )}
-      </Panel>
+        </Panel>
+      ) : (
+        <Panel label="message" area="reader">
+          {msgError ? (
+            <p className="error">couldn't open email: {msgError}</p>
+          ) : !msg ? (
+            <p className="muted">{selected !== null ? "loading..." : "select an email"}</p>
+          ) : (
+            <div className="reader">
+              <header className="reader-head">
+                <h2>{msg.Subject || "(no subject)"}</h2>
+                <div className="meta">
+                  <span className="meta-from">
+                    {msg.From || msg.FromAddr}
+                    {msg.From && <span className="muted small"> &lt;{msg.FromAddr}&gt;</span>}
+                  </span>
+                  <span className="muted small">{fullDate(String(msg.Date))}</span>
+                </div>
+              </header>
+              {hasRemote && !allowRemote && (
+                <div className="remote-banner">
+                  <span>Remote content blocked to protect your privacy</span>
+                  <button onClick={() => setAllowRemote(true)}>load remote content (i)</button>
+                </div>
+              )}
+              {msg.HTML ? (
+                <iframe
+                  className="body"
+                  title="email body"
+                  sandbox=""
+                  srcDoc={safeHtml(msg.HTML, allowRemote)}
+                />
+              ) : (
+                <pre ref={textBodyRef} className="body text">{msg.Text}</pre>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
 
       <div className="status" style={{ gridArea: "status" }}>
-        <span className="mode">{mode}</span>
-        <span className="muted">? for keys</span>
+        <span className="status-left">
+          <span className="mode">{mode}</span>
+          {status && <span className={status.error ? "error" : ""}>{status.text}</span>}
+        </span>
+        <span className="muted">{active ?? "no account"} · gt/gT switch · ? for keys</span>
       </div>
 
       {help && (

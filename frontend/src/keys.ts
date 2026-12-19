@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 
 export type Action =
   | "down" | "up" | "first" | "last" | "open"
-  | "search" | "halfDown" | "halfUp" | "loadRemote" | "help" | "closeHelp";
+  | "search" | "halfDown" | "halfUp" | "loadRemote" | "help" | "close"
+  | "nextAccount" | "prevAccount" | "settings";
 
 export type Bind = { keys: string; action: Action; desc: string };
 
@@ -20,8 +21,11 @@ export const keymap: Bind[] = [
   { keys: "C-d", action: "halfDown", desc: "scroll message down (plain text only)" },
   { keys: "C-u", action: "halfUp", desc: "scroll message up (plain text only)" },
   { keys: "i", action: "loadRemote", desc: "load remote content in this email" },
+  { keys: "g t", action: "nextAccount", desc: "next account" },
+  { keys: "g T", action: "prevAccount", desc: "previous account" },
+  { keys: "g s", action: "settings", desc: "toggle settings" },
   { keys: "?", action: "help", desc: "toggle this help" },
-  { keys: "Escape", action: "closeHelp", desc: "close help / leave search" },
+  { keys: "Escape", action: "close", desc: "close help or settings / leave search" },
 ];
 
 // "g g" -> "gg", "C-d" -> "ctrl-d", for display.

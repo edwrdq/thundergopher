@@ -230,3 +230,77 @@ body {
 .muted { color: var(--text-4); }
 .small { font-size: 0.8em; }
 .error { color: #ea6962; }
+/* ---------- settings ---------- */
+.settings-link { margin-top: var(--gap); }
+.status-left { display: flex; gap: 1ch; min-width: 0; }
+
+.settings {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--gap) * 1.5);
+    padding-top: 0.75em;
+}
+.settings .panel-body { height: auto; overflow: visible; }
+
+.accounts li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap);
+    padding: 6px 8px;
+    cursor: default;
+}
+.account-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.account-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+.account-form { display: grid; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.field > span { color: var(--text-4); font-size: 0.85em; }
+.field-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6em auto;
+    gap: 8px;
+    align-items: end;
+}
+.check {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-bottom: 4px;
+    color: var(--text-4);
+    font-size: 0.85em;
+}
+.check input { accent-color: var(--border-hover); margin: 0; }
+
+.input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    background: transparent;
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    font: inherit;
+    outline: none;
+}
+.input:focus { border-color: var(--border-hover); }
+.input[readonly] { color: var(--text-4); border-style: dashed; }
+.input::placeholder { color: var(--text-4); }
+
+.btn {
+    padding: 2px 10px;
+    background: transparent;
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    font: inherit;
+    cursor: pointer;
+}
+.btn:hover:not(:disabled), .btn:focus-visible { border-color: var(--border-hover); outline: none; }
+.btn:disabled { color: var(--text-4); cursor: default; }
+.form-actions { display: flex; gap: 8px; }
+.account-form .error { margin: 0; }
