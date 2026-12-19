@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
 import AccountsSettings from "./AccountsSettings";
 import Compose from "./Compose";
+import { Contact, bareAddr } from "./RecipientInput";
 import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService, SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
@@ -83,6 +84,8 @@ export default function App() {
   const [view, setView] = useState<"mail" | "settings" | "compose">("mail");
   // Set by Compose; routes Esc through its discard-draft check.
   const composeClose = useRef<(() => void) | null>(null);
+  // Addresses sent to in this session, for To autofill. Memory only.
+  const [sentTo, setSentTo] = useState<string[]>([]);
   // Bumped to reload the inbox without changing query or account.
   const [reload, setReload] = useState(0);
 
@@ -174,6 +177,23 @@ export default function App() {
     }
     say(`deleted ${email}`);
   };
+
+  // To autofill: senders in the loaded list plus addresses sent to this
+  // session, one entry per address (keeping a display name when there is one).
+  const contacts = useMemo(() => {
+    const byAddr = new Map<string, Contact>();
+    for (const a of sentTo) {
+      const addr = bareAddr(a);
+      if (addr) byAddr.set(addr.toLowerCase(), { name: "", addr });
+    }
+    for (const m of mails) {
+      if (!m.FromAddr) continue;
+      const key = m.FromAddr.toLowerCase();
+      const name = m.From !== m.FromAddr ? m.From : "";
+      if (!byAddr.get(key)?.name) byAddr.set(key, { name, addr: m.FromAddr });
+    }
+    return [...byAddr.values()];
+  }, [mails, sentTo]);
 
   const busyText = opening ? "opening..." : loading ? (q ? "searching..." : "loading...") : "";
 
@@ -335,7 +355,11 @@ export default function App() {
               accounts={accounts ?? []}
               active={active}
               closeRef={composeClose}
-              onSent={(to) => say(`sent: message to ${to}`)}
+              contacts={contacts}
+              onSent={(to) => {
+                setSentTo((s) => [...s, ...to]);
+                say(`sent: message to ${to.join(", ")}`);
+              }}
               onClose={() => { setView("mail"); setMode("NORMAL"); }}
             />
           </div>

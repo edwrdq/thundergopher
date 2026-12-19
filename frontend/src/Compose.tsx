@@ -2,6 +2,7 @@ import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from "re
 import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
 import Picker from "./Picker";
+import RecipientInput, { Contact } from "./RecipientInput";
 
 type Props = {
   accounts: Account[];
@@ -9,11 +10,13 @@ type Props = {
   // Filled with this component's close request, so the global Esc action can
   // route through the discard check.
   closeRef: MutableRefObject<(() => void) | null>;
-  onSent: (to: string) => void;
+  // To autofill suggestions (inbox senders + addresses sent to this session).
+  contacts: Contact[];
+  onSent: (recipients: string[]) => void;
   onClose: () => void;
 };
 
-export default function Compose({ accounts, active, closeRef, onSent, onClose }: Props) {
+export default function Compose({ accounts, active, closeRef, contacts, onSent, onClose }: Props) {
   const [from, setFrom] = useState(active ?? accounts[0]?.email ?? "");
   const [to, setTo] = useState("");
   const [subject, setSubject] = useState("");
@@ -70,7 +73,7 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
       await MailService.Send(from, to, subject, body);
       // sendingRef stays true: this draft is done and must not send again.
       setStep("sent");
-      onSent(recipients.join(", "));
+      onSent(recipients);
     } catch (err) {
       sendingRef.current = false;
       setError(String(err));
@@ -146,7 +149,7 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
           </div>
           <label className="field">
             <span>to</span>
-            <input className="input" value={to} onChange={(e) => setTo(e.target.value)} placeholder="a@example.com, b@example.com" />
+            <RecipientInput value={to} onChange={setTo} contacts={contacts} />
           </label>
           <label className="field">
             <span>subject</span>
