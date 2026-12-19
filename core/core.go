@@ -1,9 +1,8 @@
 // Package core is thin glue over ./config and ./mail for the native UI.
 //
-// Sending mail is deliberately absent from this package. It will only ever be
-// reachable from the compose view's explicit confirm button, never from here.
-// A test fails if the send or SMTP-check entry points of the mail package are
-// referenced by this package's sources.
+// Sending lives only in send.go (Sender). Its one caller is the native
+// compose view's explicit confirm handler; core/sendguard_test.go fails if
+// any other file reaches a send.
 package core
 
 import (
