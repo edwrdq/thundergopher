@@ -110,6 +110,63 @@ func (a *App) MemInboxes() []string {
 	return out
 }
 
+// ---- emoji and CJK text (demo only) ----
+
+// MemUnicode adds emoji and CJK to the demo's subjects and opened bodies, so
+// that the driver shows what the fallback fonts cost. It does nothing unless
+// the backend is the demo. Call it before Start, after MemSynth.
+func (a *App) MemUnicode() {
+	switch a.be.(type) {
+	case *Demo, memSynthBackend:
+		a.be = memUniBackend{a.be}
+	}
+}
+
+type memUniBackend struct{ Backend }
+
+// memRunes returns n code points from first, step apart.
+func memRunes(first rune, n, step int) string {
+	out := make([]rune, n)
+	for i := range out {
+		out[i] = first + rune(i*step)
+	}
+	return string(out)
+}
+
+// memUni is a line of Han, kana, Hangul and emoji (with a flag, a ZWJ family
+// and a skin tone) that differs with seed.
+func memUni(seed int) string {
+	return memRunes(0x4E00+rune(seed*97%8000), 6, 13) + " " + memRunes(0x3042+rune(seed%20), 3, 2) + " " +
+		memRunes(0xAC00+rune(seed*53%2000), 3, 28) + " " + memRunes(0x1F600+rune(seed%60), 2, 3) + " " +
+		string([]rune{0x1F389 + rune(seed%5), 0x1F1EB, 0x1F1F7, 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 0x1F44D, 0x1F3FD})
+}
+
+func (b memUniBackend) Inbox(email string) ([]mail.Summary, error) {
+	in, err := b.Backend.Inbox(email)
+	out := append([]mail.Summary(nil), in...)
+	for i := range out {
+		out[i].Subject = memUni(i) + " " + out[i].Subject
+	}
+	return out, err
+}
+
+func (b memUniBackend) Open(email string, uid uint32) (*mail.Message, error) {
+	in, err := b.Backend.Open(email, uid)
+	if err != nil || in == nil {
+		return in, err
+	}
+	m := *in
+	var lines []string
+	for i := range 12 {
+		lines = append(lines, memUni(int(uid)*12+i))
+	}
+	if m.HTML != "" {
+		m.HTML = "<p>" + strings.Join(lines, "</p><p>") + "</p>" + m.HTML
+	}
+	m.Text = strings.Join(lines, "\n") + "\n" + m.Text
+	return &m, nil
+}
+
 // ---- synthetic bodies (demo only) ----
 
 // MemSynth replaces the demo inbox with 20 generated messages of about kb KB

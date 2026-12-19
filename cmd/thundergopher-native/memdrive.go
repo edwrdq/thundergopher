@@ -11,6 +11,10 @@
 //	THUNDERGOPHER_MEMDRIVE_BODYKB=<n>  with -demo only: synthetic bodies of n KB
 //	THUNDERGOPHER_MEMDRIVE_PAUSE=<d>   wait d after each checkpoint line, so an
 //	                                   outside tool can read /proc/<pid>/smaps
+//	THUNDERGOPHER_MEMDRIVE_UNICODE=1   with -demo only: emoji and CJK in the
+//	                                   subjects and bodies
+//	THUNDERGOPHER_FONTOPT=<name>       fallback font variant (see fontOptions);
+//	                                   works without THUNDERGOPHER_MEMDRIVE
 //	THUNDERGOPHER_MEMDRIVE_FULLSCREEN=1  cover the whole output
 //	THUNDERGOPHER_MEMDRIVE_LIST=1      after "inbox", report the size of the list
 //	                                   and of each account's inbox (counts and
@@ -40,8 +44,22 @@ import (
 	"gioui.org/app"
 	"gioui.org/io/system"
 
+	"github.com/edwrdq/thundergopher/native/fonts"
 	"github.com/edwrdq/thundergopher/native/screens"
 )
+
+// fontOptions are the variants THUNDERGOPHER_FONTOPT selects. "before" is the
+// behaviour without any of the memory changes; "" or "default" is the app's.
+var fontOptions = map[string]fonts.Options{
+	"":              fonts.DefaultOptions,
+	"default":       fonts.DefaultOptions,
+	"before":        {HeapTables: true},
+	"freeonce":      {HeapTables: true, Free: fonts.FreeFirst},
+	"freeeach":      {HeapTables: true, Free: fonts.FreeEach},
+	"mmap":          {},
+	"mmap-freeonce": {Free: fonts.FreeFirst},
+	"mmap-freeeach": {Free: fonts.FreeEach},
+}
 
 // A finer heap profile than the default 512 KB sampling.
 func init() {
@@ -60,6 +78,11 @@ func memFrame(e app.FrameEvent) {
 }
 
 func startMemDrive(win *app.Window, a *screens.App) {
+	o, ok := fontOptions[os.Getenv("THUNDERGOPHER_FONTOPT")]
+	if !ok {
+		log.Fatal("memdrive: unknown THUNDERGOPHER_FONTOPT")
+	}
+	a.Env.Fallback.Configure(o)
 	path := os.Getenv("THUNDERGOPHER_MEMDRIVE")
 	if path == "" {
 		return
@@ -74,6 +97,9 @@ func startMemDrive(win *app.Window, a *screens.App) {
 	}
 	if kb, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_BODYKB")); kb > 0 {
 		a.MemSynth(kb)
+	}
+	if os.Getenv("THUNDERGOPHER_MEMDRIVE_UNICODE") == "1" {
+		a.MemUnicode()
 	}
 	if os.Getenv("THUNDERGOPHER_MEMDRIVE_FULLSCREEN") == "1" {
 		win.Option(app.Fullscreen.Option())
@@ -122,6 +148,13 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		fmt.Fprintf(out, "%s freeos=%t opened=%d failed=%d textKB=%d chunks=%d USS_kB=%d PSS_kB=%d RSS_kB=%d GoHeapRSS_kB=%d HeapAlloc_kB=%d HeapInuse_kB=%d HeapIdle_kB=%d HeapReleased_kB=%d Sys_kB=%d TotalAlloc_kB=%d NextGC_kB=%d NumGC=%d StackInuse_kB=%d W=%d H=%d PxPerDpMilli=%d\n",
 			label, freeos, opened, failed, textBytes>>10, chunks, r.uss, r.pss, r.rss, r.goheap,
 			ms.HeapAlloc>>10, ms.HeapInuse>>10, ms.HeapIdle>>10, ms.HeapReleased>>10, ms.Sys>>10, ms.TotalAlloc>>10, ms.NextGC>>10, ms.NumGC, ms.StackInuse>>10, frameW.Load(), frameH.Load(), framePxPerDp.Load())
+		frees, took := a.Env.Fallback.Freed()
+		var maxPause uint64
+		for _, p := range ms.PauseNs {
+			maxPause = max(maxPause, p)
+		}
+		fmt.Fprintf(out, "%s fonts=%q frees=%d free_us=%d gc_pause_total_us=%d gc_pause_max_us=%d fontfile_kB=%d\n",
+			label, a.Env.Fallback.Loaded(), frees, took.Microseconds(), ms.PauseTotalNs/1000, maxPause/1000, r.fontfile)
 		time.Sleep(pause)
 		if prof != "" {
 			runtime.GC() // after the numbers: makes the profile current
@@ -192,7 +225,7 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	}
 }
 
-type mem struct{ uss, pss, rss, goheap int }
+type mem struct{ uss, pss, rss, goheap, fontfile int }
 
 // smaps reads this process's memory totals. Only sizes are kept.
 func smaps() (m mem) {
@@ -217,14 +250,17 @@ func smaps() (m mem) {
 	}
 	full, _ := os.ReadFile("/proc/self/smaps")
 	s := bufio.NewScanner(bytes.NewReader(full))
-	in := false
+	in, font := false, false
 	for s.Scan() {
 		l := s.Text()
 		f := strings.Fields(l)
 		if len(f) > 0 && !strings.HasSuffix(f[0], ":") { // mapping header
 			in = strings.Contains(l, "[anon: Go: heap]")
+			font = strings.Contains(l, "/fonts/")
 		} else if in && strings.HasPrefix(l, "Rss:") {
 			m.goheap += kb(l)
+		} else if font && (strings.HasPrefix(l, "Private_Clean:") || strings.HasPrefix(l, "Private_Dirty:")) {
+			m.fontfile += kb(l)
 		}
 	}
 	return m
