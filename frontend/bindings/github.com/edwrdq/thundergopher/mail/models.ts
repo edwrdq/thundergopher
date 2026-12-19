@@ -13,7 +13,16 @@ export interface Message {
 export interface Summary {
     "UID": number;
     "Account": string;
+
+    /**
+     * display name, or the address when there is no name
+     */
     "From": string;
+
+    /**
+     * sender's address, e.g. for replies and To autofill
+     */
+    "FromAddr": string;
     "Subject": string;
     "Date": string;
 }

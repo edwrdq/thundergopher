@@ -11,11 +11,12 @@ import (
 )
 
 type Summary struct {
-	UID     uint32
-	Account string
-	From    string
-	Subject string
-	Date    time.Time
+	UID      uint32
+	Account  string
+	From     string // display name, or the address when there is no name
+	FromAddr string // sender's address, e.g. for replies and To autofill
+	Subject  string
+	Date     time.Time
 }
 
 func dial(a Account) (*imapclient.Client, error) {
@@ -79,9 +80,10 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 		s := Summary{UID: uint32(m.UID), Subject: m.Envelope.Subject, Date: m.Envelope.Date}
 		if len(m.Envelope.From) > 0 {
 			f := m.Envelope.From[0]
+			s.FromAddr = f.Addr()
 			s.From = f.Name
 			if s.From == "" {
-				s.From = f.Addr()
+				s.From = s.FromAddr
 			}
 		}
 		out = append(out, s)
