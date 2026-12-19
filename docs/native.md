@@ -37,6 +37,22 @@ at about 345 MB PSS.
 main (`mailservice.go`, `accounts.go`, `settingsService.go`). Later,
 `MailService` should be refactored onto `core/`. Not done in this phase.
 
+## Building
+
+Every native build, vet and test uses `-tags novulkan`. Gio renders through
+EGL/OpenGL ES; the tag drops its Vulkan backend, so `vulkan-headers` is not
+needed. The Wails app (`.`) does not import Gio, so the tag changes nothing
+for it.
+
+```
+go build -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
+go vet   -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
+go test  -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
+```
+
+Or `task native:check`; `task native:build` writes `bin/thundergopher-native`
+and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
+
 ## Linux build requirements
 
 Gio uses cgo and pkg-config on Linux. Names below were checked on this
@@ -190,8 +206,7 @@ Findings:
 
 ## Open items for later phases
 
-- Install `vulkan-headers` or standardize on `-tags novulkan` in the build
-  task. Decide before CI.
+- Decided: `-tags novulkan` everywhere (see Building).
 - Consider setting `__EGL_VENDOR_LIBRARY_FILENAMES` at start to cut about
   25 MB on hybrid machines. Needs care: it must be set before the first EGL
   call and can break NVIDIA-only systems.
