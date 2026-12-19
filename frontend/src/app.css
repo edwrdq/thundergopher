@@ -445,3 +445,13 @@ body {
 }
 .idle-key { display: flex; gap: 1ch; }
 .idle-key .help-keys { min-width: 7ch; }
+
+/* ---------- status line segments ---------- */
+.status .mode {
+    padding: 0 6px;
+    background: var(--active);
+    color: var(--text-3);
+}
+.status-right { display: flex; min-width: 0; white-space: nowrap; }
+.status-right .seg { overflow: hidden; text-overflow: ellipsis; }
+.status-right .seg + .seg::before { content: "│"; color: var(--border); margin: 0 1ch; }

@@ -495,7 +495,18 @@ export default function App() {
             busyText && <span className="muted">{busyText}</span>
           )}
         </span>
-        <span className="muted">{active ?? "no account"} · gt/gT switch · ? for keys</span>
+        <span className="status-right">
+          {mails.length > 0 && (
+            <span className="seg">{q ? "results" : "inbox"} {Math.min(cursor, mails.length - 1) + 1}/{mails.length}</span>
+          )}
+          <span className="seg">
+            {active ?? "no account"}
+            {active && accounts && accounts.length > 1 && (
+              <span className="muted"> {accounts.findIndex((a) => a.email === active) + 1}/{accounts.length}</span>
+            )}
+          </span>
+          <span className="seg muted">? keys</span>
+        </span>
       </div>
 
       {help && (
