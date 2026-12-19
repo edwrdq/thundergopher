@@ -66,6 +66,12 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 		return nil, nil
 	}
 
+	// SEARCH returns ascending sequence numbers and higher means newer, so
+	// only the last n can be among the newest n. Fetch envelopes for those.
+	if n > 0 && len(nums) > int(n) {
+		nums = nums[len(nums)-int(n):]
+	}
+
 	var seq imap.SeqSet
 	seq.AddNum(nums...)
 	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true, UID: true, Flags: true}).Collect()

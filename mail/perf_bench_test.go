@@ -132,7 +132,8 @@ func startServer(tb testing.TB, nmsg, bodyKB int) benchServer {
 	html := newsletterHTML(bodyKB)
 	now := time.Now()
 	for i := 0; i < nmsg; i++ {
-		d := now.Add(-time.Duration(i) * time.Minute).Truncate(time.Second)
+		// Arrival order: higher sequence number / UID = newer message.
+		d := now.Add(-time.Duration(nmsg-1-i) * time.Minute).Truncate(time.Second)
 		raw := multipartMessage(fmt.Sprintf("Sender %d", i%7), fmt.Sprintf("Newsletter issue %d", i), d, html)
 		_, err := u.Append("INBOX", bytesLiteral{bytes.NewReader(raw), int64(len(raw))}, &imap.AppendOptions{Time: d})
 		if err != nil {
@@ -440,3 +441,45 @@ func BenchmarkInboxAll_3Accounts_SequentialLoop(b *testing.B) {
 		}
 	}
 }
+
+// ---- end to end through the exported API (covers summaries) ----
+
+func benchInboxE2E(b *testing.B, nmsg, bodyKB int) {
+	s := startServer(b, nmsg, bodyKB)
+	b.ReportAllocs()
+	before := s.bytes.Load()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Inbox(s.acct, 50, 14); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(float64(s.bytes.Load()-before)/float64(b.N), "srv-bytes/op")
+}
+
+func BenchmarkInbox_EndToEnd_200msgs_n50(b *testing.B)  { benchInboxE2E(b, 200, 1) }
+func BenchmarkInbox_EndToEnd_2000msgs_n50(b *testing.B) { benchInboxE2E(b, 2000, 1) }
+
+// Search matches every message (all contain "Newsletter"), so summaries sees
+// the whole mailbox.
+func benchSearchE2E(b *testing.B, nmsg, bodyKB int) {
+	s := startServer(b, nmsg, bodyKB)
+	b.ReportAllocs()
+	before := s.bytes.Load()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		r, err := Search(s.acct, "Newsletter", 50)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if len(r) != 50 {
+			b.Fatalf("got %d results", len(r))
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(float64(s.bytes.Load()-before)/float64(b.N), "srv-bytes/op")
+}
+
+func BenchmarkSearch_EndToEnd_200msgs_n50(b *testing.B)  { benchSearchE2E(b, 200, 1) }
+func BenchmarkSearch_EndToEnd_2000msgs_n50(b *testing.B) { benchSearchE2E(b, 2000, 1) }

@@ -82,3 +82,32 @@ func TestInboxUnreadAndOpenKeepsUnread(t *testing.T) {
 		t.Errorf("Open marked UID 2 as read; it must use BODY.PEEK")
 	}
 }
+
+func TestInboxReturnsNewestNSortedDescending(t *testing.T) {
+	const total, n = 60, 7
+	s := startServer(t, total, 1)
+	sums, err := Inbox(s.acct, n, 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sums) != n {
+		t.Fatalf("got %d summaries, want %d", len(sums), n)
+	}
+	// The fixture appends in arrival order, so UID total is the newest.
+	for i, m := range sums {
+		if want := uint32(total - i); m.UID != want {
+			t.Errorf("sums[%d].UID = %d, want %d", i, m.UID, want)
+		}
+		if i > 0 && m.Date.After(sums[i-1].Date) {
+			t.Errorf("sums[%d] is newer than sums[%d]", i, i-1)
+		}
+	}
+
+	found, err := Search(s.acct, "Newsletter", n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != n || found[0].UID != total {
+		t.Fatalf("Search: got %d results, first UID %v", len(found), found)
+	}
+}
