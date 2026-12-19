@@ -38,15 +38,7 @@ func toMailAccount(a *config.Account) (mail.Account, error) {
 }
 
 func acct(email string) (mail.Account, error) {
-	cfg, err := config.Load()
-	if err != nil {
-		return mail.Account{}, err
-	}
-	a, err := cfg.Find(email)
-	if err != nil {
-		return mail.Account{}, fmt.Errorf("account %q: %w", email, err)
-	}
-	return toMailAccount(a)
+	return resolvedAccounts.get(email)
 }
 
 func (s *MailService) Inbox(email string) ([]mail.Summary, error) {
@@ -74,20 +66,10 @@ func (s *MailService) Open(email string, uid uint32) (*mail.Message, error) {
 }
 
 func (s *MailService) InboxAll() ([]mail.Summary, error) {
-	cfg, err := config.Load()
-	if err != nil {
-		return nil, err
-	}
-
-	accts := make([]mail.Account, 0, len(cfg.Accounts))
+	accts, lerr := resolvedAccounts.list()
 	var errs []error
-	for i := range cfg.Accounts {
-		a, err := toMailAccount(&cfg.Accounts[i])
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		accts = append(accts, a)
+	if lerr != nil {
+		errs = append(errs, lerr)
 	}
 
 	sums, err := mail.InboxAll(accts, inboxLimit, inboxDays)

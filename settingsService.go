@@ -22,6 +22,8 @@ func (s *SettingsService) Accounts() ([]config.Account, error) {
 }
 
 func (s *SettingsService) SaveAccount(account config.Account, password string) error {
+	// Invalidate on every path: SetPassword may succeed before a later step fails.
+	defer resolvedAccounts.invalidate()
 	account.Email = config.Normalize(account.Email)
 
 	if account.Email == "" {
@@ -87,6 +89,7 @@ func (s *SettingsService) SetTheme(name string) error {
 }
 
 func (s *SettingsService) DeleteAccount(email string) error {
+	defer resolvedAccounts.invalidate()
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
