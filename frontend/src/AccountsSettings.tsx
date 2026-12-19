@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, KeyboardEvent, useRef, useState } from "react";
 import { SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
+import Swatch from "./Swatch";
 
 // Ports stay strings while typing; converted on save.
 type Form = {
@@ -140,10 +141,10 @@ export default function AccountsSettings({ accounts, active, onUse, onSaved, onD
             <p className="muted">no accounts yet. add one below.</p>
           ) : (
             <ul className="list accounts">
-              {accounts.map((a) => (
+              {accounts.map((a, i) => (
                 <li key={a.email} className={a.email === active ? "active" : ""}>
                   <div className="account-info">
-                    <span>{a.name || a.email}{a.email === active && <span className="muted small"> (active)</span>}</span>
+                    <span><Swatch index={i} /> {a.name || a.email}{a.email === active && <span className="muted small"> (active)</span>}</span>
                     <span className="muted small">{a.email} · {a.imap_host}:{a.imap_port}</span>
                   </div>
                   <div className="account-actions">

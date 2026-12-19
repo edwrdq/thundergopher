@@ -1,5 +1,6 @@
 import { Action, formatKeys, keymap } from "./keys";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
+import Swatch from "./Swatch";
 
 // The keys worth seeing at a glance; the full list is behind `?`.
 const shown: [Action, string][] = [
@@ -21,6 +22,7 @@ function keysFor(action: Action) {
 
 type Props = {
   account: Account | undefined;
+  accountIndex: number;
   // "inbox", or "results: foo" while searching.
   scope: string;
   total: number;
@@ -29,12 +31,12 @@ type Props = {
 };
 
 // Shown in the reader when no message is open.
-export default function Idle({ account, scope, total, unread, loading }: Props) {
+export default function Idle({ account, accountIndex, scope, total, unread, loading }: Props) {
   return (
     <div className="idle">
       {account ? (
         <div className="idle-account">
-          <span>{account.name || account.email}</span>
+          <span><Swatch index={accountIndex} /> {account.name || account.email}</span>
           {account.name && <span className="muted small">{account.email}</span>}
         </div>
       ) : (

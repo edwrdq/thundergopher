@@ -495,3 +495,11 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .folders li.soon, .folders li.soon:hover { color: var(--text-5); background: none; cursor: default; }
+
+/* ---------- account colors ---------- */
+.swatch {
+    display: inline-block;
+    width: 0.65em;
+    height: 0.65em;
+    vertical-align: baseline;
+}

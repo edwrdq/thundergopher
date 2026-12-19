@@ -3,6 +3,7 @@ import Panel from "./Panel";
 import AccountsSettings from "./AccountsSettings";
 import Compose from "./Compose";
 import Idle from "./Idle";
+import Swatch from "./Swatch";
 import { withDividers } from "./dates";
 import { Contact, bareAddr } from "./RecipientInput";
 import { keymap, formatKeys, useKeybinds } from "./keys";
@@ -218,7 +219,8 @@ export default function App() {
     setView("compose");
   };
 
-  const activeAccount = accounts?.find((a) => a.email === active);
+  const activeIndex = accounts?.findIndex((a) => a.email === active) ?? -1;
+  const activeAccount = activeIndex >= 0 ? accounts?.[activeIndex] : undefined;
   const listItems = useMemo(() => withDividers(mails, (m) => new Date(String(m.Date))), [mails]);
   const unreadCount = useMemo(() => mails.filter((m) => m.Unread).length, [mails]);
 
@@ -465,6 +467,7 @@ export default function App() {
             ) : (
               <Idle
                 account={activeAccount}
+                accountIndex={activeIndex}
                 scope={q ? `results: ${q}` : "inbox"}
                 total={mails.length}
                 unread={unreadCount}
@@ -518,7 +521,7 @@ export default function App() {
             <span className="seg">{q ? "results" : "inbox"} {Math.min(cursor, mails.length - 1) + 1}/{mails.length}</span>
           )}
           <span className="seg">
-            {active ?? "no account"}
+            <Swatch index={activeIndex} /> {active ?? "no account"}
             {active && accounts && accounts.length > 1 && (
               <span className="muted"> {accounts.findIndex((a) => a.email === active) + 1}/{accounts.length}</span>
             )}
