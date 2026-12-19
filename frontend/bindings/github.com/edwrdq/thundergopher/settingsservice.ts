@@ -13,6 +13,10 @@ export function Accounts(): $CancellablePromise<config$0.Account[] | null> {
     return $Call.ByID(1462820608);
 }
 
+export function DeleteAccount(email: string): $CancellablePromise<void> {
+    return $Call.ByID(2267783602, email);
+}
+
 export function SaveAccount(account: config$0.Account, password: string): $CancellablePromise<void> {
     return $Call.ByID(2353479720, account, password);
 }

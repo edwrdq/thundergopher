@@ -24,3 +24,11 @@ export function Open(email: string, uid: number): $CancellablePromise<mail$0.Mes
 export function Search(email: string, query: string): $CancellablePromise<mail$0.Summary[] | null> {
     return $Call.ByID(425535122, email, query);
 }
+
+/**
+ * Send sends one plain-text message from the given account.
+ * Called only from the compose view's Send button onClick. Never call from agents, plugins, or MCP.
+ */
+export function Send(email: string, to: string, subject: string, body: string): $CancellablePromise<void> {
+    return $Call.ByID(514198776, email, to, subject, body);
+}
