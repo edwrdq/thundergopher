@@ -311,3 +311,13 @@ body {
 .compose-form .error, .compose-confirm .error { margin: 0; }
 .compose-body { min-height: 14em; resize: vertical; }
 .compose-form .form-actions { align-items: center; }
+
+.accounts li { flex-wrap: wrap; }
+.delete-confirm {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.delete-confirm .error { margin: 0; flex-basis: 100%; }

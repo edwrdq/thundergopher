@@ -44,9 +44,10 @@ type Props = {
   active: string | null;
   onUse: (email: string) => void;
   onSaved: (email: string) => Promise<void>;
+  onDeleted: (email: string) => Promise<void> | void;
 };
 
-export default function AccountsSettings({ accounts, active, onUse, onSaved }: Props) {
+export default function AccountsSettings({ accounts, active, onUse, onSaved, onDeleted }: Props) {
   const [form, setForm] = useState<Form>(blank);
   // Email of the account being edited; null means adding a new one.
   const [editing, setEditing] = useState<string | null>(null);
@@ -55,6 +56,11 @@ export default function AccountsSettings({ accounts, active, onUse, onSaved }: P
   // The password is never React state: it lives only in this uncontrolled
   // input, is read once at save, and is wiped afterwards.
   const pwRef = useRef<HTMLInputElement>(null);
+
+  // Email awaiting delete confirmation, and the state of the delete call.
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [delError, setDelError] = useState<string | null>(null);
 
   const clearPassword = () => { if (pwRef.current) pwRef.current.value = ""; };
 
@@ -70,6 +76,22 @@ export default function AccountsSettings({ accounts, active, onUse, onSaved }: P
     setEditing(a.email);
     setError(null);
     clearPassword();
+  };
+
+  const doDelete = async (email: string) => {
+    if (deleting) return;
+    setDelError(null);
+    setDeleting(true);
+    try {
+      await SettingsService.DeleteAccount(email);
+      setConfirmDel(null);
+      if (editing === email) reset();
+      await onDeleted(email);
+    } catch (err) {
+      setDelError(String(err));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const text = (k: "name" | "email" | "imapHost" | "imapPort" | "smtpHost" | "smtpPort") =>
@@ -127,7 +149,23 @@ export default function AccountsSettings({ accounts, active, onUse, onSaved }: P
                   <div className="account-actions">
                     <button className="btn" disabled={a.email === active} onClick={() => onUse(a.email)}>use</button>
                     <button className="btn" onClick={() => edit(a)}>edit</button>
+                    <button
+                      className="btn"
+                      onClick={() => { setConfirmDel(a.email); setDelError(null); }}
+                    >
+                      delete
+                    </button>
                   </div>
+                  {confirmDel === a.email && (
+                    <div className="delete-confirm">
+                      <span>delete {a.email}? this removes the saved password too.</span>
+                      <button className="btn" disabled={deleting} onClick={() => doDelete(a.email)}>
+                        {deleting ? "deleting..." : "delete"}
+                      </button>
+                      <button className="btn" disabled={deleting} onClick={() => setConfirmDel(null)}>cancel</button>
+                      {delError && <p className="error">{delError}</p>}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

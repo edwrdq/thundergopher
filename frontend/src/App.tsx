@@ -153,6 +153,18 @@ export default function App() {
     say(`account saved: ${email}`);
   };
 
+  const onAccountDeleted = async (email: string) => {
+    await refreshAccounts();
+    // refreshAccounts already moved `active` off the deleted account.
+    if (email === active) {
+      setSelected(null);
+      setMsg(null);
+      setMsgError(null);
+      setMails([]);
+    }
+    say(`deleted ${email}`);
+  };
+
   const move = (i: number) => setCursor(Math.max(0, Math.min(mails.length - 1, i)));
   // HTML bodies live in a sandboxed (opaque-origin) iframe we can't script, so
   // only plain-text bodies can be scrolled from here.
@@ -316,6 +328,7 @@ export default function App() {
               active={active}
               onUse={switchAccount}
               onSaved={onAccountSaved}
+              onDeleted={onAccountDeleted}
             />
           </div>
         </Panel>
