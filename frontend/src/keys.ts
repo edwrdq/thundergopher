@@ -21,12 +21,12 @@ export const keymap: Bind[] = [
   { keys: "C-d", action: "halfDown", desc: "scroll message down (plain text only)" },
   { keys: "C-u", action: "halfUp", desc: "scroll message up (plain text only)" },
   { keys: "i", action: "loadRemote", desc: "load remote content in this email" },
-  { keys: "g t", action: "nextAccount", desc: "next account" },
-  { keys: "g T", action: "prevAccount", desc: "previous account" },
-  { keys: "g s", action: "settings", desc: "toggle settings" },
-  { keys: "c", action: "compose", desc: "compose new message" },
+  { keys: "g t", action: "nextAccount", desc: "next account (g then t)" },
+  { keys: "g T", action: "prevAccount", desc: "previous account (g then shift-t)" },
+  { keys: "g s", action: "settings", desc: "toggle settings (accounts)" },
+  { keys: "c", action: "compose", desc: "compose a new message" },
   { keys: "?", action: "help", desc: "toggle this help" },
-  { keys: "Escape", action: "close", desc: "close help or settings / leave search" },
+  { keys: "Escape", action: "close", desc: "leave a field; close help, settings or compose (asks before discarding a draft)" },
 ];
 
 // "g g" -> "gg", "C-d" -> "ctrl-d", for display.

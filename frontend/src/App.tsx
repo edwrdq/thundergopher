@@ -424,6 +424,7 @@ export default function App() {
                 ))}
               </tbody>
             </table>
+            <p className="muted small">mail is only ever sent by clicking send; no key sends mail.</p>
           </div>
         </div>
       )}
