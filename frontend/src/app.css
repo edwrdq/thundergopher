@@ -416,3 +416,15 @@ body {
     background: var(--accent);
 }
 .row.unread .from { color: var(--text-2); }
+
+/* ---------- selection, cursor, hover, focus ---------- */
+/* hover: a light tint, never the selected color */
+.row:hover, .list li:hover { background: var(--hover); }
+/* selected (the open message): --active plus an accent bar inside the border */
+.row.selected, .row.selected:hover { background: var(--active); box-shadow: inset 2px 0 0 var(--accent); }
+.list li.active, .list li.active:hover { background: var(--active); }
+/* cursor (j/k position): border only, so it can differ from selected */
+.row.cursor { border-left-color: var(--border-hover); }
+/* the panel the keyboard drives keeps the system24 hover look */
+.panel.focused { border-color: var(--border-hover); }
+.panel.focused::before { color: var(--text-3); }

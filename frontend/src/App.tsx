@@ -115,6 +115,9 @@ export default function App() {
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
   const statusTimer = useRef<number | undefined>(undefined);
   const [help, setHelp] = useState(false);
+  // Grid area of the panel holding keyboard focus; "mail" when nothing is
+  // focused, since normal-mode keys then drive the mail list.
+  const [focusArea, setFocusArea] = useState("mail");
   const searchRef = useRef<HTMLInputElement>(null);
   const textBodyRef = useRef<HTMLPreElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -289,8 +292,18 @@ export default function App() {
   }, [selected, active]);
 
   return (
-    <div className="layout">
-      <Panel label="search" area="search">
+    <div
+      className="layout"
+      onFocus={(e) => {
+        const area = (e.target as HTMLElement).closest<HTMLElement>("[data-area]")?.dataset.area;
+        setFocusArea(area ?? "mail");
+      }}
+      onBlur={(e) => {
+        // Focus left the app's panels entirely (e.g. a field was blurred).
+        if (!e.relatedTarget) setFocusArea("mail");
+      }}
+    >
+      <Panel label="search" area="search" focused={focusArea === "search"}>
         <input
           ref={searchRef}
           className="search"
@@ -330,7 +343,7 @@ export default function App() {
         </ul>
       </Panel>
 
-      <Panel label={q ? `results: ${q}` : "inbox"} area="mail">
+      <Panel label={q ? `results: ${q}` : "inbox"} area="mail" focused={focusArea === "mail"}>
         {accounts === null && <p className="muted">loading accounts...</p>}
         {accountsError && <p className="error">couldn't load accounts: {accountsError}</p>}
         {accounts !== null && !accountsError && accounts.length === 0 && (
@@ -365,7 +378,7 @@ export default function App() {
       </Panel>
 
       {view === "compose" ? (
-        <Panel label="compose" area="reader">
+        <Panel label="compose" area="reader" focused={focusArea === "reader"}>
           <div
             onFocusCapture={(e) => { if (isField(e.target)) setMode("INSERT"); }}
             onBlurCapture={() => setMode("NORMAL")}
@@ -386,7 +399,7 @@ export default function App() {
           </div>
         </Panel>
       ) : view === "settings" ? (
-        <Panel label="settings" area="reader">
+        <Panel label="settings" area="reader" focused={focusArea === "reader"}>
           <div
             onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) setMode("INSERT"); }}
             onBlurCapture={() => setMode("NORMAL")}
