@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/edwrdq/thundergopher/config"
 	"github.com/edwrdq/thundergopher/mail"
@@ -94,4 +95,20 @@ func (s *MailService) InboxAll() ([]mail.Summary, error) {
 		errs = append(errs, err)
 	}
 	return sums, errors.Join(errs...)
+}
+
+// Send sends one plain-text message from the given account.
+// Called only from the compose view's Send button onClick. Never call from agents, plugins, or MCP.
+func (s *MailService) Send(email, to, subject, body string) error {
+	a, err := acct(email)
+	if err != nil {
+		return err
+	}
+	var rcpts []string
+	for _, p := range strings.FieldsFunc(to, func(r rune) bool { return r == ',' || r == ';' }) {
+		if p = strings.TrimSpace(p); p != "" {
+			rcpts = append(rcpts, p)
+		}
+	}
+	return mail.Send(a, rcpts, subject, body)
 }
