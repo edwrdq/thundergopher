@@ -329,3 +329,55 @@ body {
     gap: 8px;
 }
 .delete-confirm .error { margin: 0; flex-basis: 100%; }
+
+/* ---------- compose fields ---------- */
+.compose-view { padding-top: 0.75em; }
+.compose-view .input {
+    background: var(--bg-4);
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    transition: border-color var(--border-hover-transition);
+}
+.compose-view .input:hover { border-color: var(--border-hover); }
+.compose-view .input:focus { border-color: var(--border-hover); outline: none; }
+.compose-view .btn { transition: border-color var(--border-hover-transition), color var(--border-hover-transition); }
+.compose-view .btn.compose-send:not(:disabled) { border-color: var(--border-hover); }
+.compose-view .btn.compose-send:hover:not(:disabled) { background: var(--active); }
+.compose-confirm > div { overflow-wrap: anywhere; }
+
+.picker { position: relative; }
+.picker-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+}
+.picker-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-arrow { color: var(--text-4); flex-shrink: 0; }
+
+/* shared by the From picker and To autofill */
+.dropdown {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 10;
+    margin: 0;
+    padding: 2px 0;
+    list-style: none;
+    max-height: 14em;
+    overflow: auto;
+    background: var(--bg-4);
+    border: var(--border-thickness) solid var(--border-hover);
+}
+.dropdown li {
+    padding: 4px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dropdown li.hi { background: var(--active); }
+.dropdown li.picked::before { content: "› "; color: var(--label-color); }

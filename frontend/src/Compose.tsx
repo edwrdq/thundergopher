@@ -1,6 +1,7 @@
 import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from "react";
 import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
+import Picker from "./Picker";
 
 type Props = {
   accounts: Account[];
@@ -77,9 +78,17 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
     }
   };
 
-  // Esc leaves the field first; the global close action handles the rest.
-  const blurOnEscape = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && e.target instanceof HTMLElement) e.target.blur();
+  // Keys pressed inside compose never reach the global mail keybinds (so
+  // Enter on a focused button presses it instead of opening an email).
+  // Esc is two-step: the first leaves the field, the next reaches the global
+  // close action, which asks before discarding a draft.
+  const onKeys = (e: KeyboardEvent) => {
+    const t = e.target;
+    if (e.key !== "Escape") return e.stopPropagation();
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) {
+      t.blur();
+      e.stopPropagation();
+    }
   };
 
   if (step === "sent") {
@@ -96,7 +105,7 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
 
   if (step === "confirm") {
     return (
-      <div className="compose-view">
+      <div className="compose-view" onKeyDown={onKeys}>
         <section className="panel" data-label="confirm send">
           <div className="panel-body compose-confirm">
             <div><span className="muted">from</span> {from}</div>
@@ -107,7 +116,7 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
             <div><span className="muted">subject</span> {subject || "(no subject)"}</div>
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
-              <button type="button" className="btn" disabled={sending || !confirmReady} onClick={send}>
+              <button type="button" className="btn compose-send" disabled={sending || !confirmReady} onClick={send}>
                 {sending ? "sending..." : confirmReady ? "send" : "wait..."}
               </button>
               <button type="button" className="btn" disabled={sending} onClick={() => setStep("edit")}>
@@ -121,17 +130,20 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
   }
 
   return (
-    <div className="compose-view" onKeyDown={blurOnEscape}>
+    <div className="compose-view" onKeyDown={onKeys}>
       <section className="panel" data-label="new message">
         <div className="panel-body compose-form">
-          <label className="field">
+          <div className="field">
             <span>from</span>
-            <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
-              {accounts.map((a) => (
-                <option key={a.email} value={a.email}>{a.name ? `${a.name} <${a.email}>` : a.email}</option>
-              ))}
-            </select>
-          </label>
+            <Picker
+              value={from}
+              onChange={setFrom}
+              options={accounts.map((a) => ({
+                value: a.email,
+                label: a.name ? `${a.name} <${a.email}>` : a.email,
+              }))}
+            />
+          </div>
           <label className="field">
             <span>to</span>
             <input className="input" value={to} onChange={(e) => setTo(e.target.value)} placeholder="a@example.com, b@example.com" />
@@ -157,7 +169,7 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
             <div className="form-actions">
               <button
                 type="button"
-                className="btn"
+                className="btn compose-send"
                 disabled={!to.trim()}
                 onClick={() => { setError(null); setStep("confirm"); }}
               >
