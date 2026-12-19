@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
 import { keymap, formatKeys, useKeybinds } from "./keys";
-import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
+import { MailService, SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
+import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
 import { Summary, Message } from "../bindings/github.com/edwrdq/thundergopher/mail";
 import "./app.css";
 
@@ -62,6 +63,12 @@ function safeHtml(html: string, allowRemote: boolean) {
 }
 
 export default function App() {
+  // null while the first load is in flight.
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
+  // Email of the account the mail panels show.
+  const [active, setActive] = useState<string | null>(null);
+
   const [query, setQuery] = useState("");
   const [mails, setMails] = useState<Summary[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -112,12 +119,27 @@ export default function App() {
   });
 
   useEffect(() => {
+    SettingsService.Accounts()
+      .then((a) => {
+        const list = a ?? [];
+        setAccounts(list);
+        setActive((cur) => (cur && list.some((x) => x.email === cur) ? cur : list[0]?.email ?? null));
+      })
+      .catch((e) => { setAccounts([]); setAccountsError(String(e)); });
+  }, []);
+
+  useEffect(() => {
     const id = ++reqId.current;
-    setLoading(true);
     setError(null);
+    if (!active) {
+      setMails([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
 
     const load = () =>
-      (q ? MailService.Search(q) : MailService.Inbox())
+      (q ? MailService.Search(active, q) : MailService.Inbox(active))
         .then((m) => { if (id === reqId.current) { setMails(m ?? []); setLoading(false); } })
         .catch((e) => { if (id === reqId.current) { setError(String(e)); setLoading(false); } });
 
@@ -127,17 +149,19 @@ export default function App() {
     }
     const t = setTimeout(load, 350);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, active]);
 
   useEffect(() => {
-    if (selected === null) return;
+    if (selected === null || !active) return;
+    let stale = false;
     setMsg(null);
     setMsgError(null);
     setAllowRemote(false);
-    MailService.Open(selected)
-      .then(setMsg)
-      .catch((e) => setMsgError(String(e)));
-  }, [selected]);
+    MailService.Open(active, selected)
+      .then((m) => { if (!stale) setMsg(m); })
+      .catch((e) => { if (!stale) setMsgError(String(e)); });
+    return () => { stale = true; };
+  }, [selected, active]);
 
   return (
     <div className="layout">
@@ -174,6 +198,11 @@ export default function App() {
       </Panel>
 
       <Panel label={q ? `results: ${q}` : "inbox"} area="mail">
+        {accounts === null && <p className="muted">loading accounts...</p>}
+        {accountsError && <p className="error">couldn't load accounts: {accountsError}</p>}
+        {accounts !== null && !accountsError && accounts.length === 0 && (
+          <p className="muted">no accounts yet. add one in settings.</p>
+        )}
         {loading && <p className="muted">{q ? "searching..." : "loading mail..."}</p>}
         {error && <p className="error">couldn't load mail: {error}</p>}
         {!loading && !error && q && mails.length === 0 && <p className="muted">no matches</p>}
