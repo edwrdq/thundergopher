@@ -67,3 +67,20 @@ func (s *SettingsService) SaveAccount(account config.Account, password string) e
 
 	return cfg.Save()
 }
+
+func (s *SettingsService) SetTheme(name string) error {
+	if name == "" {
+		return errors.New("theme name is required")
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	cfg.Theme = name
+	if err := cfg.Save(); err != nil {
+		return fmt.Errorf("save config: %w", err)
+	}
+	return nil
+}
