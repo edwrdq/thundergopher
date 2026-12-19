@@ -213,6 +213,35 @@ Findings:
 - Measure again against a real account with a full inbox (done here only
   with demo data, see below).
 
+## Comparison (phase 6, measured 2026-12-19)
+
+Idle, Wayland unless noted, summed over the whole process tree (Wails runs 8
+processes: app, WebKitWebProcess, WebKitNetworkProcess, bwrap sandboxes,
+xdg-dbus-proxy). USS is the headline: memory only this app uses. Real account
+= one Proton Bridge account on localhost. Stripped binaries, `-tags novulkan`.
+Medians of 2-3 runs.
+
+| App | USS | PSS | RSS |
+|---|---|---|---|
+| Wails app, real account, inbox loaded | 254 MB | 338 MB | 752 MB |
+| Blank Wails window (floor, empty page) | 211 MB | 294 MB | 702 MB |
+| Native app, real account, inbox loaded | 72 MB | 98 MB | 233 MB |
+| Native app, real account, after opening 5 messages (X11) | 116-158 MB | 142-185 MB | 278-320 MB |
+| Native app, demo data | 72 MB | 99 MB | 234 MB |
+| Blank Gio window | 43 MB | 69 MB | 204 MB |
+
+- Inbox loaded: native uses about 3.5x less USS than Wails, and less than a
+  third of the Wails floor before any app code runs.
+- The jump after opening messages is Go heap (`[anon: Go: heap]`), not GPU
+  memory, and it was still held after 40 s idle. Likely text shaping and
+  `widget.Selectable` caches for the bodies. Not profiled yet: next step is
+  pprof heap profiles and dropping caches of closed messages.
+- About 26 MB of every native number on this hybrid laptop is NVIDIA EGL
+  libraries that do not render; see docs/native-memory.md (Intel/AMD-only
+  machines never load them).
+- The 5-open run drove the window with `xdotool key --window` on X11 (j and
+  Enter only). Numbers only; no window contents were captured.
+
 ## Full app (phase 3, demo mode)
 
 `thundergopher-native -demo`: all screens, embedded DM Mono, 3 fake accounts
@@ -231,13 +260,13 @@ and 40 fake mails loaded, inbox shown. Stripped binary 13.5 MB
 - Not measured: a real account, many opened messages, long scrolling, resize
   CPU. Real mail adds summaries and bodies to the Go heap; expect a few MB.
 
-## Verdict so far
+## Verdict (phase 3, superseded by the comparison above)
 
 - Memory: clearly lighter, by a large margin, and idle CPU is zero.
 - Look: the headless renders match the system24 layout (labels on the
   borders, row states, status line). Gaps: no letter-spacing in Gio, small
   caps are synthesized, a few glyphs (`▾` `›`) come from a fallback font.
-- Missing before it can replace Wails: HTML rendering (plain text only now),
-  compose (next phase), and the full keymap (only j/k, Enter, `/`, Escape).
+- Missing before it can replace Wails: HTML rendering (litehtml spike).
+  Compose and the full keymap landed in phases 4-5.
 - Needs a hands-on check in a real window: key routing, mouse, picker,
   text selection, HiDPI, theme live reload.
