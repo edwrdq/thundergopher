@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./Panel";
 import AccountsSettings from "./AccountsSettings";
 import Compose from "./Compose";
+import Idle from "./Idle";
 import { Contact, bareAddr } from "./RecipientInput";
 import { keymap, formatKeys, useKeybinds } from "./keys";
 import { MailService, SettingsService } from "../bindings/github.com/edwrdq/thundergopher";
@@ -209,6 +210,9 @@ export default function App() {
     setComposeSeq((n) => n + 1);
     setView("compose");
   };
+
+  const activeAccount = accounts?.find((a) => a.email === active);
+  const unreadCount = useMemo(() => mails.filter((m) => m.Unread).length, [mails]);
 
   const busyText = opening ? "opening..." : loading ? (q ? "searching..." : "loading...") : "";
 
@@ -424,7 +428,17 @@ export default function App() {
               <span className="muted small">{msgError}</span>
             </p>
           ) : !msg ? (
-            <p className="muted">{selected !== null ? "loading..." : "select an email"}</p>
+            selected !== null ? (
+              <p className="muted">loading...</p>
+            ) : (
+              <Idle
+                account={activeAccount}
+                scope={q ? `results: ${q}` : "inbox"}
+                total={mails.length}
+                unread={unreadCount}
+                loading={loading}
+              />
+            )
           ) : (
             <div className="reader">
               <header className="reader-head">

@@ -430,3 +430,18 @@ body {
 /* the panel the keyboard drives keeps the system24 hover look */
 .panel.focused { border-color: var(--border-hover); }
 .panel.focused::before { color: var(--text-3); }
+
+/* ---------- reader idle view ---------- */
+.idle { display: flex; flex-direction: column; gap: var(--gap); }
+.idle p { margin: 0; }
+.idle-account { display: flex; flex-direction: column; gap: 2px; color: var(--text-2); }
+.idle-keys {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14em, 1fr));
+    gap: 4px var(--gap);
+    font-size: var(--fs-sm);
+    padding-top: var(--gap);
+    border-top: 1px solid var(--active);
+}
+.idle-key { display: flex; gap: 1ch; }
+.idle-key .help-keys { min-width: 7ch; }
