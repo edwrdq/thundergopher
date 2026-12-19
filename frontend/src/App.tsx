@@ -352,7 +352,7 @@ export default function App() {
           <div
             key={m.UID}
             ref={(el) => { rowRefs.current[i] = el; }}
-            className={"row" + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
+            className={"row" + (m.Unread ? " unread" : "") + (m.UID === selected ? " selected" : "") + (i === cursor ? " cursor" : "")}
             onClick={() => { setCursor(i); setSelected(m.UID); setView("mail"); }}
           >
             <div className="row-top">

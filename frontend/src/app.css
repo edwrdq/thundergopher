@@ -401,3 +401,18 @@ body {
 }
 .dropdown li.hi { background: var(--active); }
 .dropdown li.picked::before { content: "› "; color: var(--label-color); }
+
+/* ---------- unread ---------- */
+.row { position: relative; }
+/* Short bar at the panel's left edge, as in system24 unread channels. */
+.row.unread::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 50%;
+    width: 3px;
+    height: 40%;
+    transform: translateY(-50%);
+    background: var(--accent);
+}
+.row.unread .from { color: var(--text-2); }

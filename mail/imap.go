@@ -17,6 +17,7 @@ type Summary struct {
 	FromAddr string // sender's address, e.g. for replies and To autofill
 	Subject  string
 	Date     time.Time
+	Unread   bool // no \Seen flag; never changed by this app
 }
 
 func dial(a Account) (*imapclient.Client, error) {
@@ -67,7 +68,7 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 
 	var seq imap.SeqSet
 	seq.AddNum(nums...)
-	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true, UID: true}).Collect()
+	msgs, err := c.Fetch(seq, &imap.FetchOptions{Envelope: true, UID: true, Flags: true}).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
@@ -77,7 +78,13 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 		if m.Envelope == nil {
 			continue
 		}
-		s := Summary{UID: uint32(m.UID), Subject: m.Envelope.Subject, Date: m.Envelope.Date}
+		s := Summary{
+			UID:     uint32(m.UID),
+			Subject: m.Envelope.Subject,
+			Date:    m.Envelope.Date,
+			// slices.Contains reports whether the flag list has \Seen.
+			Unread: !slices.Contains(m.Flags, imap.FlagSeen),
+		}
 		if len(m.Envelope.From) > 0 {
 			f := m.Envelope.From[0]
 			s.FromAddr = f.Addr()

@@ -25,4 +25,9 @@ export interface Summary {
     "FromAddr": string;
     "Subject": string;
     "Date": string;
+
+    /**
+     * no \Seen flag; never changed by this app
+     */
+    "Unread": boolean;
 }
