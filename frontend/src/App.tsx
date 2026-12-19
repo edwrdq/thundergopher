@@ -84,6 +84,10 @@ export default function App() {
   const [view, setView] = useState<"mail" | "settings" | "compose">("mail");
   // Set by Compose; routes Esc through its discard-draft check.
   const composeClose = useRef<(() => void) | null>(null);
+  // Prefill for the next compose (a reply), and a counter that remounts
+  // Compose so each reply starts fresh.
+  const [composeInit, setComposeInit] = useState<{ to: string; subject: string } | null>(null);
+  const [composeSeq, setComposeSeq] = useState(0);
   // Addresses sent to in this session, for To autofill. Memory only.
   const [sentTo, setSentTo] = useState<string[]>([]);
   // Bumped to reload the inbox without changing query or account.
@@ -195,6 +199,14 @@ export default function App() {
     return [...byAddr.values()];
   }, [mails, sentTo]);
 
+  // Only fills the compose form; sending still needs the Send button + confirm.
+  const openCompose = (init: { to: string; subject: string } | null = null) => {
+    if (view === "compose" && !init) return; // keep the current draft
+    setComposeInit(init);
+    setComposeSeq((n) => n + 1);
+    setView("compose");
+  };
+
   const busyText = opening ? "opening..." : loading ? (q ? "searching..." : "loading...") : "";
 
   const move = (i: number) => setCursor(Math.max(0, Math.min(mails.length - 1, i)));
@@ -224,7 +236,14 @@ export default function App() {
     nextAccount: () => cycleAccount(1),
     prevAccount: () => cycleAccount(-1),
     settings: () => setView((v) => (v === "settings" ? "mail" : "settings")),
-    compose: () => setView("compose"),
+    compose: () => openCompose(),
+    reply: () => {
+      if (view !== "mail" || !msg) return say("E: open an email first to reply", true);
+      const subj = (msg.Subject ?? "").trim();
+      // Keep an existing "Re:" (any case) instead of doubling it.
+      const subject = /^re\s*:/i.test(subj) ? subj : `Re: ${subj}`.trim();
+      openCompose({ to: msg.FromAddr, subject });
+    },
   });
 
   useEffect(() => { refreshAccounts(); }, []);
@@ -289,7 +308,7 @@ export default function App() {
       </Panel>
 
       <Panel label="folders" area="folders">
-        <button className="compose" onClick={() => setView("compose")}>compose</button>
+        <button className="compose" onClick={() => openCompose()}>compose</button>
         <ul className="list">
           {folders.map((f) => (
             <li
@@ -352,6 +371,8 @@ export default function App() {
             onBlurCapture={() => setMode("NORMAL")}
           >
             <Compose
+              key={composeSeq}
+              initial={composeInit}
               accounts={accounts ?? []}
               active={active}
               closeRef={composeClose}

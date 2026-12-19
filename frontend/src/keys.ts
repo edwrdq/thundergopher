@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 export type Action =
   | "down" | "up" | "first" | "last" | "open"
   | "search" | "halfDown" | "halfUp" | "loadRemote" | "help" | "close"
-  | "nextAccount" | "prevAccount" | "settings" | "compose";
+  | "nextAccount" | "prevAccount" | "settings" | "compose" | "reply";
 
 export type Bind = { keys: string; action: Action; desc: string };
 
@@ -25,6 +25,7 @@ export const keymap: Bind[] = [
   { keys: "g T", action: "prevAccount", desc: "previous account (g then shift-t)" },
   { keys: "g s", action: "settings", desc: "toggle settings (accounts)" },
   { keys: "c", action: "compose", desc: "compose a new message" },
+  { keys: "r", action: "reply", desc: "reply to the open email (only fills compose; nothing is sent)" },
   { keys: "?", action: "help", desc: "toggle this help" },
   { keys: "Escape", action: "close", desc: "leave a field; close help, settings or compose (asks before discarding a draft)" },
 ];

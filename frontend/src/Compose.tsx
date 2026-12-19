@@ -12,14 +12,16 @@ type Props = {
   closeRef: MutableRefObject<(() => void) | null>;
   // To autofill suggestions (inbox senders + addresses sent to this session).
   contacts: Contact[];
+  // Prefill for a reply. Read once on mount; App remounts Compose for each reply.
+  initial?: { to: string; subject: string } | null;
   onSent: (recipients: string[]) => void;
   onClose: () => void;
 };
 
-export default function Compose({ accounts, active, closeRef, contacts, onSent, onClose }: Props) {
+export default function Compose({ accounts, active, closeRef, contacts, initial, onSent, onClose }: Props) {
   const [from, setFrom] = useState(active ?? accounts[0]?.email ?? "");
-  const [to, setTo] = useState("");
-  const [subject, setSubject] = useState("");
+  const [to, setTo] = useState(initial?.to ?? "");
+  const [subject, setSubject] = useState(initial?.subject ?? "");
   const [body, setBody] = useState("");
   const [step, setStep] = useState<"edit" | "confirm" | "sent">("edit");
   const [sending, setSending] = useState(false);
@@ -32,7 +34,14 @@ export default function Compose({ accounts, active, closeRef, contacts, onSent, 
   const [error, setError] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
 
-  const dirty = !!(to.trim() || subject.trim() || body.trim());
+  // A prefilled reply only counts as a draft once something was changed.
+  const dirty = initial
+    ? to !== initial.to || subject !== initial.subject || !!body.trim()
+    : !!(to.trim() || subject.trim() || body.trim());
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  // A reply starts with the cursor in the empty body.
+  useEffect(() => { if (initial) bodyRef.current?.focus(); }, []);
 
   // Re-registered every render so it always sees the current draft.
   closeRef.current = () => {
@@ -157,7 +166,7 @@ export default function Compose({ accounts, active, closeRef, contacts, onSent, 
           </label>
           <label className="field">
             <span>body</span>
-            <textarea className="input compose-body" value={body} onChange={(e) => setBody(e.target.value)} />
+            <textarea ref={bodyRef} className="input compose-body" value={body} onChange={(e) => setBody(e.target.value)} />
           </label>
 
           {error && <p className="error">{error}</p>}
