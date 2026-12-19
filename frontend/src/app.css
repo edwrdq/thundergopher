@@ -470,3 +470,28 @@ body {
 }
 .divider::after { content: ""; flex: 1; height: 1px; background: var(--active); }
 .divider:first-child { padding-top: 0; }
+
+/* ---------- folders panel ---------- */
+.section-head {
+    margin: var(--gap) 0 4px;
+    padding: 0 8px;
+    color: var(--text-4);
+    font-size: var(--fs-xs);
+    font-variant: small-caps;
+    letter-spacing: 0.05em;
+}
+.section-head + .settings-link { margin-top: 0; }
+.folders li { display: flex; align-items: center; gap: 1ch; }
+.folders .glyph { color: var(--text-5); }
+.folders li.active .glyph { color: var(--accent); }
+.folder-name { flex: 1; min-width: 0; }
+.folders .count { color: var(--text-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.folders .badge {
+    padding: 0 5px;
+    background: var(--accent);
+    color: var(--bg-4);
+    font-size: var(--fs-xs);
+    font-weight: var(--label-font-weight);
+    font-variant-numeric: tabular-nums;
+}
+.folders li.soon, .folders li.soon:hover { color: var(--text-5); background: none; cursor: default; }

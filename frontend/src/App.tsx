@@ -360,17 +360,27 @@ export default function App() {
 
       <Panel label="folders" area="folders">
         <button className="compose" onClick={() => openCompose()}>compose</button>
-        <ul className="list">
-          {folders.map((f) => (
-            <li
-              key={f}
-              className={f === "inbox" && !q ? "active" : ""}
-              onClick={f === "inbox" ? () => { setQuery(""); setView("mail"); } : undefined}
-            >
-              {f}
-            </li>
-          ))}
+        <div className="section-head">mailboxes</div>
+        <ul className="list folders">
+          {folders.map((f) =>
+            f === "inbox" ? (
+              <li key={f} className={!q ? "active" : ""} onClick={() => { setQuery(""); setView("mail"); }}>
+                <span className="glyph">#</span>
+                <span className="folder-name">{f}</span>
+                {!q && mails.length > 0 && (unreadCount > 0
+                  ? <span className="badge" title={`${unreadCount} unread`}>{unreadCount}</span>
+                  : <span className="count">{mails.length}</span>)}
+              </li>
+            ) : (
+              // Not implemented yet: dimmed, no click handler.
+              <li key={f} className="soon" title="not yet" aria-disabled="true">
+                <span className="glyph">#</span>
+                <span className="folder-name">{f}</span>
+              </li>
+            ),
+          )}
         </ul>
+        <div className="section-head">account</div>
         <ul className="list settings-link">
           <li
             className={view === "settings" ? "active" : ""}
