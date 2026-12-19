@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/emersion/go-message"
 	"github.com/emersion/go-message/charset"
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/microcosm-cc/bluemonday"
@@ -225,9 +227,15 @@ func decodePart(raw []byte, tp *textPart) (string, error) {
 	switch strings.ToLower(tp.charset) {
 	case "", "utf-8", "utf8", "us-ascii", "ascii":
 	default:
-		cr, err := charset.Reader(tp.charset, r)
+		// Unknown or unsupported charsets never fail the message; see
+		// fallbackText.
+		raw, err := io.ReadAll(r)
 		if err != nil {
-			return "", fmt.Errorf("charset %q: %w", tp.charset, err)
+			return "", fmt.Errorf("decoding part: %w", err)
+		}
+		cr, err := charset.Reader(tp.charset, bytes.NewReader(raw))
+		if err != nil {
+			return fallbackText(raw), nil
 		}
 		r = cr
 	}
@@ -238,18 +246,38 @@ func decodePart(raw []byte, tp *textPart) (string, error) {
 	return string(b), nil
 }
 
+// fallbackText turns bytes of an unknown charset into text: valid UTF-8 is
+// kept as is, anything else is read as windows-1252.
+func fallbackText(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	cr, err := charset.Reader("windows-1252", bytes.NewReader(b))
+	if err != nil {
+		return strings.ToValidUTF8(string(b), "\uFFFD")
+	}
+	out, err := io.ReadAll(cr)
+	if err != nil {
+		return strings.ToValidUTF8(string(b), "\uFFFD")
+	}
+	return string(out)
+}
+
 // parseBody fills out.HTML and out.Text from a raw RFC 5322 message.
 func parseBody(raw []byte, out *Message) error {
 	mr, err := gomail.CreateReader(bytes.NewReader(raw))
-	if err != nil {
+	if err != nil && !message.IsUnknownCharset(err) {
 		return fmt.Errorf("parse: %w", err)
 	}
+	// A single-part message reports its unknown charset here, not from NextPart.
+	topUnknown := err != nil
 	for {
 		p, err := mr.NextPart()
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
+		unknownCS := topUnknown || (err != nil && message.IsUnknownCharset(err))
+		if err != nil && !message.IsUnknownCharset(err) {
 			return fmt.Errorf("part: %w", err)
 		}
 		if h, ok := p.Header.(*gomail.InlineHeader); ok {
@@ -258,11 +286,16 @@ func parseBody(raw []byte, out *Message) error {
 			if err != nil {
 				return fmt.Errorf("reading part: %w", err)
 			}
+			text := string(b)
+			if unknownCS {
+				// The body is transfer-decoded but still in its own charset.
+				text = fallbackText(b)
+			}
 			switch ct {
 			case "text/html":
-				out.HTML = htmlPolicy.Sanitize(string(b))
+				out.HTML = htmlPolicy.Sanitize(text)
 			case "text/plain":
-				out.Text = string(b)
+				out.Text = text
 			}
 		}
 	}
