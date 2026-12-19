@@ -33,8 +33,9 @@ type Message struct {
 func Open(a Account, uid uint32) (*Message, error) {
 	c, err := dial(a)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
 	}
+	defer c.Close()
 	if err := c.Login(a.User, a.Pass).Wait(); err != nil {
 		return nil, fmt.Errorf("login: %w", err)
 	}
@@ -57,16 +58,26 @@ func Open(a Account, uid uint32) (*Message, error) {
 	}
 	m := msgs[0]
 
-	out := &Message{Subject: m.Envelope.Subject, Date: m.Envelope.Date}
-	if len(m.Envelope.From) > 0 {
-		f := m.Envelope.From[0]
-		out.From, out.FromAddr = f.Name, f.Addr()
+	out := &Message{}
+	if m.Envelope != nil {
+		out.Subject, out.Date = m.Envelope.Subject, m.Envelope.Date
+		if len(m.Envelope.From) > 0 {
+			f := m.Envelope.From[0]
+			out.From, out.FromAddr = f.Name, f.Addr()
+		}
 	}
 
-	raw := m.FindBodySection(section)
+	if err := parseBody(m.FindBodySection(section), out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// parseBody fills out.HTML and out.Text from a raw RFC 5322 message.
+func parseBody(raw []byte, out *Message) error {
 	mr, err := gomail.CreateReader(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("parse: %w", err)
+		return fmt.Errorf("parse: %w", err)
 	}
 	for {
 		p, err := mr.NextPart()
@@ -74,11 +85,14 @@ func Open(a Account, uid uint32) (*Message, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("part: %w", err)
+			return fmt.Errorf("part: %w", err)
 		}
 		if h, ok := p.Header.(*gomail.InlineHeader); ok {
 			ct, _, _ := h.ContentType()
-			b, _ := io.ReadAll(p.Body)
+			b, err := io.ReadAll(p.Body)
+			if err != nil {
+				return fmt.Errorf("reading part: %w", err)
+			}
 			switch ct {
 			case "text/html":
 				out.HTML = htmlPolicy.Sanitize(string(b))
@@ -87,5 +101,5 @@ func Open(a Account, uid uint32) (*Message, error) {
 			}
 		}
 	}
-	return out, nil
+	return nil
 }
