@@ -1,30 +1,91 @@
 package main
 
 import (
-	"os"
+	"errors"
+	"fmt"
+	"net"
+	"strconv"
 
+	"github.com/edwrdq/thundergopher/config"
 	"github.com/edwrdq/thundergopher/mail"
+)
+
+const (
+	inboxLimit = 50
+	inboxDays  = 14
 )
 
 type MailService struct{}
 
-func acct() mail.Account {
-	return mail.Account{
-		Host:     "127.0.0.1:1143",
-		User:     os.Getenv("TG_IMAP_USER"),
-		Pass:     os.Getenv("TG_IMAP_PASS"),
-		StartTLS: true,
+func toMailAccount(a *config.Account) (mail.Account, error) {
+	pw, err := config.Password(a.Email)
+	if err != nil {
+		return mail.Account{}, fmt.Errorf("password for %s: %w", a.Email, err)
 	}
+	return mail.Account{
+		Host:     net.JoinHostPort(a.IMAPHost, strconv.Itoa(a.IMAPPort)),
+		User:     a.Email,
+		Pass:     pw,
+		StartTLS: a.IMAPStartTLS,
+	}, nil
 }
 
-func (s *MailService) Inbox() ([]mail.Summary, error) {
-	return mail.Inbox(acct(), 50, 14)
+func acct(email string) (mail.Account, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return mail.Account{}, err
+	}
+	a, err := cfg.Find(email)
+	if err != nil {
+		return mail.Account{}, fmt.Errorf("account %q: %w", email, err)
+	}
+	return toMailAccount(a)
 }
 
-func (s *MailService) Open(uid uint32) (*mail.Message, error) {
-	return mail.Open(acct(), uid)
+func (s *MailService) Inbox(email string) ([]mail.Summary, error) {
+	a, err := acct(email)
+	if err != nil {
+		return nil, err
+	}
+	return mail.Inbox(a, inboxLimit, inboxDays)
 }
 
-func (s *MailService) Search(query string) ([]mail.Summary, error) {
-	return mail.Search(acct(), query, 50)
+func (s *MailService) Search(email, query string) ([]mail.Summary, error) {
+	a, err := acct(email)
+	if err != nil {
+		return nil, err
+	}
+	return mail.Search(a, query, inboxLimit)
+}
+
+func (s *MailService) Open(email string, uid uint32) (*mail.Message, error) {
+	a, err := acct(email)
+	if err != nil {
+		return nil, err
+	}
+	return mail.Open(a, uid)
+}
+
+func (s *MailService) InboxAll() ([]mail.Summary, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+
+	accts := make([]mail.Account, 0, len(cfg.Accounts))
+	var errs []error
+	for i := range cfg.Accounts {
+		a, err := toMailAccount(&cfg.Accounts[i])
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		accts = append(accts, a)
+	}
+
+	sums, err := mail.InboxAll(accts, inboxLimit, inboxDays)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	return sums, errors.Join(errs...)
 }
