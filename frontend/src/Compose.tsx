@@ -1,4 +1,4 @@
-import { KeyboardEvent, MutableRefObject, useEffect, useState } from "react";
+import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from "react";
 import { MailService } from "../bindings/github.com/edwrdq/thundergopher";
 import { Account } from "../bindings/github.com/edwrdq/thundergopher/config";
 
@@ -17,8 +17,14 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
   const [to, setTo] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
-  const [step, setStep] = useState<"edit" | "confirm">("edit");
+  const [step, setStep] = useState<"edit" | "confirm" | "sent">("edit");
   const [sending, setSending] = useState(false);
+  // Synchronous double-send guard. State updates are async, so two clicks in
+  // the same frame could both see sending === false; a ref flips immediately.
+  const sendingRef = useRef(false);
+  // The confirm step's send button stays disabled briefly, so a double-click
+  // on the edit step's send can't land on it.
+  const [confirmReady, setConfirmReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
 
@@ -32,6 +38,20 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
   };
   useEffect(() => () => { closeRef.current = null; }, [closeRef]);
 
+  useEffect(() => {
+    if (step !== "confirm") return;
+    setConfirmReady(false);
+    const t = setTimeout(() => setConfirmReady(true), 600);
+    return () => clearTimeout(t);
+  }, [step]);
+
+  // After a successful send, show "sent" for a moment, then close.
+  useEffect(() => {
+    if (step !== "sent") return;
+    const t = setTimeout(onClose, 900);
+    return () => clearTimeout(t);
+  }, [step]);
+
   if (accounts.length === 0) {
     return <p className="muted">add an account in settings first</p>;
   }
@@ -39,14 +59,19 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
   const recipients = to.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
 
   const send = async () => {
-    if (sending) return;
+    // Checked and set before any await, so a second call can never pass.
+    if (sendingRef.current || !confirmReady) return;
+    sendingRef.current = true;
     setError(null);
     setSending(true);
     try {
       // Only call site of MailService.Send. Never call it from keybinds, effects, plugins or agents.
       await MailService.Send(from, to, subject, body);
+      // sendingRef stays true: this draft is done and must not send again.
+      setStep("sent");
       onSent(recipients.join(", "));
     } catch (err) {
+      sendingRef.current = false;
       setError(String(err));
       setSending(false);
     }
@@ -56,6 +81,18 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
   const blurOnEscape = (e: KeyboardEvent) => {
     if (e.key === "Escape" && e.target instanceof HTMLElement) e.target.blur();
   };
+
+  if (step === "sent") {
+    return (
+      <div className="compose-view">
+        <section className="panel" data-label="sent">
+          <div className="panel-body compose-confirm">
+            <p>sent to {recipients.join(", ")}</p>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (step === "confirm") {
     return (
@@ -70,8 +107,8 @@ export default function Compose({ accounts, active, closeRef, onSent, onClose }:
             <div><span className="muted">subject</span> {subject || "(no subject)"}</div>
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
-              <button type="button" className="btn" disabled={sending} onClick={send}>
-                {sending ? "sending..." : "send"}
+              <button type="button" className="btn" disabled={sending || !confirmReady} onClick={send}>
+                {sending ? "sending..." : confirmReady ? "send" : "wait..."}
               </button>
               <button type="button" className="btn" disabled={sending} onClick={() => setStep("edit")}>
                 back

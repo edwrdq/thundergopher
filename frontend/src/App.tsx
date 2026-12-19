@@ -335,7 +335,7 @@ export default function App() {
               accounts={accounts ?? []}
               active={active}
               closeRef={composeClose}
-              onSent={(to) => { setView("mail"); setMode("NORMAL"); say(`sent to ${to}`); }}
+              onSent={(to) => say(`sent: message to ${to}`)}
               onClose={() => { setView("mail"); setMode("NORMAL"); }}
             />
           </div>
