@@ -22,6 +22,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/gpu/headless"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -49,11 +50,16 @@ func main() {
 		log.Fatal("-png needs -demo: headless renders never touch the real config or keyring")
 	}
 
+	// be is where mail comes from; snd is what the compose confirm step sends
+	// through. In demo mode the sender is a recorder that never sends.
 	var be screens.Backend
+	var snd core.Sender
 	if *demo {
-		be = screens.NewDemo(time.Now())
+		d := screens.NewDemo(time.Now())
+		be, snd = d, d
 	} else {
-		be = core.New()
+		svc := core.New()
+		be, snd = svc, svc
 	}
 
 	name := *themeFlag
@@ -77,8 +83,10 @@ func main() {
 				path = strings.TrimSuffix(path, ".png") + "-" + sc + ".png"
 			}
 			// A fresh app per scene, so no state leaks between renders.
-			a := newApp(screens.NewDemo(time.Now()), name)
+			d := screens.NewDemo(time.Now())
+			a := newApp(d, d, name)
 			a.be0().Latency = 0
+			a.be0().SendDelay = 0
 			if err := a.app.Prepare(sc); err != nil {
 				log.Fatal(err)
 			}
@@ -89,12 +97,13 @@ func main() {
 		return
 	}
 
-	a := newApp(be, name)
+	a := newApp(be, snd, name)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	win := new(app.Window)
 	win.Option(app.Title("thundergopher"), app.Size(unit.Dp(w), unit.Dp(h)))
 	a.app.SetInvalidate(win.Invalidate)
+	a.app.SetClose(func() { win.Perform(system.ActionClose) })
 	startWatcher(ctx, a.app, name)
 	a.app.Start()
 	go func() {
@@ -115,8 +124,9 @@ type built struct {
 
 func (b built) be0() *screens.Demo { return b.be.(*screens.Demo) }
 
-func newApp(be screens.Backend, themeName string) built {
+func newApp(be screens.Backend, snd core.Sender, themeName string) built {
 	a := screens.New(be)
+	a.SetSender(snd)
 	a.Env.Shaper = fonts.NewShaper()
 	t, err := theme.LoadOrDefault(themeName)
 	a.SetTheme(t, err)
@@ -140,6 +150,12 @@ func run(win *app.Window, a *screens.App) error {
 		switch e := win.Event().(type) {
 		case app.DestroyEvent:
 			return e.Err
+		case *app.ClosingEvent:
+			// The window manager asked to close. With an unsent draft (or a
+			// send in flight) keep the window open; compose asks first.
+			if !a.CloseRequested() {
+				e.Abort()
+			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
 			a.Layout(gtx)
