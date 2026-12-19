@@ -41,6 +41,7 @@ func main() {
 			application.NewService(&GreetService{}),
 			application.NewService(&ThemeService{}),
 			application.NewService(&MailService{}),
+			application.NewService(&SettingsService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
