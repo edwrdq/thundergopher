@@ -1,12 +1,18 @@
 /* default dark theme */
 :root {
-    /* Theme variables a user theme can override:
-       --font, --gap, --border-thickness, --border-hover-transition,
-       --label-font-weight (layout and type);
-       --text-3 (main text), --text-4 (muted text), --bg-3 (page background),
-       --bg-4 (panel background), --active (selected row), --border,
-       --border-hover, --label-color (panel labels), --backdrop (overlay dim),
-       --red (errors). */
+    /* Theme variables a user theme can override (full list with
+       descriptions in docs/themes.md; names follow system24, where a lower
+       --text-N is brighter):
+       layout and type: --font, --gap, --border-thickness,
+         --border-hover-transition, --label-font-weight, --fs-xs, --fs-sm,
+         --row-pad;
+       text: --text-2 (emphasis), --text-3 (main), --text-4 (muted),
+         --text-5 (dim);
+       surfaces: --bg-3 (page), --bg-4 (panels), --hover (hovered row),
+         --active (selected row), --backdrop (overlay dim);
+       lines: --border, --border-hover, --label-color (panel labels);
+       accents: --accent (unread, selection), --red (errors),
+         --acct-1 .. --acct-6 (account colors, by position). */
     --font: 'DM Mono', ui-monospace, monospace;
     --gap: 12px;
     --border-thickness: 2px;
@@ -23,6 +29,20 @@
     --label-color: #928374;
     --backdrop: rgba(0, 0, 0, 0.5);
     --red: #ea6962;
+
+    --fs-xs: 0.75em;
+    --fs-sm: 0.85em;
+    --row-pad: 5px;
+    --text-2: #EBDBB2;
+    --text-5: #7C6F64;
+    --hover: #3C3836;
+    --accent: #D8A657;
+    --acct-1: #EA6962;
+    --acct-2: #A9B665;
+    --acct-3: #D8A657;
+    --acct-4: #7DAEA3;
+    --acct-5: #D3869B;
+    --acct-6: #89B482;
 }
 
 html, body, #root {
@@ -138,7 +158,7 @@ body {
     text-overflow: ellipsis;
 }
 .row .subject { color: var(--text-4); font-size: 0.9em; }
-.row .date { flex-shrink: 0; color: var(--text-4); font-size: 0.85em; }
+.row .date { flex-shrink: 0; color: var(--text-4); font-size: var(--fs-sm); }
 .row.unread .from { font-weight: 500; }
 
 
@@ -214,7 +234,7 @@ body {
     display: flex;
     justify-content: space-between;
     margin-top: calc(var(--gap) * -0.75);
-    font-size: 0.85em;
+    font-size: var(--fs-sm);
 }
 .status .mode { color: var(--label-color); font-weight: var(--label-font-weight); }
 
@@ -269,7 +289,7 @@ body {
 
 .account-form { display: grid; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.field > span { color: var(--text-4); font-size: 0.85em; }
+.field > span { color: var(--text-4); font-size: var(--fs-sm); }
 .field-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 6em auto;
@@ -282,7 +302,7 @@ body {
     gap: 4px;
     padding-bottom: 4px;
     color: var(--text-4);
-    font-size: 0.85em;
+    font-size: var(--fs-sm);
 }
 .check input { accent-color: var(--border-hover); margin: 0; }
 
