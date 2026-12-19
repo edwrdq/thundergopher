@@ -1,5 +1,12 @@
 /* default dark theme */
 :root {
+    /* Theme variables a user theme can override:
+       --font, --gap, --border-thickness, --border-hover-transition,
+       --label-font-weight (layout and type);
+       --text-3 (main text), --text-4 (muted text), --bg-3 (page background),
+       --bg-4 (panel background), --active (selected row), --border,
+       --border-hover, --label-color (panel labels), --backdrop (overlay dim),
+       --red (errors). */
     --font: 'DM Mono', ui-monospace, monospace;
     --gap: 12px;
     --border-thickness: 2px;
@@ -15,6 +22,7 @@
     --border-hover: #DDC7A1;
     --label-color: #928374;
     --backdrop: rgba(0, 0, 0, 0.5);
+    --red: #ea6962;
 }
 
 html, body, #root {
@@ -229,7 +237,7 @@ body {
 /* ---------- misc ---------- */
 .muted { color: var(--text-4); }
 .small { font-size: 0.8em; }
-.error { color: #ea6962; }
+.error { color: var(--red, #ea6962); }
 /* ---------- settings ---------- */
 .settings-link { margin-top: var(--gap); }
 .status-left { display: flex; gap: 1ch; min-width: 0; }
