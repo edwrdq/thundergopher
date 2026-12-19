@@ -13,7 +13,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/widget"
 
 	"github.com/edwrdq/thundergopher/core"
 	"github.com/edwrdq/thundergopher/mail"
@@ -71,7 +70,7 @@ func (m *messageView) Title() string {
 // collapsed quotes and the link being confirmed.
 type readerState struct {
 	list layout.List
-	sel  []*widget.Selectable
+	sel  bodySelection
 
 	// expanded holds the quoted parts the user opened (by part index).
 	expanded map[int]bool
@@ -85,7 +84,14 @@ type readerState struct {
 	links   map[[3]int]*gesture.Click // by chunk, link, region
 	toggles map[int]*gesture.Click    // by part
 	vis     []visItem
-	regs    []widget.Region
+
+	// Geometry of the last frame, for hit testing the selection: the height
+	// of each row laid out, the visible chunk rows and their width limits.
+	heights []int
+	rows    []bodyRow
+	rowW    layout.Constraints
+	// glyphs is scratch space for shaping one chunk at a time.
+	glyphs shapedText
 }
 
 // visItem is one row of the body list: a quote toggle (chunk -1) or a chunk.
@@ -93,7 +99,8 @@ type visItem struct{ part, chunk int }
 
 func (r *readerState) reset() {
 	r.list = layout.List{Axis: layout.Vertical}
-	r.sel = nil
+	r.sel.clear()
+	r.rows, r.heights, r.glyphs = r.rows[:0], r.heights[:0], nil
 	r.expanded = nil
 	r.confirmURL = ""
 	r.links, r.toggles = nil, nil
@@ -262,13 +269,12 @@ func (a *App) layoutBody(gtx layout.Context, w, h int) {
 	r := &a.reader
 	m := a.msg
 	r.list.Axis = layout.Vertical
-	for len(r.sel) < len(m.blocks) {
-		r.sel = append(r.sel, new(widget.Selectable))
-	}
 	if r.links == nil {
 		r.links = map[[3]int]*gesture.Click{}
 		r.toggles = map[int]*gesture.Click{}
 	}
+	// Selection input first, against the rows of the last frame.
+	a.updateSelection(gtx, h)
 	// The rows: a toggle for each big quote, then its chunks unless collapsed.
 	r.vis = r.vis[:0]
 	for pi, p := range m.parts {
@@ -291,17 +297,35 @@ func (a *App) layoutBody(gtx layout.Context, w, h int) {
 	mats[stQuote1] = colorMat(gtx, th.Text4)
 	mats[stQuote2] = colorMat(gtx, ui.MixColors(th.Text4, th.Text5, 0.5))
 	mats[stLink] = colorMat(gtx, th.Accent)
-	clear := colorMat(gtx, ui.WithAlpha(th.Text3, 0)) // the selectable's own text is invisible
-	selc := colorMat(gtx, ui.WithAlpha(th.Border, 0.4))
+
+	// The selection area is the parent of everything in the body, so it sees
+	// the pointer as well as the links and toggles inside it.
+	area := clip.Rect(image.Rectangle{Max: image.Pt(w, h)}).Push(gtx.Ops)
+	r.sel.add(gtx)
+	r.heights = append(r.heights[:0], make([]int, len(r.vis))...)
 	r.list.Layout(bg, len(r.vis), func(gtx layout.Context, i int) layout.Dimensions {
 		it := r.vis[i]
+		var d layout.Dimensions
 		if it.chunk < 0 {
-			return a.layoutQuoteToggle(gtx, it.part)
+			d = a.layoutQuoteToggle(gtx, it.part)
+		} else {
+			r.rowW = gtx.Constraints
+			d = a.layoutChunk(gtx, it.chunk, &mats)
 		}
-		return a.layoutChunk(gtx, it.chunk, &mats, clear, selc)
+		r.heights[i] = d.Size.Y
+		return d
 	})
-	// Scroll indicator, as in ui.List.
+	area.Pop()
+	r.rows = r.rows[:0]
 	p := r.list.Position
+	y := -p.Offset
+	for i := p.First; i < min(p.First+p.Count, len(r.vis)); i++ {
+		if ci := r.vis[i].chunk; ci >= 0 {
+			r.rows = append(r.rows, bodyRow{chunk: ci, top: y, height: r.heights[i]})
+		}
+		y += r.heights[i]
+	}
+	// Scroll indicator, as in ui.List.
 	if p.Length > h && p.Length > 0 && len(r.vis) > 0 {
 		item := float32(p.Length) / float32(len(r.vis))
 		start := (float32(p.First)*item + float32(p.Offset)) / float32(p.Length)
@@ -313,30 +337,29 @@ func (a *App) layoutBody(gtx layout.Context, w, h int) {
 	}
 }
 
-// layoutChunk draws one chunk: an invisible selectable gives the size, the
-// selection and the copy support, paintStyled draws the coloured text on top
-// with the same shaping, links get an underline and a click area. A click
-// only asks for confirmation.
-func (a *App) layoutChunk(gtx layout.Context, ci int, mats *[nStyles]op.CallOp, clear, selc op.CallOp) layout.Dimensions {
+// layoutChunk draws one chunk: the selection under it, the coloured text, and
+// an underline and a click area for each link. A click only asks for
+// confirmation.
+func (a *App) layoutChunk(gtx layout.Context, ci int, mats *[nStyles]op.CallOp) layout.Dimensions {
 	env := &a.Env
 	th := env.Th
 	r := &a.reader
 	ch := &a.msg.blocks[ci]
-	s := r.sel[ci]
-	s.SetText(ch.text)
-	s.LineHeight = th.FontSize
-	s.LineHeightScale = th.LineHeight
-	fnt := env.Font(ui.BodyWeight)
+	size := a.shapeChunk(gtx, ci)
 	sh := env.ShaperFor(ch.text)
-	d := s.Layout(gtx, sh, fnt, th.FontSize, clear, selc)
-	paintStyled(gtx, sh, fnt, th.FontSize, th.FontSize, th.LineHeight, ch.text, ch.styles, mats)
+	if start, end, ok := r.sel.within(ci); ok && gtx.Focused(&r.sel) {
+		selc := ui.WithAlpha(th.Border, 0.4)
+		r.glyphs.spans(start, end, func(s textSpan) { ui.FillRect(gtx, s.bounds, selc) })
+	}
+	paintStyled(gtx, sh, r.glyphs, ch.styles, mats)
 	line := max(1, gtx.Dp(1))
 	for li, l := range ch.links {
-		r.regs = s.Regions(l.start, l.end, r.regs[:0])
-		for ri, reg := range r.regs {
-			by := reg.Bounds.Max.Y - reg.Baseline + gtx.Dp(2)
-			ui.FillRect(gtx, image.Rect(reg.Bounds.Min.X, by, reg.Bounds.Max.X, by+line), th.Accent)
+		ri := 0
+		r.glyphs.spans(l.start, l.end, func(s textSpan) {
+			by := s.baseline + gtx.Dp(2)
+			ui.FillRect(gtx, image.Rect(s.bounds.Min.X, by, s.bounds.Max.X, by+line), th.Accent)
 			k := [3]int{ci, li, ri}
+			ri++
 			g := r.links[k]
 			if g == nil {
 				g = new(gesture.Click)
@@ -353,13 +376,22 @@ func (a *App) layoutChunk(gtx layout.Context, ci int, mats *[nStyles]op.CallOp, 
 					gtx.Execute(op.InvalidateCmd{})
 				}
 			}
-			area := clip.Rect(reg.Bounds).Push(gtx.Ops)
+			area := clip.Rect(s.bounds).Push(gtx.Ops)
 			pointer.CursorPointer.Add(gtx.Ops)
 			g.Add(gtx.Ops)
 			area.Pop()
-		}
+		})
 	}
-	return d
+	return layout.Dimensions{Size: gtx.Constraints.Constrain(size)}
+}
+
+// shapeChunk shapes chunk ci at the width of gtx into the scratch glyphs and
+// returns the size of the text.
+func (a *App) shapeChunk(gtx layout.Context, ci int) image.Point {
+	env := &a.Env
+	th := env.Th
+	txt := a.msg.blocks[ci].text
+	return a.reader.glyphs.shape(gtx, env.ShaperFor(txt), env.Font(ui.BodyWeight), th.FontSize, th.FontSize, th.LineHeight, txt)
 }
 
 // layoutQuoteToggle is the one-line "+ 12 quoted lines" row of a collapsed

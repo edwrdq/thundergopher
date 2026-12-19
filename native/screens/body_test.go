@@ -18,7 +18,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
 	"github.com/edwrdq/thundergopher/mail"
 	"github.com/edwrdq/thundergopher/native/theme"
@@ -178,13 +177,10 @@ func TestLongTokenWrapsInsideWidth(t *testing.T) {
 	for _, w := range []int{1000, 640, 300} {
 		total := 0
 		for ci := range a.msg.blocks {
-			for len(a.reader.sel) <= ci {
-				a.reader.sel = append(a.reader.sel, new(widget.Selectable))
-			}
 			ops.Reset()
 			gtx := layout.Context{Ops: &ops, Now: time.Now(), Constraints: layout.Constraints{Max: image.Pt(w, 1<<20)},
 				Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
-			d := a.layoutChunk(gtx, ci, &mats, op.CallOp{}, op.CallOp{})
+			d := a.layoutChunk(gtx, ci, &mats)
 			if d.Size.X > w || d.Size.X == 0 {
 				t.Fatalf("width %d: chunk is %d wide", w, d.Size.X)
 			}
