@@ -59,7 +59,9 @@ The reader draws plain text only. Until HTML is rendered inside the app, `b`
 writes the open message's HTML to a temporary page and runs `xdg-open` on it.
 `b` is the `Native` entry in the one key table, `Keymap` in
 `native/screens/keymap.go`. Code: `native/screens/htmlview.go` (the page) and
-`native/screens/htmlview_store.go` (where the page is written and removed).
+`native/screens/htmlview_store.go` (where the page is written and removed),
+`native/screens/htmlview_clean.go` (the sanitizer) and
+`native/screens/htmlview_css.go` (the style filter).
 
 It runs only on that key press: never on open, load, timer or restore. A
 message without HTML gets a status-line note and nothing is written. Presses
@@ -70,28 +72,74 @@ files under the runtime directory, where the page is normally written. The
 planned fix is to render HTML inside the app. Not tested with a real Snap
 browser.
 
-The page is the sanitized `mail.Message.HTML`, cut down further by `cleanPage`
-(`native/screens/htmlview_clean.go`), inside our own document. `cleanPage` keeps
-only absolute `http`, `https` and `mailto` links and gives them
-`rel="noopener noreferrer"`. Relative links (`#anchor` too) and every other
-scheme lose their address; the text stays. Only `data:image/` sources are kept.
-`meta`, `base`, `link`, `form`, scripts, frames and `form action` are removed.
-CSS `@import` and `url()` are left in place and blocked by the policy. The
-mail package's sanitizer, which the Wails app shares, is unchanged. The
-first element in `<head>` is the Content-Security-Policy, so no byte of the
-message comes before it. The policy allows only inline styles and `data:`
-images. It also sets `referrer: no-referrer` and DNS prefetch off. Remote
-images, fonts, style sheets, frames, scripts, forms, connections, objects,
-media and `<base>` are blocked. So newsletters look broken where they rely on
-remote content, and there is no button to load it.
+The page is built from `mail.Message.RawHTML`: the unsanitized `text/html`
+part. It is kept in memory only and never serialized (`json:"-"`), so the Wails
+frontend cannot receive it. The shared bluemonday policy, which the Wails app
+uses, is unchanged and the page does not use it. `wrapPage` puts the message
+into our own document after `cleanPage` (`native/screens/htmlview_clean.go`)
+has sanitized it with its own allowlist:
+
+- Elements: text, layout and table tags such as `div`, `p`, `span`, `table`,
+  `td`, `font` and `img`. `body` becomes a `div`. `style`, `script`, `form`,
+  `meta`, `base`, `link`, `iframe`, `svg`, `math`, `template`, `object`,
+  `select` and the other tags in `hiddenTags` are removed with their content.
+  Any other unknown tag is removed and its text stays.
+- Links: only absolute `http`, `https` and `mailto` addresses, written with
+  `rel="noopener noreferrer"`. Relative links (`#anchor` too) and every other
+  scheme lose their address; the text stays.
+- Images: only base64 `data:image/` sources of type png, jpeg, gif or webp.
+  Remote images are removed.
+- Attributes: `title`, `alt`, `align`, `valign`, `dir`, `lang`, `width`,
+  `height`, `bgcolor`, `border`, `cellpadding`, `cellspacing`, `colspan` and
+  `rowspan` (values checked by pattern), `style`, and `color` and `size` on
+  `font`. Event handlers, `face` and everything else are dropped.
+- Style attributes are rebuilt by `cleanStyle` (`native/screens/htmlview_css.go`).
+  Only the properties below survive, each with its own value pattern. A
+  declaration that does not match is dropped. An attribute over 16 KiB is
+  dropped whole, and output is capped at 4 KiB.
+
+Allowed style properties: `color`, `background-color` (and `background` as a
+plain colour), `font-family`, `font-size`, `font-weight`, `font-style`,
+`text-align`, `text-decoration`, `line-height`, `padding`, `margin` (both with
+`-top`, `-right`, `-bottom`, `-left`), `width`, `height`, `max-width`,
+`border`, `border-width`, `border-style`, `border-color`, `border-radius`,
+`border-collapse`, `border-spacing`, `vertical-align`, `white-space` and
+`display`. The `display` values are `none`, `block`, `inline`,
+`inline-block`, `table`, `inline-table`, `table-row`, `table-cell`,
+`table-row-group`, `table-header-group`, `table-footer-group`,
+`table-column`, `table-column-group` and `table-caption`. `display:none` is
+allowed so that preheader text can be hidden; no value takes an element out
+of the flow. Values with `url(`, `expression`, `javascript`, `behavior`,
+`binding`, `@`, a backslash or a comment are dropped, and no value can be
+negative. A `background` linear or radial gradient is replaced by its first
+hex colour, so that light text on it stays readable; without one it is
+dropped. `position`, `z-index`, `transform`, `opacity`, `float`,
+`visibility`, `filter`, `overflow`, `content` and `clip-path` are not allowed.
+
+The first element in `<head>` is the Content-Security-Policy, so no byte of the
+message comes before it. The policy also sets `referrer: no-referrer` and DNS
+prefetch off:
+
+```
+default-src 'none'; img-src data:; style-src 'none'; style-src-attr 'unsafe-inline'; font-src 'none'; script-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; media-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'
+```
+
+Style elements are blocked; style attributes and `data:` images are the only
+styling and images allowed. Remote images, fonts, style sheets, frames,
+scripts, forms, connections, objects, media and `<base>` are blocked. So
+newsletters look broken where they rely on remote content, and there is no
+button to load it. A browser without `style-src-attr` support shows the page
+unstyled, which fails closed.
 
 Residual risks, which the policy and the sanitizer do not stop:
 
-- Meta refresh is not blocked by the policy, only by the two sanitizing passes. In a
-  headless check (Zen, which is Firefox-based) a meta refresh reached a local server under
-  our policy. In the same check CSS `url()`, font, `@import`, image and iframe
-  requests were blocked (0 requests). A control page without the policy did
-  make them. The hostile fixtures are in `native/screens/htmlview_hostile_test.go`
+- Meta refresh is not blocked by the policy, only by the sanitizer. In a
+  headless check (Zen, which is Firefox-based) of an earlier version of the
+  policy, a meta refresh reached a local server, while CSS `url()`, font,
+  `@import`, image and iframe requests were blocked. A headless check of the
+  current policy blocked a style element, a style attribute `url()`, an image
+  and a style sheet link (0 requests, 4 without the policy) and applied style
+  attributes. The hostile fixtures are in `native/screens/htmlview_hostile_test.go`
   (`TestHostileHTML`).
 - Clicking a link goes straight to the site, with no confirm box as in the
   reader. Link text can differ from the address. The site then learns your IP
@@ -100,10 +148,24 @@ Residual risks, which the policy and the sanitizer do not stop:
   browser may not honour. `sandbox`, `frame-ancestors` and reporting are
   ignored in a meta tag.
 
-The mail sanitizer writes the content of `<style>` without escaping.
-`cleanPage` rewrites every `<` there as the CSS escape `\3C `, so it cannot end
-the element. `TestSanitizedPageHasNoActiveTags` and `htmlview_clean_test.go`
-parse the finished page to check what comes out of hostile input.
+`<style>` elements are removed, not rewritten. `TestRawPageHasNoActiveTags`
+(`htmlview_test.go`) parses the finished page from hostile input, and
+`TestHostileHTML` (`htmlview_hostile_test.go`) and `TestPageHostileStyles`
+(`htmlview_style_test.go`) cover the style filter. The before and after
+fixtures of synthetic newsletters and marketing mail are in
+`native/screens/testdata/htmlview/`, checked by `TestPageFixtures`.
+
+Known layout limits. The page keeps the look of the mail, but it is not a full
+rendering engine:
+
+- `<font face>` is dropped, so the browser's default font is used.
+- A preheader hidden only with `max-height:0` or `opacity:0` (not
+  `display:none`) is still shown.
+- `height:0` or `line-height:0` can make a message's own content overlap its
+  later content, since nothing leaves the flow.
+- An unclosed `<svg>`, `<template>` or `<object>` drops the rest of the message.
+- Flex and grid layouts stack vertically, and CSS background images are gone.
+- A removed remote image keeps its declared size, leaving a blank space.
 
 Files:
 

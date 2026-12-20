@@ -468,6 +468,24 @@ image.
   not see the page folder. Record the browser name, the install type, and
   what you see. Expected: unknown. Marker: **not verifiable automatically**.
   `docs/native.md` says this is unverified.
+- [ ] Press `b` on a synthetic table newsletter or inline-styled marketing mail
+  (a demo HTML mail, or one sent from another client). Expected: colours,
+  background colours, buttons (coloured cells or links) and table widths look
+  as they do in the sender's mail; table columns stay side by side (flex
+  layouts stack). Marker:
+  **not verifiable automatically** (a real browser). `TestPageFixtures` in
+  `native/screens/htmlview_fixtures_test.go` checks the markup against
+  `native/screens/testdata/htmlview/`, and `TestPageHostileStyles` in
+  `native/screens/htmlview_style_test.go` checks the style filter.
+- [ ] In the same mail, look at the top of the page. Expected: preheader text
+  (a `display:none` element at the start of the message) is not shown. Marker: **not
+  verifiable automatically** (a real browser). `TestPageFixtures` checks that
+  the `display:none` markup is kept.
+- [ ] Press `b` on a mail with a remote image and a remote style sheet link.
+  Open the page's developer tools, network panel, and reload. Expected: no
+  request leaves the machine except the page itself. Marker: **not verifiable
+  automatically** (a real browser). `TestPageCSPAndHead` in
+  `native/screens/htmlview_test.go` checks the policy text only.
 
 ## 16. Keyboard selection in the message view
 
@@ -592,6 +610,11 @@ They were not run for this checklist.
   `TestWholeBodyEndMarkerIsDisplayed`
 - `native/screens/htmlview_test.go`: `TestPageCSPAndHead`, `TestPageFilePermissionsAndName`,
   `TestPageCleanup`, `TestHTMLOnlyOnKey`, `TestHTMLKeyOpensPage`
+- `native/screens/htmlview_clean_test.go`: `TestPageLinks`, `TestPageNoMetaRefresh`, `TestPageStripsBaseFormLink`,
+  `TestPageCSPAllowsNoSource`, `TestPageKeepsContent`, `TestPageElements`
+- `native/screens/htmlview_style_test.go`: `TestPageHostileStyles`, `TestPageManyDeclarations`
+- `native/screens/htmlview_fixtures_test.go`: `TestPageFixtures`
+- `native/screens/htmlview_hostile_test.go`: `TestHostileHTML`
 - `native/screens/htmlview_signal_test.go`: `TestPageRemovedOnSignal`, `TestPageSweptAfterKill`
 - `native/screens/readernav_test.go`: `TestArrowsAndPagesScroll`, `TestArrowsMoveTheCaret`, `TestScrollKeysNeedBodyFocus`
 - `native/screens/keymap_test.go` (compose entry): `TestComposeEntryOnlyOpensCompose`, `TestComposeKeyAfterFoldersClick`,
