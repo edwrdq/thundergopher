@@ -136,6 +136,11 @@ var hostileStyles = []struct{ in, want string }{
 		`color:rgb(1, 2, 3);background-color:rgba(0,0,0,.5);border-color:hsl(10, 20%, 30%) #fff`},
 	{`background:#FF0000;background:linear-gradient(red,blue)`, `background-color:#ff0000`},
 	{`border:1px solid #ccc;border-radius:4px 4px 0 0;border-collapse:collapse`, `border:1px solid #ccc;border-radius:4px 4px 0 0;border-collapse:collapse`},
+	{`background:linear-gradient(135deg,#7C3AED,#2563eb)`, `background-color:#7c3aed`},
+	{`background:radial-gradient(circle at top, #abc 0%, #fff 100%)`, `background-color:#abc`},
+	{`background:linear-gradient(#111111,#222),url(//x.invalid/a)`, ``},
+	{`background:linear-gradient(#12345,#222222)`, ``},
+	{`background-image:linear-gradient(#111111,#222222)`, ``},
 	{`width:1px;color:` + strings.Repeat("r", 1<<20), ``},
 	{`font-family:` + strings.Repeat("a", maxStyleValue+1) + `;width:1px`, `width:1px`},
 }

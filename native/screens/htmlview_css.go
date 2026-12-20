@@ -117,6 +117,9 @@ func buildStyleRules() map[string]*regexp.Regexp {
 // these; the check also covers quoted font names.
 var forbidden = []string{`\`, "/*", "*/", "@", "url(", "expression", "javascript", "behavior", "binding"}
 
+// gradientColor finds the first hex colour of a gradient.
+var gradientColor = regexp.MustCompile(`^(?:linear|radial)-gradient\([^#]*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))[ ,)]`)
+
 // cleanStyle returns the allowed declarations of a style attribute as
 // "property:value;property:value", or "" if none is left.
 func cleanStyle(s string) string {
@@ -191,9 +194,13 @@ func cleanDeclaration(d string) (string, bool) {
 			return "", false
 		}
 	}
-	// The background shorthand stays only as a plain colour.
+	// The background shorthand stays only as a plain colour. A gradient
+	// becomes its first colour, or light text on it would be invisible.
 	if name == "background" {
 		name = "background-color"
+		if m := gradientColor.FindStringSubmatch(value); m != nil {
+			value = m[1]
+		}
 	}
 	rule, ok := styleRules[name]
 	if !ok || !rule.MatchString(value) {
