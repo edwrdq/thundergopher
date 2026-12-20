@@ -4,6 +4,7 @@ import (
 	"image"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,19 +18,40 @@ import (
 
 // ---- the table ----
 
-// TestKeymapMirrorsKeysTS keeps Keymap identical to frontend/src/keys.ts, entry
-// by entry.
+// TestKeymapMirrorsKeysTS keeps Keymap identical to frontend/src/keys.ts: the
+// shared entries match it one by one and in order, the Native ones are not in it.
 func TestKeymapMirrorsKeysTS(t *testing.T) {
 	src, err := os.ReadFile("../../frontend/src/keys.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`\{ keys: "([^"]+)", action: "(\w+)", desc: "([^"]+)" \}`)
-	m := re.FindAllStringSubmatch(string(src), -1)
-	if len(m) != len(Keymap) {
-		t.Fatalf("keys.ts has %d binds, Keymap %d", len(m), len(Keymap))
+	_, table, found := strings.Cut(string(src), "export const keymap: Bind[] = [")
+	table, _, closed := strings.Cut(table, "\n];")
+	if !found || !closed {
+		t.Fatal("keys.ts: keymap array not found")
 	}
-	for i, b := range Keymap {
+	re := regexp.MustCompile(`\{ keys: "([^"]+)", action: "(\w+)", desc: "([^"]+)" \}`)
+	m := re.FindAllStringSubmatch(table, -1)
+	if n := strings.Count(table, "keys:"); n != len(m) {
+		t.Fatalf("keys.ts has %d binds, only %d parsed", n, len(m))
+	}
+	var shared []Bind
+	for _, b := range Keymap {
+		if !b.Native {
+			shared = append(shared, b)
+			continue
+		}
+		for _, w := range m {
+			if w[1] == b.Keys || w[2] == string(b.Action) {
+				t.Errorf("native bind %q %q is also in keys.ts (%q %q)", b.Keys, b.Action, w[1], w[2])
+			}
+		}
+	}
+	if len(m) != len(shared) {
+		t.Errorf("keys.ts has %d binds, Keymap %d shared ones", len(m), len(shared))
+	}
+	for i := range min(len(m), len(shared)) {
+		b := shared[i]
 		if m[i][1] != b.Keys || m[i][2] != string(b.Action) || m[i][3] != b.Desc {
 			t.Errorf("bind %d: keys.ts %q %q %q, Keymap %q %q %q", i, m[i][1], m[i][2], m[i][3], b.Keys, b.Action, b.Desc)
 		}
@@ -38,6 +60,139 @@ func TestKeymapMirrorsKeysTS(t *testing.T) {
 		if strings.Contains(strings.ToLower(string(b.Action)), "mark") {
 			t.Errorf("keys.ts has no mark action, but Keymap has %q", b.Action)
 		}
+	}
+}
+
+// Every key is bound once, no bind hides a longer sequence, and every key has a
+// Gio form that reads back as itself.
+func TestKeymapKeysAreUniqueAndTypable(t *testing.T) {
+	for i, b := range Keymap {
+		ks := splitKeys(b.Keys)
+		if len(ks) == 0 || strings.Join(ks, " ") != b.Keys || b.Desc == "" {
+			t.Errorf("malformed bind %d: %+v", i, b)
+		}
+		for _, k := range ks {
+			n, m := gioKey(k)
+			if got := keyName(n, m); got != k {
+				t.Errorf("bind %q: %q -> %q %v -> %q", b.Keys, k, n, m, got)
+			}
+		}
+		for j, o := range Keymap {
+			switch {
+			case i == j:
+			case o.Keys == b.Keys:
+				t.Errorf("%q is bound twice (%q and %q)", b.Keys, b.Action, o.Action)
+			case strings.HasPrefix(o.Keys, b.Keys+" "):
+				t.Errorf("%q hides %q", b.Keys, o.Keys)
+			}
+		}
+	}
+}
+
+// keyEffects says, per action, how to get into a state where the action shows
+// and how to check that it happened. setup returns the check.
+var keyEffects = map[Action]func(h *composeHarness) (done func() bool){
+	ActDown: func(h *composeHarness) func() bool {
+		c := h.a.cursorMail()
+		return func() bool { return h.a.cursorMail() == c+1 }
+	},
+	ActUp: func(h *composeHarness) func() bool {
+		h.a.list.SetCursor(len(h.a.items) - 1)
+		c := h.a.cursorMail()
+		return func() bool { return h.a.cursorMail() == c-1 }
+	},
+	ActFirst: func(h *composeHarness) func() bool {
+		h.a.list.SetCursor(len(h.a.items) - 1)
+		return func() bool { return h.a.cursorMail() == 0 }
+	},
+	ActLast: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.cursorMail() == len(h.a.mails)-1 }
+	},
+	ActOpen: func(h *composeHarness) func() bool {
+		return func() bool { h.settleAll(); return h.a.sel.ok && h.a.msg != nil }
+	},
+	ActSearch: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.search.Focused(h.gtx) }
+	},
+	ActHalfDown: func(h *composeHarness) func() bool {
+		h.longMessage()
+		p := h.readerAt()
+		return func() bool { h.frame(); return slices.Compare(h.readerAt(), p) > 0 }
+	},
+	ActHalfUp: func(h *composeHarness) func() bool {
+		h.longMessage()
+		h.a.scrollReader(2)
+		h.frame()
+		h.frame()
+		p := h.readerAt()
+		return func() bool { h.frame(); return slices.Compare(h.readerAt(), p) < 0 }
+	},
+	ActLoadRemote: func(h *composeHarness) func() bool {
+		return func() bool { return strings.Contains(h.a.status, "never loaded") }
+	},
+	ActOpenHTML: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.status == "E: no message open" }
+	},
+	ActHelp: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.help }
+	},
+	ActClose: func(h *composeHarness) func() bool {
+		h.a.view = viewSettings
+		h.settleAll()
+		h.frame()
+		return func() bool { return h.a.view == viewMail }
+	},
+	ActNextAccount: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.active == h.a.accounts[1].Email }
+	},
+	ActPrevAccount: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.active == h.a.accounts[len(h.a.accounts)-1].Email }
+	},
+	ActSettings: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.view == viewSettings }
+	},
+	ActCompose: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.composeActive() && !h.a.compose.reply }
+	},
+	ActReply: func(h *composeHarness) func() bool {
+		openMessage(h, 1)
+		return func() bool { return h.a.composeActive() && h.a.compose.reply }
+	},
+}
+
+// readerAt is the reader's scroll position, comparable with slices.Compare.
+func (h *composeHarness) readerAt() []int {
+	p := h.a.reader.list.Position
+	return []int{p.First, p.Offset}
+}
+
+// longMessage puts a message taller than the reader on screen, at its top.
+func (h *composeHarness) longMessage() {
+	h.a.msg = newMessageView(&mail.Message{Subject: "long", Text: strings.Repeat("a line of body text\n", 300)})
+	h.a.reader.reset()
+	h.a.sel.ok = true
+	h.frame()
+	h.frame()
+}
+
+// Every entry, pressed for real, reaches App.run and does its action's work.
+func TestEveryBindIsHandled(t *testing.T) {
+	for _, b := range Keymap {
+		t.Run(FormatKeys(b.Keys)+" "+string(b.Action), func(t *testing.T) {
+			effect := keyEffects[b.Action]
+			if effect == nil {
+				t.Fatalf("no effect to check for action %q: handle it in App.run and add it to keyEffects", b.Action)
+			}
+			h := newComposeHarness(t)
+			done := effect(h)
+			if done() {
+				t.Fatal("the effect holds before the key is pressed")
+			}
+			h.keys(splitKeys(b.Keys)...)
+			if !done() {
+				t.Fatalf("%q did not do %q", b.Keys, b.Action)
+			}
+		})
 	}
 }
 
@@ -63,15 +218,6 @@ func TestKeyName(t *testing.T) {
 	for _, c := range cases {
 		if got := keyName(c.name, c.mods); got != c.want {
 			t.Errorf("keyName(%q, %v) = %q, want %q", c.name, c.mods, got, c.want)
-		}
-	}
-	// Every bound key round-trips through the Gio form.
-	for _, b := range Keymap {
-		for _, k := range splitKeys(b.Keys) {
-			n, m := gioKey(k)
-			if got := keyName(n, m); got != k {
-				t.Errorf("%q -> %q %v -> %q", k, n, m, got)
-			}
 		}
 	}
 }
@@ -162,7 +308,7 @@ func TestMatcherTimeout(t *testing.T) {
 // ---- the cheat sheets ----
 
 func TestHelpRowsAreExactlyTheKeymap(t *testing.T) {
-	rows := helpRows()
+	rows := allHelpRows()
 	if len(rows) != len(Keymap) {
 		t.Fatalf("%d rows for %d binds", len(rows), len(Keymap))
 	}
@@ -171,10 +317,13 @@ func TestHelpRowsAreExactlyTheKeymap(t *testing.T) {
 			t.Errorf("row %d = %v for bind %+v", i, rows[i], b)
 		}
 	}
+	if !slices.Contains(rows, [2]string{"c", "compose a new message"}) {
+		t.Errorf("help does not list c for compose: %v", rows)
+	}
 }
 
 func TestIdleRowsComeFromTheKeymap(t *testing.T) {
-	rows := idleRows()
+	rows := allIdleRows()
 	if len(rows) != len(idleShown) {
 		t.Fatal("row count")
 	}
@@ -194,6 +343,24 @@ func TestIdleRowsComeFromTheKeymap(t *testing.T) {
 	}
 	if keysFor(ActOpen) != "Enter / o" || keysFor(ActNextAccount) != "gt" || keysFor(ActHelp) != "?" {
 		t.Fatalf("keysFor: %q %q %q", keysFor(ActOpen), keysFor(ActNextAccount), keysFor(ActHelp))
+	}
+}
+
+// The order both sheets show: the native bind sits just ahead of "?".
+func TestCheatSheetOrder(t *testing.T) {
+	want := [][2]string{
+		{"j", "next"}, {"k", "previous"}, {"Enter / o", "open"}, {"r", "reply"}, {"c", "compose"},
+		{"/", "search"}, {"gt", "next account"}, {"gs", "settings"}, {"b", "HTML in browser"}, {"?", "all keys"},
+	}
+	if got := allIdleRows(); !slices.Equal(got, want) {
+		t.Errorf("idle rows %v, want %v", got, want)
+	}
+	var help []string
+	for _, r := range allHelpRows() {
+		help = append(help, r[0])
+	}
+	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b ? Escape"; got != want {
+		t.Errorf("help keys %q, want %q", got, want)
 	}
 }
 

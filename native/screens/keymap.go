@@ -39,40 +39,41 @@ type Bind struct {
 	Keys   string
 	Action Action
 	Desc   string
+	// Native marks a bind the web app has no use for, so keys.ts lacks it.
+	Native bool
 }
 
-// Keymap is the key -> action table shared with the web app. It mirrors keys.ts's keymap entry by
-// entry (same order, same text); binds only the native app has are in
-// NativeKeymap. The key dispatcher reads binds(), the help overlay
-// allHelpRows() and the idle cheat sheet allIdleRows(), which cover both, so
-// they cannot drift apart. There is no mark or unmark bind: keys.ts has none.
+// Keymap is the one key -> action table. Without the Native entries it mirrors
+// keys.ts's keymap entry by entry (same order, same text). The key dispatcher
+// reads it through binds(), the help overlay through allHelpRows() and the idle
+// cheat sheet through allIdleRows(), so they cannot drift apart. There is no
+// mark or unmark bind: keys.ts has none.
 var Keymap = []Bind{
-	{"j", ActDown, "next email"},
-	{"k", ActUp, "previous email"},
-	{"g g", ActFirst, "first email"},
-	{"G", ActLast, "last email"},
-	{"Enter", ActOpen, "open email"},
-	{"o", ActOpen, "open email"},
-	{"/", ActSearch, "search"},
-	{"C-d", ActHalfDown, "scroll message down (plain text only)"},
-	{"C-u", ActHalfUp, "scroll message up (plain text only)"},
-	{"i", ActLoadRemote, "load remote content in this email"},
-	{"g t", ActNextAccount, "next account (g then t)"},
-	{"g T", ActPrevAccount, "previous account (g then shift-t)"},
-	{"g s", ActSettings, "toggle settings (accounts)"},
-	{"c", ActCompose, "compose a new message"},
-	{"r", ActReply, "reply to the open email (only fills compose; nothing is sent)"},
-	{"?", ActHelp, "toggle this help"},
-	{"Escape", ActClose, "leave a field; close help, settings or compose (asks before discarding a draft)"},
+	{Keys: "j", Action: ActDown, Desc: "next email"},
+	{Keys: "k", Action: ActUp, Desc: "previous email"},
+	{Keys: "g g", Action: ActFirst, Desc: "first email"},
+	{Keys: "G", Action: ActLast, Desc: "last email"},
+	{Keys: "Enter", Action: ActOpen, Desc: "open email"},
+	{Keys: "o", Action: ActOpen, Desc: "open email"},
+	{Keys: "/", Action: ActSearch, Desc: "search"},
+	{Keys: "C-d", Action: ActHalfDown, Desc: "scroll message down (plain text only)"},
+	{Keys: "C-u", Action: ActHalfUp, Desc: "scroll message up (plain text only)"},
+	{Keys: "i", Action: ActLoadRemote, Desc: "load remote content in this email"},
+	{Keys: "g t", Action: ActNextAccount, Desc: "next account (g then t)"},
+	{Keys: "g T", Action: ActPrevAccount, Desc: "previous account (g then shift-t)"},
+	{Keys: "g s", Action: ActSettings, Desc: "toggle settings (accounts)"},
+	{Keys: "c", Action: ActCompose, Desc: "compose a new message"},
+	{Keys: "r", Action: ActReply, Desc: "reply to the open email (only fills compose; nothing is sent)"},
+	{Keys: "b", Action: ActOpenHTML, Desc: "open this email's HTML in the browser", Native: true},
+	{Keys: "?", Action: ActHelp, Desc: "toggle this help"},
+	{Keys: "Escape", Action: ActClose, Desc: "leave a field; close help, settings or compose (asks before discarding a draft)"},
 }
 
-// NativeKeymap holds the binds the web app has no use for.
-var NativeKeymap = []Bind{
-	{"b", ActOpenHTML, "open this email's HTML in the browser"},
-}
+// NativeKeymap is the Native entries of Keymap.
+var NativeKeymap = slices.DeleteFunc(slices.Clone(Keymap), func(b Bind) bool { return !b.Native })
 
-// binds is every bind: the shared ones and the native ones.
-func binds() []Bind { return slices.Concat(Keymap, NativeKeymap) }
+// binds is every bind the native app has.
+func binds() []Bind { return Keymap }
 
 // SequenceTimeout is how long a pending key prefix ("g") waits for the next
 // key (keys.ts: 1000 ms).
@@ -106,32 +107,6 @@ type idleKey struct {
 	Label  string
 }
 
-// nativeIdleShown are the native binds on the cheat sheet.
-var nativeIdleShown = []idleKey{
-	{ActOpenHTML, "HTML in browser"},
-}
-
-// allHelpRows are helpRows with the native binds ahead of "?" and Escape.
-func allHelpRows() [][2]string {
-	rows := helpRows()
-	at := slices.IndexFunc(Keymap, func(b Bind) bool { return b.Action == ActHelp })
-	native := make([][2]string, len(NativeKeymap))
-	for i, b := range NativeKeymap {
-		native[i] = [2]string{FormatKeys(b.Keys), b.Desc}
-	}
-	return slices.Insert(rows, at, native...)
-}
-
-// allIdleRows are idleRows with the native ones ahead of the last, "all keys".
-func allIdleRows() [][2]string {
-	rows := idleRows()
-	native := make([][2]string, len(nativeIdleShown))
-	for i, k := range nativeIdleShown {
-		native[i] = [2]string{keysFor(k.Action), k.Label}
-	}
-	return slices.Insert(rows, len(rows)-1, native...)
-}
-
 // idleShown are the keys worth seeing at a glance; the rest is behind `?`.
 // Their key text comes from Keymap.
 var idleShown = []idleKey{
@@ -143,6 +118,7 @@ var idleShown = []idleKey{
 	{ActSearch, "search"},
 	{ActNextAccount, "next account"},
 	{ActSettings, "settings"},
+	{ActOpenHTML, "HTML in browser"},
 	{ActHelp, "all keys"},
 }
 
@@ -241,9 +217,9 @@ func gioKey(k string) (key.Name, key.Modifiers) {
 	return key.Name(strings.ToUpper(k)), 0
 }
 
-// helpRows are the rows of the help overlay: formatted keys and description,
+// allHelpRows are the rows of the help overlay: formatted keys and description,
 // one per Keymap entry, in order.
-func helpRows() [][2]string {
+func allHelpRows() [][2]string {
 	rows := make([][2]string, len(Keymap))
 	for i, b := range Keymap {
 		rows[i] = [2]string{FormatKeys(b.Keys), b.Desc}
@@ -251,9 +227,9 @@ func helpRows() [][2]string {
 	return rows
 }
 
-// idleRows are the rows of the idle cheat sheet: the keys bound to each shown
-// action (from Keymap) and its label.
-func idleRows() [][2]string {
+// allIdleRows are the rows of the idle cheat sheet: the keys bound to each
+// shown action (from Keymap) and its label.
+func allIdleRows() [][2]string {
 	rows := make([][2]string, len(idleShown))
 	for i, k := range idleShown {
 		rows[i] = [2]string{keysFor(k.Action), k.Label}
