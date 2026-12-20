@@ -31,10 +31,10 @@ const pageHead = "<!DOCTYPE html>\n<html><head>" +
 	`<meta http-equiv="x-dns-prefetch-control" content="off">` +
 	"<title>mail</title></head><body>\n"
 
-// wrapPage puts the sanitized HTML of mail.Message.HTML into its own document.
-// It does no sanitizing of its own.
+// wrapPage puts the sanitized HTML of mail.Message.HTML into its own document,
+// after cleanPage has cut it down further.
 func wrapPage(sanitized string) string {
-	return pageHead + sanitized + "\n</body></html>\n"
+	return pageHead + cleanPage(sanitized) + "\n</body></html>\n"
 }
 
 // PageOpener shows a local HTML file outside the app. Tests use a fake.
