@@ -36,6 +36,11 @@ type Message struct {
 	Date     time.Time
 	HTML     string
 	Text     string
+	// RawHTML is the decoded text/html part before any sanitizing, for a
+	// renderer that applies its own policy (the native app's browser page).
+	// It is hostile input. It is never serialized, so the Wails frontend
+	// cannot receive it.
+	RawHTML string `json:"-"`
 }
 
 func Open(a Account, uid uint32) (*Message, error) {
@@ -84,7 +89,7 @@ func Open(a Account, uid uint32) (*Message, error) {
 		if err := fetchTextParts(c, uidSet, h, p, out); err == nil {
 			return out, nil
 		}
-		out.HTML, out.Text = "", ""
+		out.HTML, out.RawHTML, out.Text = "", "", ""
 	}
 	if err := fetchCapped(c, uidSet, out); err != nil {
 		return nil, err
@@ -204,7 +209,7 @@ func fetchTextParts(c *imapclient.Client, uidSet imap.UIDSet, htmlPart, plainPar
 			return err
 		}
 		if tp == htmlPart {
-			out.HTML = htmlPolicy.Sanitize(text)
+			out.HTML, out.RawHTML = htmlPolicy.Sanitize(text), text
 		} else {
 			out.Text = text
 		}
@@ -293,7 +298,7 @@ func parseBody(raw []byte, out *Message) error {
 			}
 			switch ct {
 			case "text/html":
-				out.HTML = htmlPolicy.Sanitize(text)
+				out.HTML, out.RawHTML = htmlPolicy.Sanitize(text), text
 			case "text/plain":
 				out.Text = text
 			}
