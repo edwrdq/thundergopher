@@ -65,15 +65,20 @@ func invisible(r rune) bool {
 // Body cleans a message body, keeping newlines and tabs, and caps it at max
 // runes.
 func Body(s string, max int) (out string, truncated bool) {
+	return Cap(clean(s), max)
+}
+
+// clean is Body without the cap.
+func clean(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.NewReplacer("\r", "\n", "\u2028", "\n", "\u2029", "\n").Replace(s)
 	s = strings.Map(func(r rune) rune {
-		if r != '\n' && r != '\t' && invisible(r) {
+		if r != '\n' && r != '\t' && !joiner(r) && invisible(r) {
 			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(s, "\uFFFD"))
-	return Cap(s, max)
+	return joiners(s)
 }
 
 // Line cleans a header value into a single line of at most max runes.
@@ -82,12 +87,12 @@ func Line(s string, max int) string {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t' || r == '\u2028' || r == '\u2029':
 			return ' '
-		case invisible(r):
+		case !joiner(r) && invisible(r):
 			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(s, "\uFFFD"))
-	out, _ := Cap(s, max)
+	out, _ := Cap(joiners(s), max)
 	return out
 }
 
