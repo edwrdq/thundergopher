@@ -23,6 +23,10 @@
 // The window must stay visible: the driver advances on frames. A Wayland
 // compositor sends no frames to a covered or minimised window; X11 does not
 // have that limit, so prefer running with WAYLAND_DISPLAY unset.
+//
+// A run that gives up writes a last line "failed <reason>" to the output. A
+// window that was covered or minimised from launch leaves a file holding only
+// "failed no frame for 60 s; keep the window visible".
 package main
 
 import (
@@ -107,21 +111,37 @@ func startMemDrive(win *app.Window, a *screens.App) {
 	go drive(win, a, out)
 }
 
+// How long the driver waits, and how it gives up. Variables so tests can
+// shorten the waits and keep the process alive.
+var (
+	frameTimeout = 60 * time.Second
+	loadTimeout  = 60 * time.Second
+	exit         = os.Exit
+)
+
+// fail records reason in the output as well as on stderr, so that an output
+// file never ends without saying why, then exits.
+func fail(out io.Writer, reason string) {
+	fmt.Fprintf(out, "failed %s\n", reason)
+	log.Print("memdrive: " + reason)
+	exit(1)
+}
+
 // onFrame runs fn on the frame goroutine and waits for it.
-func onFrame(a *screens.App, fn func()) {
+func onFrame(a *screens.App, out io.Writer, fn func()) {
 	done := make(chan struct{})
 	a.MemDo(func() { fn(); close(done) })
 	select {
 	case <-done:
-	case <-time.After(60 * time.Second):
-		log.Fatal("memdrive: no frame for 60 s; keep the window visible")
+	case <-time.After(frameTimeout):
+		fail(out, "no frame for 60 s; keep the window visible")
 	}
 }
 
-func waitFor(a *screens.App, cond func() bool) bool {
-	for end := time.Now().Add(60 * time.Second); time.Now().Before(end); {
+func waitFor(a *screens.App, out io.Writer, cond func() bool) bool {
+	for end := time.Now().Add(loadTimeout); time.Now().Before(end); {
 		var ok bool
-		onFrame(a, func() { ok = cond() })
+		onFrame(a, out, func() { ok = cond() })
 		if ok {
 			return true
 		}
@@ -166,16 +186,16 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		}
 	}
 
-	if !waitFor(a, a.MemReady) {
-		log.Fatal("memdrive: list did not load")
+	if !waitFor(a, out, a.MemReady) {
+		fail(out, "list did not load")
 	}
 	var count int
-	onFrame(a, func() { count = a.MemCount() })
+	onFrame(a, out, func() { count = a.MemCount() })
 	time.Sleep(3 * time.Second)
 	checkpoint("inbox")
 	if os.Getenv("THUNDERGOPHER_MEMDRIVE_LIST") == "1" {
 		var lines []string
-		onFrame(a, func() { lines = a.MemList() })
+		onFrame(a, out, func() { lines = a.MemList() })
 		lines = append(lines, a.MemInboxes()...) // fetches, off the frame goroutine
 		for _, l := range lines {
 			fmt.Fprintln(out, l)
@@ -185,19 +205,19 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 
 	open := func(n int) {
 		var ok bool
-		onFrame(a, func() { ok = a.MemOpen(n) })
+		onFrame(a, out, func() { ok = a.MemOpen(n) })
 		if !ok {
 			return
 		}
 		var bad bool
-		if !waitFor(a, func() bool { done, f := a.MemOpened(); bad = f; return done }) || bad {
+		if !waitFor(a, out, func() bool { done, f := a.MemOpened(); bad = f; return done }) || bad {
 			failed++
 		}
 		opened++
 		time.Sleep(300 * time.Millisecond)
-		onFrame(a, func() { b, c := a.MemSize(); textBytes += b; chunks += c })
+		onFrame(a, out, func() { b, c := a.MemSize(); textBytes += b; chunks += c })
 		for i := 1; i <= scroll; i++ {
-			onFrame(a, func() { a.MemScroll(float32(i) / float32(scroll)) })
+			onFrame(a, out, func() { a.MemScroll(float32(i) / float32(scroll)) })
 			time.Sleep(150 * time.Millisecond)
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -212,7 +232,7 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		open(n)
 	}
 	checkpoint("after20")
-	onFrame(a, a.MemBack)
+	onFrame(a, out, a.MemBack)
 	time.Sleep(2 * time.Second)
 	checkpoint("back")
 	time.Sleep(40 * time.Second)
