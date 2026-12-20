@@ -271,6 +271,10 @@ func (s *Server) grants() ([]config.MCPGrant, bool, error) {
 // authorize resolves a label or address. Every refusal is the same error, and
 // it happens before any credential or network access.
 func (s *Server) authorize(name string, need access) (config.MCPGrant, error) {
+	// Normalize trims space, which would let a trailing line break through.
+	if strings.ContainsFunc(name, hidden) {
+		return config.MCPGrant{}, errArgs
+	}
 	grants, readOnly, err := s.grants()
 	if err != nil {
 		return config.MCPGrant{}, err

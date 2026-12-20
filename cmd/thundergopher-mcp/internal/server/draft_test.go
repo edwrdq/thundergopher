@@ -2,8 +2,13 @@ package server
 
 import (
 	"errors"
+	"io"
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 
+	gomail "github.com/emersion/go-message/mail"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	keyring "github.com/zalando/go-keyring"
 
@@ -26,6 +31,38 @@ func withArg(name string, value any) args {
 	in := draftArgs()
 	in[name] = value
 	return in
+}
+
+// parseDraft returns the header and body of a stored draft.
+func parseDraft(t *testing.T, raw []byte) (gomail.Header, string) {
+	t.Helper()
+	r, err := gomail.CreateReader(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	part, err := r.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(part.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Header, string(body)
+}
+
+func headerKeys(h gomail.Header) []string {
+	var keys []string
+	for f := h.Fields(); f.Next(); {
+		keys = append(keys, f.Key())
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+var draftHeaders = []string{
+	"Content-Transfer-Encoding", "Content-Type", "Date", "From", "Message-Id",
+	"Mime-Version", "Subject", "To", "X-Thundergopher-Draft",
 }
 
 func TestDraftDefaultRecipientIsOwnAddressOnly(t *testing.T) {
@@ -116,5 +153,136 @@ func TestDraftAllowlistGrantsNoAccess(t *testing.T) {
 	refused(t, cs, "create_draft", withArg("account", "friend@example.test"), errDenied)
 	if f.conns.Load() != 0 {
 		t.Error("a refused draft reached the server")
+	}
+}
+
+func TestDraftNoExtraArguments(t *testing.T) {
+	_, f, _, cs := draftSetup(t, "friend@example.test")
+	for _, name := range []string{
+		"cc", "bcc", "Cc", "Bcc", "To", "Subject", "from", "sender", "reply_to",
+		"in_reply_to", "headers", "attachments", "flags", "mailbox",
+	} {
+		for _, v := range []any{"x@evil.test", "a\r\nBcc: x@evil.test", nil} {
+			refused(t, cs, "create_draft", withArg(name, v), errArgs)
+		}
+	}
+	if f.conns.Load() != 0 {
+		t.Error("a refused draft reached the server")
+	}
+}
+
+func TestDraftHeaderInjection(t *testing.T) {
+	_, f, _, cs := draftSetup(t, "friend@example.test")
+	bad := []string{
+		"\r", "\n", "\r\n", "\x00", "\r\n ", "\r\nBcc: x@evil.test",
+		"\t", "\v", "\f", "\x1b", "\x7f", "\u0085", "\u009b", "\u2028", "\u2029",
+		"\u202e", "\u2066", "\u200b", "\u200d", "\u200f", "\ufeff", "\u00ad",
+		"\u034f", "\u3164", "\U000E0041", "\U000E0100",
+	}
+	check := func(field, value string) {
+		t.Helper()
+		if text, isErr := call(t, cs, "create_draft", withArg(field, value)); !isErr || text != string(errArgs) {
+			t.Errorf("%s %q: error=%v %q", field, value, isErr, text)
+		}
+	}
+	for _, s := range bad {
+		for _, v := range []string{"work" + s, s + "work", testUser + s} {
+			check("account", v)
+		}
+		check("to", "friend@example.test"+s)
+		check("to", s+"friend@example.test")
+		check("to", `"a`+s+`b" <friend@example.test>`)
+		check("subject", "a"+s+"b")
+		check("subject", "Hello"+s)
+	}
+	for _, to := range []string{
+		"=?utf-8?q?a=0D?= <friend@example.test>",
+		"=?utf-8?q?a=0A?= <friend@example.test>",
+		"=?utf-8?q?a=00?= <friend@example.test>",
+		"=?utf-8?b?YQ0KQmNjOiB4QGV2aWwudGVzdA==?= <friend@example.test>",
+		"=?utf-8?q?a=E2=80=AE?= <friend@example.test>",
+		"=?utf-8?q?a=E2=80=A8?= <friend@example.test>",
+		`"=?utf-8?q?a=0D=0A?=" <friend@example.test>`,
+		"=?utf-8?q?=3D=3Futf-8=3Fq=3Fa=3D0D=3F=3D?= <friend@example.test>",
+		`"friend@example.test> Bcc: <x"@evil.test` + "\r\n",
+	} {
+		check("to", to)
+	}
+	for _, subject := range []string{
+		"=?utf-8?q?a=0D=0ABcc:_x@evil.test?=",
+		"Hello =?utf-8?b?DQo=?=",
+		"é =?utf-8?q?x?=",
+		"=?",
+	} {
+		check("subject", subject)
+	}
+	// A quoted local part cannot smuggle in another address.
+	for _, to := range []string{
+		`"friend@example.test"@evil.test`,
+		`"friend@example.test, x@evil.test"@example.test`,
+		`"x@evil.test> <friend"@example.test`,
+	} {
+		refused(t, cs, "create_draft", withArg("to", to), errRecipient)
+	}
+	if f.conns.Load() != 0 {
+		t.Error("a refused draft reached the server")
+	}
+}
+
+// A display name cannot add recipients or headers to the stored draft.
+func TestDraftDisplayNameStaysAName(t *testing.T) {
+	_, f, _, cs := draftSetup(t, "friend@example.test")
+	for _, to := range []string{
+		`"x@evil.test, y" <friend@example.test>`,
+		"=?utf-8?q?x=40evil.test=3E=2C=3Cy=40evil.test?= <friend@example.test>",
+		"=?utf-8?q?=C3=A9=3E=2C=3Cy=40evil.test?= <friend@example.test>",
+	} {
+		ok(t, cs, "create_draft", withArg("to", to))
+	}
+	got := f.contents(t, draftsName)
+	if len(got) != 3 {
+		t.Fatalf("%d drafts", len(got))
+	}
+	for _, d := range got {
+		h, _ := parseDraft(t, d.raw)
+		to, err := h.AddressList("To")
+		if err != nil || len(to) != 1 || to[0].Address != "friend@example.test" {
+			t.Errorf("to %v %v", to, err)
+		}
+		if keys := headerKeys(h); !slices.Equal(keys, draftHeaders) {
+			t.Errorf("headers %v", keys)
+		}
+	}
+}
+
+func TestDraftBodyCannotAddHeaders(t *testing.T) {
+	_, f, _, cs := draftSetup(t, "friend@example.test")
+	bodies := []string{
+		"Bcc: x@evil.test\r\nSubject: other\r\n\r\ntext",
+		"\r\nBcc: x@evil.test",
+		"\nTo: x@evil.test\n\n.\nMAIL",
+		"\rBcc: x@evil.test",
+	}
+	for _, body := range bodies {
+		ok(t, cs, "create_draft", withArg("body", body))
+	}
+	got := f.contents(t, draftsName)
+	if len(got) != len(bodies) {
+		t.Fatalf("%d drafts", len(got))
+	}
+	for i, d := range got {
+		h, body := parseDraft(t, d.raw)
+		if keys := headerKeys(h); !slices.Equal(keys, draftHeaders) {
+			t.Errorf("headers %v", keys)
+		}
+		to, err := h.AddressList("To")
+		subject, _ := h.Subject()
+		if err != nil || len(to) != 1 || to[0].Address != "friend@example.test" || subject != "Hello" {
+			t.Errorf("to %v %v subject %q", to, err, subject)
+		}
+		norm := strings.NewReplacer("\r\n", "\n", "\r", "\n")
+		if strings.TrimRight(norm.Replace(body), "\n") != norm.Replace(bodies[i]) {
+			t.Errorf("body %q, want %q", body, bodies[i])
+		}
 	}
 }

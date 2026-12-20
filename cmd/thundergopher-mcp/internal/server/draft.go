@@ -6,6 +6,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	gomail "github.com/emersion/go-message/mail"
@@ -17,6 +18,22 @@ const (
 	maxSubjectRunes = 500
 	maxDraftBytes   = 64 << 10
 )
+
+// hidden reports runes that have no place in a header value or an account
+// name: controls (including CR, LF and NUL), line separators, and characters
+// that are invisible or reorder text.
+func hidden(r rune) bool {
+	return unicode.IsControl(r) ||
+		unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point) ||
+		(r >= 0xE0000 && r <= 0xE0FFF) // tags and supplementary variation selectors
+}
+
+// unsafeHeader reports text that could add headers, or look like something
+// else to the person reviewing the draft. "=?" starts an encoded word, which
+// the reader's client would decode into text that was never checked.
+func unsafeHeader(s string) bool {
+	return strings.ContainsFunc(s, hidden) || strings.Contains(s, "=?")
+}
 
 // asciiLower folds A-Z only. Unicode folding would let other characters, such
 // as the Kelvin sign, pass for ASCII letters.
@@ -52,8 +69,9 @@ func allowedRecipients(to []*mail.Address, own string, allowlist []string) bool 
 // parseRecipients validates the draft arguments. It runs before any
 // credential or network access.
 func parseRecipients(to, subject, body string) ([]*mail.Address, bool) {
-	// Line breaks in a header value would let it add headers of its own.
-	if strings.ContainsAny(to, "\r\n\x00") || strings.ContainsAny(subject, "\r\n\x00") {
+	// Line breaks in a header value would let it add headers of its own. "to"
+	// may hold encoded words; what they decode to is checked below.
+	if strings.ContainsFunc(to, hidden) || unsafeHeader(subject) {
 		return nil, false
 	}
 	if len(to) > maxToBytes || utf8.RuneCountInString(subject) > maxSubjectRunes || len(body) > maxDraftBytes {
@@ -64,7 +82,7 @@ func parseRecipients(to, subject, body string) ([]*mail.Address, bool) {
 		return nil, false
 	}
 	for _, a := range list {
-		if strings.ContainsAny(a.Address+a.Name, "\r\n\x00") {
+		if unsafeHeader(a.Address) || unsafeHeader(a.Name) {
 			return nil, false
 		}
 	}
