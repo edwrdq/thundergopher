@@ -436,6 +436,13 @@ image.
 - [ ] In the browser page from a demo HTML mail, click its link. Expected: the browser goes to the address directly. The
   app's **open this link in your browser?** bar does not appear. Marker:
   **not verifiable automatically**.
+- [ ] **[real account]** From another mail client, send yourself an HTML mail
+  with two links: `<a href="page.html">relative</a>` and
+  `<a href="https://example.com/">web</a>`. Open it, press `b`, and click both
+  links in the browser page. Expected: only the `web` link works; `relative` is
+  plain text and does nothing. Marker: **not verifiable automatically** (a real
+  browser). `TestPageLinks` in `native/screens/htmlview_clean_test.go` covers
+  the page's markup.
 - [ ] Press `b` on a demo HTML message. Expected: the file is in the page
   folder, named `p<pid>-<start time>-<random>.html`, with mode `0600` (check
   with `ls -l` and `stat -c %a`). The folder is the first of these that

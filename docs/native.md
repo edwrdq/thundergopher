@@ -65,7 +65,19 @@ It runs only on that key press: never on open, load, timer or restore. A
 message without HTML gets a status-line note and nothing is written. Presses
 within 1 s of the last one are ignored, so a held key opens one tab.
 
-The page is the sanitized `mail.Message.HTML` inside our own document. The
+**Snap-packaged browsers likely cannot read the temp page**: they cannot open
+files under the runtime directory, where the page is normally written. The
+planned fix is to render HTML inside the app. Not tested with a real Snap
+browser.
+
+The page is the sanitized `mail.Message.HTML`, cut down further by `cleanPage`
+(`native/screens/htmlview_clean.go`), inside our own document. `cleanPage` keeps
+only absolute `http`, `https` and `mailto` links and gives them
+`rel="noopener noreferrer"`. Relative links (`#anchor` too) and every other
+scheme lose their address; the text stays. Only `data:image/` sources are kept.
+`meta`, `base`, `link`, `form`, scripts, frames and `form action` are removed.
+CSS `@import` and `url()` are left in place and blocked by the policy. The
+mail package's sanitizer, which the Wails app shares, is unchanged. The
 first element in `<head>` is the Content-Security-Policy, so no byte of the
 message comes before it. The policy allows only inline styles and `data:`
 images. It also sets `referrer: no-referrer` and DNS prefetch off. Remote
@@ -75,7 +87,7 @@ remote content, and there is no button to load it.
 
 Residual risks, which the policy and the sanitizer do not stop:
 
-- Meta refresh is not blocked by the policy, only by the sanitizer. In a
+- Meta refresh is not blocked by the policy, only by the two sanitizing passes. In a
   headless check (Zen, which is Firefox-based) a meta refresh reached a local server under
   our policy. In the same check CSS `url()`, font, `@import`, image and iframe
   requests were blocked (0 requests). A control page without the policy did
@@ -84,17 +96,14 @@ Residual risks, which the policy and the sanitizer do not stop:
 - Clicking a link goes straight to the site, with no confirm box as in the
   reader. Link text can differ from the address. The site then learns your IP
   address and anything encoded in the link.
-- Relative links survive sanitizing. `href="/etc/passwd"` would open that local
-  file in the browser, and `//host/a` becomes a `file:` URL. Clicking them was
-  not tested.
 - Extensions can ignore or bypass the policy. DNS prefetch off is a request a
   browser may not honour. `sandbox`, `frame-ancestors` and reporting are
   ignored in a meta tag.
 
-The sanitizer writes the content of `<style>` without escaping. Markup put
-there stays CSS text to a browser; `TestSanitizedPageHasNoActiveTags` parses
-the finished page to check that no `meta`, `base`, `link`, `script`, frame or
-form element comes out of hostile input.
+The mail sanitizer writes the content of `<style>` without escaping.
+`cleanPage` rewrites every `<` there as the CSS escape `\3C `, so it cannot end
+the element. `TestSanitizedPageHasNoActiveTags` and `htmlview_clean_test.go`
+parse the finished page to check what comes out of hostile input.
 
 Files:
 
@@ -128,7 +137,7 @@ Files:
     file through the document portal
     (https://man7.org/linux/man-pages/man1/flatpak-run.1.html,
     https://docs.flatpak.org/en/latest/sandbox-permissions.html).
-  - A Snap browser probably cannot read any of these locations
+  - A Snap browser likely cannot read any of these locations (see above)
     (https://snapcraft.io/docs/reference/interfaces/home-interface/).
   - No extra location was added, because none known is equally private.
 
