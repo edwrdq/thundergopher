@@ -713,6 +713,46 @@ func TestComposeEntryOnlyOpensCompose(t *testing.T) {
 	}
 }
 
+func TestComposeKeyAfterFoldersClick(t *testing.T) {
+	h := newComposeHarness(t)
+	a := h.a
+	h.clickAt(40, 700) // folders panel, empty area
+	if a.focus != areaFolders {
+		t.Fatalf("focus %v, want the folders panel", a.focus)
+	}
+	h.keys("c")
+	if !a.composeActive() {
+		t.Fatal("c did not open compose from the folders panel")
+	}
+	if h.snd.count() != 0 || a.compose.sending || a.compose.step != stepEdit {
+		t.Fatal("c went past editing")
+	}
+}
+
+// The compose entry is not a way out of compose: with a dirty draft open it
+// keeps that draft (as in App.tsx), so there is nothing to ask about.
+func TestComposeEntryKeepsADirtyDraft(t *testing.T) {
+	h := newComposeHarness(t)
+	a := h.a
+	c := h.dirtyCompose()
+	to, subject, body := c.to.Text(), c.subject.Text(), c.body.Text()
+	gap := int(float32(a.Env.Th.Gap))
+	// First row of the folders panel.
+	h.clickAt(gap+40, gap*3/2+a.searchHeight(h.gtx)+gap*3/2+gap+10)
+	if a.focus != areaFolders {
+		t.Fatalf("focus %v: the click missed the folders panel", a.focus)
+	}
+	if a.compose != c || !a.composeActive() || c.discarding || c.pending != nil {
+		t.Fatalf("the draft was not kept as it was (discarding=%v)", c.discarding)
+	}
+	if c.to.Text() != to || c.subject.Text() != subject || c.body.Text() != body {
+		t.Fatal("the draft changed")
+	}
+	if h.snd.count() != 0 || c.sending || c.step != stepEdit {
+		t.Fatal("the compose entry went past editing")
+	}
+}
+
 func TestWheelScrollsReader(t *testing.T) {
 	h := newComposeHarness(t)
 	a := h.a
