@@ -13,9 +13,11 @@ import (
 
 // pageCSP is the Content-Security-Policy of the written page. Everything is off
 // by default: no remote images, fonts, style sheets, frames, scripts, forms,
-// connections, objects or media. Only inline styles and data: images work.
-const pageCSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; " +
-	"font-src 'none'; script-src 'none'; connect-src 'none'; frame-src 'none'; " +
+// connections, objects or media. Only style attributes and data: images work;
+// style elements are off too. A browser too old to know style-src-attr shows
+// the page unstyled.
+const pageCSP = "default-src 'none'; img-src data:; style-src 'none'; " +
+	"style-src-attr 'unsafe-inline'; font-src 'none'; script-src 'none'; connect-src 'none'; frame-src 'none'; " +
 	"child-src 'none'; worker-src 'none'; object-src 'none'; media-src 'none'; " +
 	"manifest-src 'none'; base-uri 'none'; form-action 'none'"
 
@@ -31,10 +33,10 @@ const pageHead = "<!DOCTYPE html>\n<html><head>" +
 	`<meta http-equiv="x-dns-prefetch-control" content="off">` +
 	"<title>mail</title></head><body>\n"
 
-// wrapPage puts the sanitized HTML of mail.Message.HTML into its own document,
-// after cleanPage has cut it down further.
-func wrapPage(sanitized string) string {
-	return pageHead + cleanPage(sanitized) + "\n</body></html>\n"
+// wrapPage puts a message's HTML, as received (mail.Message.RawHTML), into its
+// own document. cleanPage is what sanitizes it.
+func wrapPage(raw string) string {
+	return pageHead + cleanPage(raw) + "\n</body></html>\n"
 }
 
 // PageOpener shows a local HTML file outside the app. Tests use a fake.
