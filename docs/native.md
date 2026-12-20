@@ -1,0 +1,360 @@
+# Native UI (Gio) plan and Phase 0 baseline
+
+## Goal
+
+Replace the Wails v3 + WebKitGTK frontend with a native Gio UI, if it is
+clearly lighter. The Wails app stays working on `main`. This branch
+(`native`) only adds new packages and commands. The current Wails app idles
+at about 345 MB PSS.
+
+## Architecture
+
+- The Gio frame loop runs on one goroutine (`app.Main` plus one window loop).
+- Nothing in the frame loop blocks. No network, disk or keyring calls there.
+- Every IMAP/SMTP/keyring call runs on its own goroutine.
+- A goroutine writes its result into UI state (guarded by a mutex, or sent on
+  a channel that the frame loop drains), then calls `window.Invalidate()`.
+- The frame loop only reads state and draws. Loading and error states are
+  plain values in that state.
+- Existing hard deadlines in `mail/` (inbox, search, open) stay in force.
+
+## Package layout
+
+| Path | Purpose |
+| --- | --- |
+| `core/` | Thin glue over `config`, `mail` and the keyring. `Accounts`, `Inbox`, `Search`, `Open`, `InboxAll`, `SaveAccount`, `DeleteAccount`, a plain-text body helper, and native settings (chosen theme) in `~/.config/thundergopher/native.json`. No send path in this phase. |
+| `native/theme/` | JSON theme engine. |
+| `native/fonts/` | Embedded OFL monospace font. |
+| `native/ui/` | Widgets: Panel, StatusLine, Keycap, Row, Picker, Input, List. |
+| `native/screens/` | Inbox, message, search, settings. |
+| `cmd/thundergopher-native/` | The app. |
+| `cmd/native-gallery/` | Widget gallery. |
+| `cmd/native-blank/` | Phase 0 baseline: one empty Gio window. |
+
+## Later cleanup
+
+`core/` will duplicate the account resolution and cache that live in package
+main (`mailservice.go`, `accounts.go`, `settingsService.go`). Later,
+`MailService` should be refactored onto `core/`. Not done in this phase.
+
+## Building
+
+Every native build, vet and test uses `-tags novulkan`. Gio renders through
+EGL/OpenGL ES; the tag drops its Vulkan backend, so `vulkan-headers` is not
+needed. The Wails app (`.`) does not import Gio, so the tag changes nothing
+for it.
+
+```
+go build -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
+go vet   -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
+go test  -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
+```
+
+Or `task native:check`; `task native:build` writes `bin/thundergopher-native`
+and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
+
+## Open HTML in the browser (interim)
+
+The reader draws plain text only. Until HTML is rendered inside the app, `b`
+writes the open message's HTML to a temporary page and runs `xdg-open` on it.
+`b` is the `Native` entry in the one key table, `Keymap` in
+`native/screens/keymap.go`. Code: `native/screens/htmlview.go` (the page) and
+`native/screens/htmlview_store.go` (where the page is written and removed).
+
+It runs only on that key press: never on open, load, timer or restore. A
+message without HTML gets a status-line note and nothing is written. Presses
+within 1 s of the last one are ignored, so a held key opens one tab.
+
+**Snap-packaged browsers likely cannot read the temp page**: they cannot open
+files under the runtime directory, where the page is normally written. The
+planned fix is to render HTML inside the app. Not tested with a real Snap
+browser.
+
+The page is the sanitized `mail.Message.HTML`, cut down further by `cleanPage`
+(`native/screens/htmlview_clean.go`), inside our own document. `cleanPage` keeps
+only absolute `http`, `https` and `mailto` links and gives them
+`rel="noopener noreferrer"`. Relative links (`#anchor` too) and every other
+scheme lose their address; the text stays. Only `data:image/` sources are kept.
+`meta`, `base`, `link`, `form`, scripts, frames and `form action` are removed.
+CSS `@import` and `url()` are left in place and blocked by the policy. The
+mail package's sanitizer, which the Wails app shares, is unchanged. The
+first element in `<head>` is the Content-Security-Policy, so no byte of the
+message comes before it. The policy allows only inline styles and `data:`
+images. It also sets `referrer: no-referrer` and DNS prefetch off. Remote
+images, fonts, style sheets, frames, scripts, forms, connections, objects,
+media and `<base>` are blocked. So newsletters look broken where they rely on
+remote content, and there is no button to load it.
+
+Residual risks, which the policy and the sanitizer do not stop:
+
+- Meta refresh is not blocked by the policy, only by the two sanitizing passes. In a
+  headless check (Zen, which is Firefox-based) a meta refresh reached a local server under
+  our policy. In the same check CSS `url()`, font, `@import`, image and iframe
+  requests were blocked (0 requests). A control page without the policy did
+  make them. The hostile fixtures are in `native/screens/htmlview_hostile_test.go`
+  (`TestHostileHTML`).
+- Clicking a link goes straight to the site, with no confirm box as in the
+  reader. Link text can differ from the address. The site then learns your IP
+  address and anything encoded in the link.
+- Extensions can ignore or bypass the policy. DNS prefetch off is a request a
+  browser may not honour. `sandbox`, `frame-ancestors` and reporting are
+  ignored in a meta tag.
+
+The mail sanitizer writes the content of `<style>` without escaping.
+`cleanPage` rewrites every `<` there as the CSS escape `\3C `, so it cannot end
+the element. `TestSanitizedPageHasNoActiveTags` and `htmlview_clean_test.go`
+parse the finished page to check what comes out of hostile input.
+
+Files:
+
+- The page folder is `thundergopher-html-<uid>` in the first of these that
+  qualifies: `$XDG_RUNTIME_DIR`, then `/run/user/<uid>`. Each base must be a
+  real directory (not a symlink), ours, mode 0700. Otherwise the folder is
+  `<user cache>/thundergopher/html`. The `html` folder must be 0700. An
+  existing `<cache>/thundergopher` may be 0755, but not group or world
+  writable.
+- Nothing is ever written to a shared temp directory. If no folder qualifies,
+  nothing is written and the status line says so. A folder with the wrong
+  owner, mode or type is refused, not repaired.
+- Files are 0600, named `p<pid>-<process start time>-<random>.html`. The name
+  holds nothing from the message.
+- The message is on disk unencrypted until the page is removed.
+- Removed when the window closes, and on SIGINT, SIGTERM and SIGHUP. Reloading
+  the browser tab after the app exits fails.
+- After SIGKILL or a crash the file stays until the next start. In the cache
+  folder it also stays across reboots. The startup sweep deletes pages of
+  instances that are gone, in every folder, including the old shared temp-dir
+  location.
+- A second running instance keeps its own files. Startup removes only files
+  whose process is gone (checked in `/proc`, by pid and start time), and exit
+  removes only its own. A reused process id does not keep an old page alive,
+  because the start time differs. Names from earlier builds
+  (`p<pid>-<random>.html`) are kept only while that pid is still a
+  thundergopher process.
+- Flatpak and Snap: from documentation only, neither was tested with a real
+  browser.
+  - A Flatpak browser whose desktop entry uses `--file-forwarding` gets the
+    file through the document portal
+    (https://man7.org/linux/man-pages/man1/flatpak-run.1.html,
+    https://docs.flatpak.org/en/latest/sandbox-permissions.html).
+  - A Snap browser likely cannot read any of these locations (see above)
+    (https://snapcraft.io/docs/reference/interfaces/home-interface/).
+  - No extra location was added, because none known is equally private.
+
+## Linux build requirements
+
+Gio uses cgo and pkg-config on Linux. Names below were checked on this
+machine with `pacman -Qo`. Debian and Fedora names are from memory and
+should be verified.
+
+Build time (headers + pkg-config files):
+
+| pkg-config module | Arch | Debian/Ubuntu | Fedora |
+| --- | --- | --- | --- |
+| `egl` | libglvnd | libegl1-mesa-dev (or libglvnd-dev) | libglvnd-devel |
+| `wayland-egl`, `wayland-client`, `wayland-cursor` | wayland | libwayland-dev | wayland-devel |
+| `xkbcommon` | libxkbcommon | libxkbcommon-dev | libxkbcommon-devel |
+| `xkbcommon-x11` | libxkbcommon-x11 | libxkbcommon-x11-dev | libxkbcommon-x11-devel |
+| `x11`, `x11-xcb` | libx11 | libx11-dev, libx11-xcb-dev | libX11-devel, libxcb-devel |
+| `xcursor` | libxcursor | libxcursor-dev | libXcursor-devel |
+| `xfixes` | libxfixes | libxfixes-dev | libXfixes-devel |
+| `vulkan/vulkan.h` | vulkan-headers | libvulkan-dev | vulkan-headers |
+
+Important: Gio compiles its Vulkan backend by default (`-Werror`). Without
+`vulkan/vulkan.h` the build fails in `gioui.org/internal/vk`. On this machine
+`vulkan-headers` is NOT installed (only `vulkan-icd-loader`). Either install
+`vulkan-headers`, or build with `-tags novulkan`. Also needed: `gcc`.
+
+Run time (linked, from `ldd`): `libEGL.so.1`, `libwayland-egl`,
+`libwayland-client`, `libwayland-cursor`, `libxkbcommon`, `libxkbcommon-x11`,
+`libX11`, `libX11-xcb`, `libXcursor`, `libXfixes` and their dependencies
+(`libxcb`, `libXrender`, `libXau`, `libXdmcp`, `libGLdispatch`, `libffi`).
+
+Loaded at run time with `dlopen` (not in `ldd`):
+
+| Library | Where in Gio | Notes |
+| --- | --- | --- |
+| `libGLESv2.so.3.0`, then `libGLESv2.so.2` | `internal/gl/gl_unix.go` | OpenGL ES entry points. Provided by libglvnd. |
+| `libvulkan.so.1` | `internal/vk/vulkan.go` | Only tried when EGL fails (Wayland) and when not built with `novulkan`. |
+| GPU driver libs (via libEGL/GLVND) | Mesa `libgallium`, `libEGL_mesa`, `libLLVM`, NVIDIA `libEGL_nvidia` etc. | Pulled in by GLVND, not by Gio directly. A Mesa or NVIDIA EGL driver must be installed. |
+
+No GTK, GLib or WebKit is needed.
+
+## How Gio picks the display server and renderer (read from source v0.10.3)
+
+- Display: Wayland driver is tried first, then X11 (`app/os_unix.go`). If
+  `WAYLAND_DISPLAY` is unset or the connection fails, X11 is used. Build tags
+  `nowayland` / `nox11` remove one. No runtime env var.
+- Renderer on Wayland: EGL (OpenGL ES) first, then Vulkan (`app/os_wayland.go`).
+- Renderer on X11: EGL only. Vulkan is hard-disabled (`vulkanBuggy = true`,
+  `app/os_x11.go`).
+- No `GIORENDERER` variable exists in this version. Tags `noopengl` and
+  `novulkan` remove a backend.
+- Gio has no CPU renderer. Its `gpu/` package needs OpenGL, Vulkan, Metal or
+  D3D11. Software rendering means Mesa llvmpipe through EGL
+  (`LIBGL_ALWAYS_SOFTWARE=1`).
+
+## Baseline numbers
+
+Binary: `cmd/native-blank`, built with `-tags novulkan` (see above). Machine:
+Intel Raptor Lake-P UHD (i915, Mesa) plus NVIDIA AD106M RTX 4070 Max-Q
+(proprietary driver), Wayland session with XWayland. Sizes are measured.
+
+| Build | Size |
+| --- | --- |
+| normal | 11.2 MB (11216144 B) |
+| stripped (`-s -w`) | 7.7 MB (7713160 B) |
+| stripped, `nowayland` | 7.4 MB |
+| stripped, `nox11` | 6.8 MB |
+
+`ldd` of the stripped binary (full output):
+
+```
+	linux-vdso.so.1
+	libEGL.so.1 => /usr/lib/libEGL.so.1
+	libwayland-egl.so.1 => /usr/lib/libwayland-egl.so.1
+	libwayland-cursor.so.0 => /usr/lib/libwayland-cursor.so.0
+	libwayland-client.so.0 => /usr/lib/libwayland-client.so.0
+	libm.so.6 => /usr/lib/libm.so.6
+	libxkbcommon-x11.so.0 => /usr/lib/libxkbcommon-x11.so.0
+	libxkbcommon.so.0 => /usr/lib/libxkbcommon.so.0
+	libX11-xcb.so.1 => /usr/lib/libX11-xcb.so.1
+	libXcursor.so.1 => /usr/lib/libXcursor.so.1
+	libXfixes.so.3 => /usr/lib/libXfixes.so.3
+	libX11.so.6 => /usr/lib/libX11.so.6
+	libxcb.so.1 => /usr/lib/libxcb.so.1
+	libresolv.so.2 => /usr/lib/libresolv.so.2
+	libc.so.6 => /usr/lib/libc.so.6
+	libGLdispatch.so.0 => /usr/lib/libGLdispatch.so.0
+	libffi.so.8 => /usr/lib/libffi.so.8
+	/lib64/ld-linux-x86-64.so.2
+	libxcb-xkb.so.1, libXrender.so.1, libXau.so.6, libXdmcp.so.6
+```
+
+GTK, GLib and WebKit do not appear. Confirmed by `ldd` and by
+`/proc/PID/maps`.
+
+### Idle memory (measured)
+
+Window open, 8 s idle, `/proc/PID/smaps_rollup`. Median of 3 runs. USS is
+Private_Clean + Private_Dirty. Idle CPU was 0 ticks over 5 s in every case.
+
+| Case | RSS | PSS | USS |
+| --- | --- | --- | --- |
+| Wayland, default (all EGL vendors visible) | 203.9 MB | 68.6 MB | 42.1 MB |
+| X11 via unset `WAYLAND_DISPLAY` | 201.9 MB | 66.0 MB | 39.3 MB |
+| X11 via `-tags nowayland` | 201.5 MB | 65.6 MB | 39.0 MB |
+| Wayland, Mesa EGL only (Intel) | 105.5 MB | 41.0 MB | 35.0 MB |
+| X11, Mesa EGL only (Intel) | 103.0 MB | 38.2 MB | 32.0 MB |
+| Wayland, software (Mesa llvmpipe) | 138.1 MB | 79.6 MB | 72.4 MB |
+| X11, software (Mesa llvmpipe) | 109.5 MB | 52.3 MB | 47.0 MB |
+| NVIDIA EGL only (Wayland and X11) | fails: `eglGetDisplay failed: 0x3000` | | |
+
+"Mesa EGL only" uses `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`.
+Software adds `LIBGL_ALWAYS_SOFTWARE=1`.
+
+Comparison with Wails (345 MB PSS, from the earlier baseline, not re-measured
+here): Gio default is about 5x lower in PSS (68.6 vs 345). Mesa-only is about
+8x lower (41 vs 345).
+
+Not measured:
+
+- Vulkan backend. `vulkan-headers` is missing, so a Vulkan-enabled binary
+  cannot be built here. Vulkan runs on Wayland only, and only if EGL fails.
+- CPU while resizing. Idle CPU is 0, resize was not driven.
+- Any real UI. This is an empty window; real screens will add Go heap,
+  glyph atlas and font memory.
+
+### GPU driver share (measured, from `/proc/PID/smaps`, one run each)
+
+Mappings grouped by file name. "Mesa/GL stack" is libgallium, libLLVM,
+libEGL, libGLdispatch, libGLESv2, libdrm, libgbm, SPIRV-Tools and their
+helper libs. "Anon" is Go heap plus driver heap; they cannot be separated
+from smaps.
+
+| Group | Wayland default PSS | Wayland Mesa-only PSS | Wayland software PSS |
+| --- | --- | --- | --- |
+| NVIDIA libs | 25.6 MB | 0 | 0 |
+| Mesa/GL stack libs | 14.8 MB | 14.8 MB | 40.0 MB |
+| Anonymous (Go + driver heap) | 16.6 MB | 12.1 MB | 31.8 MB |
+| Go binary | 6.7 MB | 6.7 MB | 6.7 MB |
+| Other (libc, X, wayland, misc) | 7.3 MB | 9.3 MB | 9.4 MB |
+| shm | 0.3 MB | 0.3 MB | 2.3 MB |
+
+Findings:
+
+- About 40 MB of the 68.6 MB default PSS is GPU driver libraries (25.6 NVIDIA
+  + 14.8 Mesa). That is roughly 60%.
+- GLVND loads every installed EGL vendor, so NVIDIA libs get mapped even
+  though they are not the ones that render. This hybrid-GPU machine pays about
+  25 MB for that. A machine with one vendor will not.
+- No `/dev/dri` or `/dev/nvidia*` mappings were present.
+- Software rendering is not cheaper. llvmpipe pulls in LLVM and uses more heap
+  (+39 MB PSS vs Mesa hardware on Wayland).
+
+## Open items for later phases
+
+- Decided: `-tags novulkan` everywhere (see Building).
+- Consider setting `__EGL_VENDOR_LIBRARY_FILENAMES` at start to cut about
+  25 MB on hybrid machines. Needs care: it must be set before the first EGL
+  call and can break NVIDIA-only systems.
+- Measure again against a real account with a full inbox (done here only
+  with demo data, see below).
+
+## Comparison (phase 6, measured 2026-12-19)
+
+Idle, Wayland unless noted, summed over the whole process tree (Wails runs 8
+processes: app, WebKitWebProcess, WebKitNetworkProcess, bwrap sandboxes,
+xdg-dbus-proxy). USS is the headline: memory only this app uses. Real account
+= one Proton Bridge account on localhost. Stripped binaries, `-tags novulkan`.
+Medians of 2-3 runs.
+
+| App | USS | PSS | RSS |
+|---|---|---|---|
+| Wails app, real account, inbox loaded | 254 MB | 338 MB | 752 MB |
+| Blank Wails window (floor, empty page) | 211 MB | 294 MB | 702 MB |
+| Native app, real account, inbox loaded | 72 MB | 98 MB | 233 MB |
+| Native app, real account, after opening 5 messages (X11) | 116-158 MB | 142-185 MB | 278-320 MB |
+| Native app, demo data | 72 MB | 99 MB | 234 MB |
+| Blank Gio window | 43 MB | 69 MB | 204 MB |
+
+- Inbox loaded: native uses about 3.5x less USS than Wails, and less than a
+  third of the Wails floor before any app code runs.
+- The jump after opening messages is Go heap (`[anon: Go: heap]`), not GPU
+  memory, and it was still held after 40 s idle. Likely text shaping and
+  `widget.Selectable` caches for the bodies. Not profiled yet: next step is
+  pprof heap profiles and dropping caches of closed messages.
+- About 26 MB of every native number on this hybrid laptop is NVIDIA EGL
+  libraries that do not render; see docs/native-memory.md (Intel/AMD-only
+  machines never load them).
+- The 5-open run drove the window with `xdotool key --window` on X11 (j and
+  Enter only). Numbers only; no window contents were captured.
+
+## Full app (phase 3, demo mode)
+
+`thundergopher-native -demo`: all screens, embedded DM Mono, 3 fake accounts
+and 40 fake mails loaded, inbox shown. Stripped binary 13.5 MB
+(`-tags novulkan`). Idle 8 s on Wayland, 3 runs each, measured.
+
+| Case | RSS | PSS | USS |
+|---|---|---|---|
+| Wayland, default GLVND | 230 MB | 95 MB | 69 MB |
+| Wayland, Mesa only | 132 MB | 64 MB | 58 MB |
+
+- Against the 345 MB PSS Wails app: about 3.6x lighter by default, about
+  5.4x with Mesa only.
+- Compared with the blank window, the real UI adds about 27 MB PSS (fonts,
+  shaper caches, ops, demo data).
+- Not measured: a real account, many opened messages, long scrolling, resize
+  CPU. Real mail adds summaries and bodies to the Go heap; expect a few MB.
+
+## Verdict (phase 3, superseded by the comparison above)
+
+- Memory: clearly lighter, by a large margin, and idle CPU is zero.
+- Look: the headless renders match the system24 layout (labels on the
+  borders, row states, status line). Gaps: no letter-spacing in Gio, small
+  caps are synthesized, a few glyphs (`▾` `›`) come from a fallback font.
+- Missing before it can replace Wails: HTML rendering (litehtml spike); `b` opens HTML in a browser meanwhile.
+  Compose and the full keymap landed in phases 4-5.
+- Needs a hands-on check in a real window: key routing, mouse, picker,
+  text selection, HiDPI, theme live reload.

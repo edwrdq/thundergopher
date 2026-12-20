@@ -19,6 +19,21 @@ includes:
   android: ./build/android/Taskfile.yml
 
 tasks:
+
+  # Native (Gio) UI. -tags novulkan: Gio's Vulkan backend needs vulkan.h at
+  # build time; we use EGL/OpenGL ES only, so no vulkan headers are required.
+  native:build:
+    summary: Builds the native Gio app and the widget gallery into bin/
+    cmds:
+      - go build -tags novulkan -trimpath -ldflags="-w -s" -o {{.BIN_DIR}}/thundergopher-native ./cmd/thundergopher-native
+      - go build -tags novulkan -trimpath -ldflags="-w -s" -o {{.BIN_DIR}}/native-gallery ./cmd/native-gallery
+
+  native:check:
+    summary: Builds, vets and race-tests every Go package, native UI included
+    cmds:
+      - go build -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
+      - go vet -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
+      - go test -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
   build:
     summary: Builds the application
     cmds:

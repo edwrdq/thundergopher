@@ -82,14 +82,20 @@ func CheckSMTP(a Account) error {
 
 // Send delivers one plain-text message from a.From to the given recipients.
 func Send(a Account, to []string, subject, body string) error {
+	return SendCc(a, to, nil, subject, body)
+}
+
+// SendCc is Send with Cc recipients. Cc recipients get a Cc header and an
+// RCPT TO; there is no Bcc support.
+func SendCc(a Account, to, cc []string, subject, body string) error {
 	if a.SMTPHost == "" {
 		return errors.New("smtp is not configured for this account")
 	}
-	from, rcpts, err := validate(a.From, to, subject)
+	from, rcpts, ccs, err := validateCc(a.From, to, cc, subject)
 	if err != nil {
 		return err
 	}
-	msg, err := build(from, rcpts, subject, body)
+	msg, err := buildCc(from, rcpts, ccs, subject, body)
 	if err != nil {
 		return err
 	}
@@ -100,9 +106,12 @@ func Send(a Account, to []string, subject, body string) error {
 	}
 	defer c.Close()
 
-	addrs := make([]string, len(rcpts))
-	for i, r := range rcpts {
-		addrs[i] = r.Address
+	addrs := make([]string, 0, len(rcpts)+len(ccs))
+	for _, r := range rcpts {
+		addrs = append(addrs, r.Address)
+	}
+	for _, r := range ccs {
+		addrs = append(addrs, r.Address)
 	}
 	if err := c.SendMail(from.Address, addrs, bytes.NewReader(msg)); err != nil {
 		return fmt.Errorf("sending: %w", err)
@@ -116,31 +125,49 @@ func hasCRLF(s string) bool { return strings.ContainsAny(s, "\r\n") }
 
 // validate rejects header injection (CR/LF) and malformed addresses.
 func validate(from string, to []string, subject string) (*netmail.Address, []*netmail.Address, error) {
+	f, rcpts, _, err := validateCc(from, to, nil, subject)
+	return f, rcpts, err
+}
+
+// validateCc is validate for To and Cc. At least one To recipient is required.
+func validateCc(from string, to, cc []string, subject string) (*netmail.Address, []*netmail.Address, []*netmail.Address, error) {
 	if hasCRLF(subject) {
-		return nil, nil, errors.New("subject must not contain line breaks")
+		return nil, nil, nil, errors.New("subject must not contain line breaks")
 	}
 	if hasCRLF(from) {
-		return nil, nil, errors.New("from address must not contain line breaks")
+		return nil, nil, nil, errors.New("from address must not contain line breaks")
 	}
 	f, err := netmail.ParseAddress(from)
 	if err != nil {
-		return nil, nil, fmt.Errorf("invalid from address: %w", err)
+		return nil, nil, nil, fmt.Errorf("invalid from address: %w", err)
 	}
 	if len(to) == 0 {
-		return nil, nil, errors.New("at least one recipient is required")
+		return nil, nil, nil, errors.New("at least one recipient is required")
 	}
-	rcpts := make([]*netmail.Address, 0, len(to))
-	for _, t := range to {
+	rcpts, err := parseRecipients(to, "recipient")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ccs, err := parseRecipients(cc, "cc recipient")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return f, rcpts, ccs, nil
+}
+
+func parseRecipients(list []string, what string) ([]*netmail.Address, error) {
+	var out []*netmail.Address
+	for _, t := range list {
 		if hasCRLF(t) {
-			return nil, nil, errors.New("recipient address must not contain line breaks")
+			return nil, fmt.Errorf("%s address must not contain line breaks", what)
 		}
 		r, err := netmail.ParseAddress(t)
 		if err != nil {
-			return nil, nil, fmt.Errorf("invalid recipient %q: %w", t, err)
+			return nil, fmt.Errorf("invalid %s %q: %w", what, t, err)
 		}
-		rcpts = append(rcpts, r)
+		out = append(out, r)
 	}
-	return f, rcpts, nil
+	return out, nil
 }
 
 func messageID(from *netmail.Address) (string, error) {
@@ -158,6 +185,11 @@ func messageID(from *netmail.Address) (string, error) {
 // build renders the RFC 5322 message. Non-ASCII headers are RFC 2047 encoded
 // by go-message.
 func build(from *netmail.Address, to []*netmail.Address, subject, body string) ([]byte, error) {
+	return buildCc(from, to, nil, subject, body)
+}
+
+// buildCc is build with a Cc header, written only when cc is not empty.
+func buildCc(from *netmail.Address, to, cc []*netmail.Address, subject, body string) ([]byte, error) {
 	id, err := messageID(from)
 	if err != nil {
 		return nil, fmt.Errorf("message id: %w", err)
@@ -172,6 +204,13 @@ func build(from *netmail.Address, to []*netmail.Address, subject, body string) (
 		rcpts[i] = (*mail.Address)(t)
 	}
 	h.SetAddressList("To", rcpts)
+	if len(cc) > 0 {
+		ccs := make([]*mail.Address, len(cc))
+		for i, t := range cc {
+			ccs[i] = (*mail.Address)(t)
+		}
+		h.SetAddressList("Cc", ccs)
+	}
 	h.SetSubject(subject)
 
 	h.Set("Content-Type", "text/plain; charset=utf-8")

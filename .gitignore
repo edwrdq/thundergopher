@@ -5,3 +5,7 @@ frontend/dist
 frontend/node_modules
 .claude/
 docs/reference/
+
+# local build and render artifacts
+/thundergopher-native
+/zz-*.png

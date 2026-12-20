@@ -1,0 +1,45 @@
+{
+  "name": "gruvbox-dark",
+  "author": "thundergopher",
+  "version": "1.0.0",
+  "tokens": {
+    "font": "'DM Mono', ui-monospace, monospace",
+    "font-size": 16,
+    "line-height": 1.3,
+    "gap": "12px",
+    "border-thickness": "2px",
+    "border-hover-transition": "0.2s ease",
+    "label-font-weight": 500,
+    "fs-xs": "0.75em",
+    "fs-sm": "0.85em",
+    "row-pad": "5px",
+    "panel-pad": "12px",
+    "label-pad": "4px",
+    "label-inset": "8px",
+
+    "text-1": "#FBF1C7",
+    "text-2": "#EBDBB2",
+    "text-3": "#DDC7A1",
+    "text-4": "#928374",
+    "text-5": "#7C6F64",
+
+    "bg-3": "#5A524C",
+    "bg-4": "#32302F",
+    "hover": "#3C3836",
+    "active": "#45403D",
+    "backdrop": "rgba(0, 0, 0, 0.5)",
+
+    "border": "#928374",
+    "border-hover": "#DDC7A1",
+    "label-color": "#928374",
+
+    "accent": "#D8A657",
+    "red": "#ea6962",
+    "acct-1": "#EA6962",
+    "acct-2": "#A9B665",
+    "acct-3": "#D8A657",
+    "acct-4": "#7DAEA3",
+    "acct-5": "#D3869B",
+    "acct-6": "#89B482"
+  }
+}
