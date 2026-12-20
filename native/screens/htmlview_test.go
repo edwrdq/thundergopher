@@ -8,7 +8,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"math/big"
 	"net"
@@ -48,11 +50,41 @@ func (f *fakePages) opened() []string {
 	return append([]string(nil), f.paths...)
 }
 
+// testRoots are all inside the test's own temp folder, so no test touches the
+// real runtime, cache or temp directories. XDG runtime and /run/user exist
+// with mode 0700.
+func testRoots(t *testing.T) pageRoots {
+	t.Helper()
+	base := t.TempDir()
+	r := pageRoots{
+		xdgRuntime: filepath.Join(base, "xdg"),
+		runUser:    filepath.Join(base, "run"),
+		userCache:  filepath.Join(base, "cache"),
+		temps:      []string{filepath.Join(base, "tmp")},
+	}
+	for _, d := range []string{r.xdgRuntime, r.runUser, r.temps[0]} {
+		mkdirMode(t, d, 0o700)
+	}
+	return r
+}
+
+func mkdirMode(t *testing.T, dir string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func testStore(t *testing.T) *PageStore {
 	t.Helper()
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	return NewPageStore()
+	return newPageStore(testRoots(t))
 }
+
+// xdgDir is the folder a test store writes to when nothing is wrong.
+func xdgDir(s *PageStore) string { return filepath.Join(s.roots.xdgRuntime, s.runtimeSub()) }
 
 func mustMode(t *testing.T, path string, want os.FileMode) {
 	t.Helper()
@@ -84,14 +116,28 @@ func TestPageCSPAndHead(t *testing.T) {
 // against an in-memory IMAP server on 127.0.0.1.
 func openSanitized(t *testing.T, bodies []string) []string {
 	t.Helper()
+	raws := make([]string, len(bodies))
+	for i, b := range bodies {
+		raws[i] = htmlMessage("utf-8", b)
+	}
+	return openRaw(t, raws)
+}
+
+func htmlMessage(charset, body string) string {
+	return "From: a@example.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=" + charset + "\r\n\r\n" + body
+}
+
+// openRaw is openSanitized for whole messages.
+func openRaw(t *testing.T, raws []string) []string {
+	t.Helper()
 	const user, pass = "u@example.test", "pw"
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser(user, pass)
 	if err := u.Create("INBOX", nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range bodies {
-		raw := []byte("From: a@example.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + b)
+	for _, m := range raws {
+		raw := []byte(m)
 		if _, err := u.Append("INBOX", literal{bytes.NewReader(raw), int64(len(raw))}, &imap.AppendOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +167,7 @@ func openSanitized(t *testing.T, bodies []string) []string {
 	go srv.Serve(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: k}}}))
 	t.Cleanup(func() { srv.Close() })
 	var out []string
-	for i := range bodies {
+	for i := range raws {
 		m, err := mail.Open(mail.Account{Host: ln.Addr().String(), User: user, Pass: pass}, uint32(i+1))
 		if err != nil {
 			t.Fatal(err)
@@ -202,11 +248,16 @@ func TestPageFilePermissionsAndName(t *testing.T) {
 	}
 	mustMode(t, filepath.Dir(p), 0o700)
 	mustMode(t, p, 0o600)
-	if filepath.Dir(filepath.Dir(p)) != os.Getenv("XDG_RUNTIME_DIR") {
-		t.Fatal("not under XDG_RUNTIME_DIR")
+	if filepath.Dir(p) != xdgDir(s) {
+		t.Fatal("not under XDG_RUNTIME_DIR: " + p)
 	}
 	name := filepath.Base(p)
-	if m := pageFileRe.FindStringSubmatch(name); m == nil || m[1] != strconv.Itoa(os.Getpid()) {
+	self, ok := procStat(os.Getpid())
+	if !ok {
+		t.Fatal("no /proc")
+	}
+	m := pageFileRe.FindStringSubmatch(name)
+	if m == nil || m[1] != strconv.Itoa(os.Getpid()) || m[2] != self.start {
 		t.Fatalf("name %q", name)
 	}
 	if strings.Contains(p, "SECRET") || strings.Contains(p, "alice") {
@@ -218,14 +269,116 @@ func TestPageFilePermissionsAndName(t *testing.T) {
 	}
 }
 
-func TestPageDirFallsBackToTemp(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	for _, xdg := range []string{"", "relative", filepath.Join(tmp, "missing")} {
-		t.Setenv("XDG_RUNTIME_DIR", xdg)
-		if got := filepath.Dir(NewPageStore().dir); got != tmp {
-			t.Fatalf("XDG %q: base %q", xdg, got)
+// The folder is the first of: XDG runtime dir, /run/user/<uid>, user cache.
+func TestPageLocationOrder(t *testing.T) {
+	unusable := map[string]func(t *testing.T, dir string){
+		"unset":    nil,
+		"missing":  func(t *testing.T, dir string) { os.RemoveAll(dir) },
+		"mode 755": func(t *testing.T, dir string) { mkdirMode(t, dir, 0o755) },
+		"mode 770": func(t *testing.T, dir string) { mkdirMode(t, dir, 0o770) },
+		"file": func(t *testing.T, dir string) {
+			os.RemoveAll(dir)
+			os.WriteFile(dir, nil, 0o700)
+		},
+		"symlink": func(t *testing.T, dir string) {
+			os.Rename(dir, dir+".real")
+			if err := os.Symlink(dir+".real", dir); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	wantDir := func(t *testing.T, s *PageStore, want string) {
+		t.Helper()
+		p, err := s.write("x")
+		if err != nil || filepath.Dir(p) != want {
+			t.Fatalf("wrote %q, %v; want in %q", p, err, want)
 		}
+		mustMode(t, want, 0o700)
+		mustMode(t, p, 0o600)
+	}
+	for name, spoil := range unusable {
+		t.Run(name, func(t *testing.T) {
+			r := testRoots(t)
+			if spoil == nil {
+				r.xdgRuntime = "relative/dir"
+			} else {
+				spoil(t, r.xdgRuntime)
+			}
+			s := newPageStore(r)
+			wantDir(t, s, filepath.Join(r.runUser, s.runtimeSub()))
+
+			if spoil == nil {
+				r.runUser = ""
+			} else {
+				spoil(t, r.runUser)
+			}
+			s = newPageStore(r)
+			_, html := s.cacheDirs()
+			wantDir(t, s, html)
+			mustMode(t, filepath.Dir(html), 0o700)
+		})
+	}
+}
+
+// An existing <cache>/thundergopher that others can read is used as it is; the
+// html folder inside is still 0700.
+func TestPageCacheSharedParent(t *testing.T) {
+	r := testRoots(t)
+	r.xdgRuntime, r.runUser = "", ""
+	s := newPageStore(r)
+	app, html := s.cacheDirs()
+	mkdirMode(t, app, 0o755)
+	p, err := s.write("x")
+	if err != nil || filepath.Dir(p) != html {
+		t.Fatal(p, err)
+	}
+	mustMode(t, app, 0o755)
+	mustMode(t, html, 0o700)
+}
+
+// With nothing private, nothing is written, least of all in a temp directory.
+func TestPageNoPrivateLocation(t *testing.T) {
+	cases := map[string]func(t *testing.T, s *PageStore){
+		"nothing set": func(t *testing.T, s *PageStore) { s.roots.userCache = "" },
+		"cache is shared": func(t *testing.T, s *PageStore) {
+			mkdirMode(t, s.roots.userCache, 0o777|os.ModeSticky)
+		},
+		"all foreign": func(t *testing.T, s *PageStore) {
+			mkdirMode(t, s.roots.userCache, 0o700)
+			s.uid++
+		},
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := testRoots(t)
+			t.Setenv("TMPDIR", r.temps[0])
+			s := newPageStore(r)
+			s.roots.xdgRuntime, s.roots.runUser = "", ""
+			if name == "all foreign" {
+				s.roots.xdgRuntime, s.roots.runUser = r.xdgRuntime, r.runUser
+			}
+			spoil(t, s)
+			if p, err := s.write("x"); !errors.Is(err, errNoPageDir) {
+				t.Fatalf("wrote %q, %v", p, err)
+			}
+			filepath.WalkDir(filepath.Dir(r.temps[0]), func(p string, d fs.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					t.Errorf("file written: %s", p)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+func TestPageDefaultRoots(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "/some/runtime")
+	t.Setenv("XDG_CACHE_HOME", "/some/cache")
+	t.Setenv("TMPDIR", "/some/tmp")
+	r := NewPageStore().roots
+	if r.xdgRuntime != "/some/runtime" || r.userCache != "/some/cache" ||
+		r.runUser != "/run/user/"+strconv.Itoa(os.Getuid()) || !slices.Equal(r.temps, []string{"/some/tmp", "/tmp"}) {
+		t.Fatalf("%+v", r)
 	}
 }
 
@@ -238,25 +391,53 @@ func TestPageDirRefused(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"open mode": func(t *testing.T, dir string) {
-			os.Mkdir(dir, 0o700)
-			os.Chmod(dir, 0o755)
-		},
-		"file": func(t *testing.T, dir string) { os.WriteFile(dir, nil, 0o700) },
+		"open mode": func(t *testing.T, dir string) { mkdirMode(t, dir, 0o755) },
+		"file":      func(t *testing.T, dir string) { os.WriteFile(dir, nil, 0o700) },
 	}
-	for name, plant := range cases {
-		t.Run(name, func(t *testing.T) {
+	where := map[string]func(t *testing.T, s *PageStore) (planted string){
+		"runtime folder": func(t *testing.T, s *PageStore) string { return xdgDir(s) },
+		"cache folder": func(t *testing.T, s *PageStore) string {
+			s.roots.xdgRuntime, s.roots.runUser = "", ""
+			app, html := s.cacheDirs()
+			mkdirMode(t, app, 0o700)
+			return html
+		},
+	}
+	for place, at := range where {
+		for name, plant := range cases {
+			t.Run(place+" "+name, func(t *testing.T) {
+				s := testStore(t)
+				dir := at(t, s)
+				plant(t, dir)
+				before, _ := os.Lstat(dir)
+				if p, err := s.write("x"); !errors.Is(err, errPageDir) {
+					t.Fatalf("wrote %q, %v", p, err)
+				}
+				after, _ := os.Lstat(dir)
+				if before.Mode() != after.Mode() {
+					t.Fatal("the planted entry was changed")
+				}
+				if e, _ := os.ReadDir(dir); len(e) != 0 {
+					t.Fatal("something was written")
+				}
+			})
+		}
+	}
+	// <cache>/thundergopher as a symlink or writable by others.
+	for name, plant := range map[string]func(t *testing.T, dir string){
+		"symlink":  cases["symlink"],
+		"writable": func(t *testing.T, dir string) { mkdirMode(t, dir, 0o777) },
+	} {
+		t.Run("cache parent "+name, func(t *testing.T) {
 			s := testStore(t)
-			plant(t, s.dir)
-			before, _ := os.Lstat(s.dir)
-			if p, err := s.write("x"); err == nil {
-				t.Fatalf("wrote %s", p)
+			s.roots.xdgRuntime, s.roots.runUser = "", ""
+			app, _ := s.cacheDirs()
+			mkdirMode(t, s.roots.userCache, 0o700)
+			plant(t, app)
+			if p, err := s.write("x"); !errors.Is(err, errPageDir) {
+				t.Fatalf("wrote %q, %v", p, err)
 			}
-			after, _ := os.Lstat(s.dir)
-			if before.Mode() != after.Mode() {
-				t.Fatal("the planted entry was changed")
-			}
-			if e, _ := os.ReadDir(s.dir); len(e) != 0 {
+			if e, _ := os.ReadDir(app); len(e) != 0 {
 				t.Fatal("something was written")
 			}
 		})
@@ -270,28 +451,44 @@ func TestPageDirRefused(t *testing.T) {
 	}
 }
 
+func plantPage(t *testing.T, dir, name string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
+
 func TestPageCleanup(t *testing.T) {
 	s := testStore(t)
 	mine, err := s.write("x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	plant := func(name string) string {
-		p := filepath.Join(s.dir, name)
-		if err := os.WriteFile(p, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
+	init, ok := procStat(1)
+	if !ok {
+		t.Skip("cannot read /proc/1/stat")
 	}
-	exists := func(p string) bool { _, err := os.Lstat(p); return err == nil }
-	dead := plant("p999999999-1.html") // above the kernel's pid limit
-	other := plant("p1-1.html")        // pid 1 is always running
-	unrelated := plant("notes.txt")
+	dir := xdgDir(s)
+	dead := plantPage(t, dir, "p999999999-5-1.html") // above the kernel's pid limit
+	reused := plantPage(t, dir, "p1-"+init.start+"9-1.html")
+	other := plantPage(t, dir, "p1-"+init.start+"-1.html") // pid 1 is always running
+	oldDead := plantPage(t, dir, "p999999999-1.html")
+	oldReused := plantPage(t, dir, "p1-1.html") // pid 1 is not this app
+	unrelated := plantPage(t, dir, "notes.txt")
 
 	// Startup: leftovers go, a running instance keeps its page.
 	s.Sweep()
-	if exists(dead) || exists(mine) || !exists(other) || !exists(unrelated) {
-		t.Fatal("startup sweep")
+	for _, p := range []string{mine, dead, reused, oldDead, oldReused} {
+		if exists(p) {
+			t.Errorf("startup sweep kept %s", filepath.Base(p))
+		}
+	}
+	if !exists(other) || !exists(unrelated) {
+		t.Fatal("startup sweep removed too much")
 	}
 	// Exit: only ours go, and nothing is written afterwards.
 	mine, err = s.write("x")
@@ -304,6 +501,62 @@ func TestPageCleanup(t *testing.T) {
 	}
 	if _, err := s.write("x"); err == nil {
 		t.Fatal("wrote after Close")
+	}
+}
+
+// The startup sweep covers every folder any build may have used, and only
+// folders that pass the checks.
+func TestPageSweepEveryLocation(t *testing.T) {
+	const old, cur = "p999999999-1.html", "p999999999-5-1.html"
+	s := testStore(t)
+	sub := s.runtimeSub()
+	app, cache := s.cacheDirs()
+	mkdirMode(t, app, 0o755)
+	dirs := []string{filepath.Join(s.roots.xdgRuntime, sub), filepath.Join(s.roots.runUser, sub),
+		cache, filepath.Join(s.roots.temps[0], sub)}
+	var planted []string
+	for _, d := range dirs {
+		mkdirMode(t, d, 0o700)
+		planted = append(planted, plantPage(t, d, old), plantPage(t, d, cur))
+	}
+	s.Sweep()
+	for _, p := range planted {
+		if exists(p) {
+			t.Errorf("kept %s", p)
+		}
+	}
+
+	// A temp folder that is open, or a symlink, is left alone.
+	temp := dirs[len(dirs)-1]
+	open := plantPage(t, temp, old)
+	mkdirMode(t, temp, 0o755)
+	s.Sweep()
+	if !exists(open) {
+		t.Error("swept an open folder")
+	}
+	mkdirMode(t, temp, 0o700)
+	if err := os.Rename(temp, temp+".real"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(temp+".real", temp); err != nil {
+		t.Fatal(err)
+	}
+	s.Sweep()
+	if !exists(open) {
+		t.Error("swept through a symlink")
+	}
+}
+
+func TestParseProcStat(t *testing.T) {
+	const tail = " S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 424242 20 21\n"
+	p, ok := parseProcStat("77 (a) b (c d)" + tail)
+	if !ok || p.comm != "a) b (c d" || p.start != "424242" {
+		t.Fatalf("%+v %v", p, ok)
+	}
+	for _, bad := range []string{"", "77 x S", "77 (x) S 1", "77 (x) Z" + tail[2:]} {
+		if _, ok := parseProcStat(bad); ok {
+			t.Errorf("accepted %q", bad)
+		}
 	}
 }
 
@@ -349,7 +602,7 @@ func (h *htmlHarness) open(withHTML bool) {
 func (h *htmlHarness) untouched(when string) {
 	h.t.Helper()
 	time.Sleep(5 * time.Millisecond)
-	if _, err := os.Lstat(h.store.dir); err == nil || len(h.pages.opened()) != 0 {
+	if _, err := os.Lstat(xdgDir(h.store)); err == nil || len(h.pages.opened()) != 0 {
 		h.t.Fatalf("%s wrote or opened a page", when)
 	}
 }

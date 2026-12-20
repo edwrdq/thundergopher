@@ -17,9 +17,7 @@ import (
 	"image/png"
 	"log"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"gioui.org/app"
@@ -112,11 +110,12 @@ func main() {
 	pages := screens.NewPageStore()
 	pages.Sweep()
 	a.app.SetPageOpener(pages, screens.XDGPageOpener{})
-	closeOnSignal(pages)
+	pages.CloseOnSignal()
 	startWatcher(ctx, a.app, name)
 	startMemDrive(win, a.app)
 	a.app.Start()
 	go func() {
+		defer pages.Close() // for a panic; os.Exit below skips it
 		err := run(win, a.app)
 		pages.Close()
 		if err != nil {
@@ -126,26 +125,6 @@ func main() {
 		os.Exit(0)
 	}()
 	app.Main()
-}
-
-// closeOnSignal removes the temporary pages when the process is told to stop.
-// SIGKILL and a crash cannot be caught; the next start sweeps those up.
-func closeOnSignal(pages *screens.PageStore) {
-	sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
-	if !signal.Ignored(syscall.SIGHUP) { // leave nohup alone
-		sigs = append(sigs, syscall.SIGHUP)
-	}
-	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, sigs...)
-	go func() {
-		s := <-ch
-		pages.Close()
-		code := 1
-		if n, ok := s.(syscall.Signal); ok {
-			code = 128 + int(n)
-		}
-		os.Exit(code)
-	}()
 }
 
 // built bundles an App with its demo backend (for the zero-latency render).
