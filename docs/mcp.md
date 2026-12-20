@@ -49,7 +49,8 @@ same file. Add `mcp` next to it. Do not replace the file.
   "accounts": [
     { "email": "alice@example.com", "label": "work", "drafts": true },
     { "email": "bob@example.com", "label": "home", "drafts": false }
-  ]
+  ],
+  "draft_recipients": ["carol@example.com"]
 }
 ```
 
@@ -58,6 +59,9 @@ same file. Add `mcp` next to it. Do not replace the file.
   not in `accounts` grants nothing.
 - `label`: the name the agent uses for the account.
 - `drafts`: when `true`, the agent may create drafts in that account.
+- `draft_recipients`: optional. Bare addresses that drafts in any account
+  may be addressed to, besides that account's own address. See
+  [Recipient policy](#recipient-policy).
 
 If an email is listed twice, drafts are allowed only when every entry
 allows them.
@@ -79,9 +83,41 @@ call. No restart is needed.
 The `-read-only` flag also blocks drafts. It can only make access
 narrower. It cannot grant more than the config does.
 
-Important: older builds of the thundergopher apps drop the `mcp` section
-when they save the config. After that, MCP access is off. Rebuild the
-apps before you use them with the server.
+Saving the config keeps keys the app does not know. Builds that include
+this change keep such keys when they save, including keys inside
+`accounts` entries and inside `mcp`. Builds made before this change still
+erase the `mcp` section when they save. After such a save, MCP access is
+off. Rebuild the apps before you use them with the server.
+
+Clearing a section the app knows still removes it. Saving also refuses to
+overwrite a config file that is not a JSON object. Two processes that save
+at the same time can still lose one update.
+
+## Recipient policy
+
+Mail is untrusted, so a draft can only go to a short list of addresses:
+
+- The account's own address. This is the default. It is the only address
+  allowed when `draft_recipients` is absent or empty.
+- The addresses in `draft_recipients`.
+
+Rules:
+
+- An address matches only exactly. Letters match without regard to ASCII
+  case. Spaces around an entry are trimmed.
+- There are no wildcards and no domain rules. `example.com` grants nothing.
+- An entry such as `Name <a@b>` grants nothing. Entries must be bare
+  addresses.
+- If one recipient is not allowed, the whole draft is refused. Nothing is
+  saved. The refusal happens before the keyring or the network is used.
+- Changes apply on the next call, as for the rest of the config.
+
+Why: mail content is untrusted. An injected agent could otherwise prepare
+a draft to an attacker who holds private text. A hasty user might then
+send it. Limiting drafts to your own address, plus addresses you choose,
+closes that route for every other address. It does not stop an injected
+agent from drafting to an address on your list. The cost of the limit is
+that an agent cannot draft to a new person until you add them.
 
 ## Connecting a client
 
@@ -117,6 +153,13 @@ No MCP client has been tested with this server yet.
 `\Drafts`. The message has the `\Draft` flag and the header
 `X-Thundergopher-Draft: 1`.
 
+The subject gets `[AI draft] ` in front, unless it already starts with
+`[AI draft]`. The 500-character limit applies to the subject the agent
+sends, not to the prefix. Before you send a draft, remove the prefix.
+
+The tools have no `cc` or `bcc` argument. A draft has only the `to`
+addresses.
+
 The thundergopher apps show only the inbox. The drafts entry in their
 folders panel is dimmed and cannot be clicked.
 Review drafts in your mail provider's client.
@@ -135,7 +178,7 @@ Whether Proton Bridge keeps the custom header is not verified.
 | Message bytes fetched for `read_message` | at most 1 MiB |
 | Draft recipients | at most 20 |
 | Draft `to` field | at most 8 KiB |
-| Draft subject | at most 500 characters |
+| Draft subject | at most 500 characters, from the agent, before the prefix |
 | Draft body | at most 64 KiB |
 | `read_message` uid | 1 to 4294967295 |
 | Summary fields shown | from name 200 characters, from address 254, subject 300 |
@@ -179,14 +222,23 @@ What a malicious email might try, and what stops it:
 - **Forging the end marker.** Each result is fenced with markers that carry
   a fresh random 128-bit value. A message cannot guess it.
 - **Hidden or bidi text.** Control and format characters are removed from
-  bodies and headers. This includes bidi controls, zero-width characters
-  and tag characters.
+  bodies and headers. This includes bidi controls, zero-width characters,
+  tag characters, soft hyphens and variation selectors. Other default-ignorable
+  code points are removed too, so some emoji sequences break apart.
+- **Hidden HTML text.** Before HTML is turned into text, these are left
+  out: elements with the `hidden` attribute, `aria-hidden="true"`, and
+  inline style `display:none`, `visibility:hidden`, `font-size:0` and
+  `opacity:0`. A descendant that resets the size or the visibility is kept.
+  HTML that cannot be parsed yields no text.
 - **Tracking links and remote images.** HTML is reduced to text. Link and
   image addresses are dropped. Nothing is fetched.
-- **A draft addressed to an attacker.** The draft is not sent. You must
-  check the recipients before you send it.
-- **Header injection.** `to` and `subject` reject CR, LF and NUL. Each
-  address is parsed and checked.
+- **A draft addressed to an attacker.** Recipients are limited by the
+  [recipient policy](#recipient-policy). The draft is not sent. You must
+  still check it before you send it.
+- **Header injection.** The account, `to` and `subject` reject control,
+  bidi and invisible characters. The subject and recipient names also
+  reject `=?`, which would start an encoded word. Each address is parsed
+  and checked.
 - **Huge messages.** The limits above apply.
 - **Flooding.** The rate limit applies.
 - **Leaks through logs or errors.** The audit log holds no content. Errors
@@ -195,16 +247,29 @@ What a malicious email might try, and what stops it:
 What the server does not protect against:
 
 - **An agent with shell or file access.** It can edit `config.json` to
-  grant itself access. It can read the keyring. It can send mail by other
-  means.
+  grant itself access, including the `draft_recipients` allowlist. It can
+  read the keyring. It can send mail by other means.
 - **Data sent to the model provider.** Anything the server returns goes to
   the model provider of the client.
 - **Injected instructions that leak data through other tools.** An injected
   agent can put text it read into a draft. It can also leak that text
   through other tools it has, such as web access.
-- **Hidden HTML text.** Text hidden with `display:none` is still included.
-  The server does not apply CSS.
-- **URLs in plain text mail.** They are passed through as text.
+- **Hidden text the server does not remove.** The server does not apply
+  stylesheets, such as `<style>` rules and classes. It does not remove:
+  - white or transparent text colours;
+  - zero height, width or `max-height` with `overflow:hidden`, `line-height:0`,
+    `clip`, or `transform`;
+  - off-screen positioning;
+  - tiny non-zero sizes, or opacity above 0;
+  - values using `calc()`, `var()`, `content-visibility` or `mso-hide`;
+  - presentational attributes;
+  - closed `<details>` content.
+- **Plain text parts.** When a message has both `text/plain` and `text/html`,
+  the server reads the `text/plain` part. Your mail client may show the HTML
+  part instead. So instructions in the plain part can reach the agent even
+  though you never see them.
+- **Look-alike characters and URLs.** Homoglyphs are not detected. URLs in
+  plain text mail are passed through as text.
 
 ## Smoke test status
 
@@ -215,4 +280,6 @@ One Proton Bridge account was tested in read-only mode:
 - `create_draft` was refused in read-only mode.
 - Bridge marks one mailbox `\Drafts` in a plain `LIST` response.
 
-Creating a real draft has not been tested.
+Creating a real draft has not been tested. The recipient policy, the
+hidden-text handling and the subject prefix have only been tested against
+an in-memory IMAP server.
