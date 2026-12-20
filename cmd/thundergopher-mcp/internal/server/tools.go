@@ -45,7 +45,7 @@ var tools = []tool{
 	},
 	{
 		name:   "read_message",
-		desc:   "Read one inbox message as plain text. It stays marked as it was." + untrustedNote,
+		desc:   "Read one inbox message as plain text. It stays marked as it was. body_part names the part shown; parts_differ says whether the text/plain and text/html parts show different text." + untrustedNote,
 		access: accessRead,
 		params: []param{accountParam, {name: "uid", kind: "integer", required: true, desc: "Message uid from list_inbox or search."}},
 		run:    (*Server).readMessage,
@@ -218,31 +218,84 @@ func (s *Server) readMessage(ctx context.Context, req *request) (string, int, er
 		return "", 0, errMail
 	}
 
-	body, note, truncated := "", "", m.Cut
-	if !m.Found {
-		note = "The message has no readable text part."
-	} else {
-		text, ok := mailtext.Decode(m.Body, m.Encoding, m.Charset)
-		if !ok && !m.Cut {
-			note = "Part of the body could not be decoded."
-		}
-		if m.HTML {
-			text = mailtext.FromHTML(text)
-		}
-		var capped bool
-		body, capped = mailtext.Body(text, maxBodyRunes)
-		truncated = truncated || capped
-	}
+	shown := showBody(m)
+	body, capped := mailtext.Body(shown.text, maxBodyRunes)
 
 	var b strings.Builder
 	renderSummary(&b, m.Summary)
 	b.WriteString("body:\n")
 	b.WriteString(body)
-	head := fmt.Sprintf("Truncated: %t\n", truncated)
-	if note != "" {
-		head += note + "\n"
+	head := fmt.Sprintf("Truncated: %t\nbody_part: %s\nparts_differ: %s\n",
+		shown.cut || capped, shown.part, shown.differ)
+	switch shown.differ {
+	case "true":
+		head += partsDifferWarning + "\n"
+	case "unknown":
+		head += partsUnknownNote + "\n"
+	}
+	if shown.note != "" {
+		head += shown.note + "\n"
 	}
 	return head + mailtext.Fence(b.String()), 1, nil
+}
+
+const (
+	partsDifferWarning = "Warning: the text/plain and text/html parts of this message show substantially different text. " +
+		"Only the part named in body_part is below; the user's mail client may show the other one."
+	partsUnknownNote = "Note: the text/plain and text/html parts could not be compared, " +
+		"because one was cut off at the size limit or could not be decoded."
+)
+
+type shownBody struct {
+	text, note string
+	part       string // text/plain, text/html or none
+	differ     string // true, false or unknown
+	cut        bool
+}
+
+// decodePart returns the text of p. ok is false if it did not decode cleanly.
+func decodePart(p imapx.Part) (text string, ok bool) {
+	if !p.Found {
+		return "", true
+	}
+	return mailtext.Decode(p.Body, p.Encoding, p.Charset)
+}
+
+// showBody chooses the body as the mail client's plain-text view does: the
+// text/plain part unless it is blank, else the text/html part.
+func showBody(m *imapx.Message) shownBody {
+	plain, plainOK := decodePart(m.Plain)
+	html, htmlOK := decodePart(m.HTML)
+	if m.HTML.Found {
+		html = mailtext.FromHTML(html)
+	}
+
+	out := shownBody{part: "none", differ: "false"}
+	var chosen imapx.Part
+	var ok bool
+	switch {
+	case m.Plain.Found && (strings.TrimSpace(plain) != "" || !m.HTML.Found):
+		out.part, out.text, chosen, ok = "text/plain", plain, m.Plain, plainOK
+	case m.HTML.Found:
+		out.part, out.text, chosen, ok = "text/html", html, m.HTML, htmlOK
+	default:
+		out.note = "The message has no readable text part."
+		return out
+	}
+	out.cut = chosen.Cut
+	if !ok && !chosen.Cut {
+		out.note = "Part of the body could not be decoded."
+	}
+	if m.Plain.Found && m.HTML.Found {
+		switch {
+		case m.Plain.Cut || m.HTML.Cut || !plainOK || !htmlOK:
+			out.differ = "unknown"
+		// A blank plain part is not shown by either side and hides nothing.
+		case out.part == "text/plain" && mailtext.Differ(plain, html):
+			out.differ = "true"
+		}
+	}
+	return out
 }
 
 func (s *Server) createDraft(ctx context.Context, req *request) (string, int, error) {

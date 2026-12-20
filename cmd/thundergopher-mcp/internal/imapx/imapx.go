@@ -45,15 +45,19 @@ type Summary struct {
 	Unread   bool
 }
 
-// Message is one message. Body is the chosen text part, still encoded.
-type Message struct {
-	Summary
+// Part is one text part of a message, still encoded.
+type Part struct {
+	Found    bool // the message has this part
 	Body     []byte
-	HTML     bool
-	Found    bool // a text part exists
 	Encoding string
 	Charset  string
 	Cut      bool // the part is larger than MaxBodyBytes
+}
+
+// Message is one message with its text/plain and text/html parts.
+type Message struct {
+	Summary
+	Plain, HTML Part
 }
 
 // Client is a logged-in connection bound to a context.
@@ -235,10 +239,9 @@ type textPart struct {
 	size              uint32
 }
 
-// findText returns the first text/plain leaf that is not an attachment, or
-// failing that the first text/html one. It does not enter message/rfc822.
-func findText(bs imap.BodyStructure) (part *textPart, html bool) {
-	var plain, rich *textPart
+// findText returns the first text/plain and the first text/html leaf that are
+// not attachments; either may be nil. It does not enter message/rfc822.
+func findText(bs imap.BodyStructure) (plain, rich *textPart) {
 	var walk func(bs imap.BodyStructure, path []int)
 	walk = func(bs imap.BodyStructure, path []int) {
 		switch p := bs.(type) {
@@ -267,10 +270,7 @@ func findText(bs imap.BodyStructure) (part *textPart, html bool) {
 		}
 	}
 	walk(bs, nil)
-	if plain != nil {
-		return plain, false
-	}
-	return rich, rich != nil
+	return plain, rich
 }
 
 // Read returns one INBOX message without marking it read.
@@ -295,27 +295,46 @@ func (c *Client) Read(uid uint32) (*Message, error) {
 		return nil, ErrNotFound
 	}
 	out := &Message{Summary: summary(msgs[0])}
-	part, isHTML := findText(msgs[0].BodyStructure)
-	if part == nil {
+	plain, rich := findText(msgs[0].BodyStructure)
+	type wanted struct {
+		from    *textPart
+		to      *Part
+		section *imap.FetchItemBodySection
+	}
+	var want []wanted
+	var sections []*imap.FetchItemBodySection
+	for _, w := range []wanted{{from: plain, to: &out.Plain}, {from: rich, to: &out.HTML}} {
+		if w.from == nil {
+			continue
+		}
+		w.section = &imap.FetchItemBodySection{
+			Part:    w.from.path,
+			Peek:    true,
+			Partial: &imap.SectionPartial{Size: MaxBodyBytes},
+		}
+		want = append(want, w)
+		sections = append(sections, w.section)
+	}
+	if len(want) == 0 {
 		return out, nil
 	}
-	section := &imap.FetchItemBodySection{
-		Part:    part.path,
-		Peek:    true,
-		Partial: &imap.SectionPartial{Size: MaxBodyBytes},
-	}
-	bodies, err := c.c.Fetch(set, &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{section}}).Collect()
+	bodies, err := c.c.Fetch(set, &imap.FetchOptions{UID: true, BodySection: sections}).Collect()
 	if err != nil {
 		return nil, err
 	}
 	if len(bodies) == 0 {
 		return nil, ErrNotFound
 	}
-	raw := bodies[0].FindBodySection(section)
-	out.Found, out.HTML = true, isHTML
-	out.Encoding, out.Charset = part.encoding, part.charset
-	out.Cut = part.size > MaxBodyBytes || len(raw) > MaxBodyBytes
-	out.Body = raw[:min(len(raw), MaxBodyBytes)]
+	for _, w := range want {
+		raw := bodies[0].FindBodySection(w.section)
+		*w.to = Part{
+			Found:    true,
+			Body:     raw[:min(len(raw), MaxBodyBytes)],
+			Encoding: w.from.encoding,
+			Charset:  w.from.charset,
+			Cut:      w.from.size > MaxBodyBytes || len(raw) > MaxBodyBytes,
+		}
+	}
 	return out, nil
 }
 
