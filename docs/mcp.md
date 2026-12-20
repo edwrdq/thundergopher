@@ -16,12 +16,26 @@ The server has five tools:
 | `list_accounts` | none | Lists the accounts the agent may use, by label and address. |
 | `list_inbox` | `account`, `limit` (optional) | Lists the newest messages in INBOX. |
 | `search` | `account`, `query`, `limit` (optional) | Searches the text of INBOX messages. |
-| `read_message` | `account`, `uid` | Reads one INBOX message as plain text. |
+| `read_message` | `account`, `uid` | Reads one INBOX message as plain text. It also says whether the message's two text parts differ. |
 | `create_draft` | `account`, `to`, `subject`, `body` | Saves a plain-text draft for you to review. |
 
 `account` is a label or an address, as `list_accounts` returns it.
 `uid` comes from `list_inbox` or `search`. `to` takes comma separated
 addresses.
+
+`read_message` reads the first `text/plain` part and the first `text/html`
+part of the message. Attachments are skipped. It picks the body the same
+way the thundergopher native reader does. It uses the plain part unless
+that part is blank. Then it uses the HTML part. The reply starts with
+these header lines:
+
+- `body_part`: `text/plain`, `text/html` or `none`.
+- `parts_differ`: `true`, `false` or `unknown`. See
+  [Parts check](#parts-check).
+
+When `parts_differ` is `true`, the reply also carries a static warning.
+Only the part named in `body_part` is returned. The other part is never
+returned.
 
 Limits of the server:
 
@@ -166,6 +180,25 @@ Review drafts in your mail provider's client.
 
 Whether Proton Bridge keeps the custom header is not verified.
 
+## Parts check
+
+`read_message` compares the visible text of the two parts. For HTML, the
+hidden text is removed first. See the threat model below. Then the check
+works like this:
+
+- URLs are dropped.
+- Words are lowercased. Word order is ignored.
+- In Han, kana, Thai, Lao, Khmer and Myanmar text, each character is a
+  word. These scripts do not put spaces between words.
+
+`parts_differ` is `true` when at least 8 words in one text have no match
+in the other. It is also `true` when at least 3 words have no match and
+they are more than a quarter of the longer text's words. It is `true`
+when one text has no words and the other has some.
+
+`parts_differ` is `unknown` when a part is over 1 MiB or cannot be
+decoded. A blank plain part is not flagged as different.
+
 ## Limits
 
 | Limit | Value |
@@ -175,7 +208,7 @@ Whether Proton Bridge keeps the custom header is not verified.
 | `list_inbox` and `search` results | default 20, at most 50 |
 | `search` query | at most 256 characters, no line breaks or NUL |
 | Message text returned by `read_message` | at most 20,000 characters |
-| Message bytes fetched for `read_message` | at most 1 MiB |
+| Message bytes fetched for `read_message` | at most 1 MiB for each text part |
 | Draft recipients | at most 20 |
 | Draft `to` field | at most 8 KiB |
 | Draft subject | at most 500 characters, from the agent, before the prefix |
@@ -224,7 +257,15 @@ What a malicious email might try, and what stops it:
 - **Hidden or bidi text.** Control and format characters are removed from
   bodies and headers. This includes bidi controls, zero-width characters,
   tag characters, soft hyphens and variation selectors. Other default-ignorable
-  code points are removed too, so some emoji sequences break apart.
+  code points are removed too.
+  Zero width non-joiners (ZWNJ) and zero width joiners (ZWJ) are kept only
+  where a script needs one. A ZWNJ is kept after a virama. A ZWJ is kept
+  after a virama too. A ZWJ is also kept before a virama that follows a
+  letter, as in Bengali. A ZWNJ is kept between two cursive-script letters,
+  such as in Persian. A ZWJ is kept after a cursive letter. Elsewhere they
+  are removed, so emoji joiner sequences break apart. A ZWNJ after a digit
+  or a Latin letter inside Persian text is removed. `create_draft` still
+  rejects ZWNJ and ZWJ in `to` and `subject`.
 - **Hidden HTML text.** Before HTML is turned into text, these are left
   out: elements with the `hidden` attribute, `aria-hidden="true"`, and
   inline style `display:none`, `visibility:hidden`, `font-size:0` and
@@ -264,10 +305,20 @@ What the server does not protect against:
   - values using `calc()`, `var()`, `content-visibility` or `mso-hide`;
   - presentational attributes;
   - closed `<details>` content.
-- **Plain text parts.** When a message has both `text/plain` and `text/html`,
-  the server reads the `text/plain` part. Your mail client may show the HTML
-  part instead. So instructions in the plain part can reach the agent even
-  though you never see them.
+- **The two text parts.** `read_message` reads both parts and warns when they
+  differ. That is a warning, not a block. The plain part is still what the
+  agent gets, unless it is blank. Its text can reach the agent even when
+  you never see it. Other mail clients, such as webmail, usually show the
+  HTML part. The native reader's open-in-browser key also shows the HTML
+  part, without the hidden-text removal. The native reader's own HTML-to-text
+  view does not remove hidden text either. The check also misses:
+  - one or two changed words, such as an account number or an inserted
+    "not";
+  - reordered words;
+  - text written inside a URL, which is not compared.
+
+  Legitimate mail whose two versions differ, such as mail with footers or
+  image alt text, may be flagged.
 - **Look-alike characters and URLs.** Homoglyphs are not detected. URLs in
   plain text mail are passed through as text.
 
@@ -283,3 +334,5 @@ One Proton Bridge account was tested in read-only mode:
 Creating a real draft has not been tested. The recipient policy, the
 hidden-text handling and the subject prefix have only been tested against
 an in-memory IMAP server.
+
+The two-part reading has only been tested against an in-memory IMAP server.
