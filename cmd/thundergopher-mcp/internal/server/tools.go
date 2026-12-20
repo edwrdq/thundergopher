@@ -57,7 +57,7 @@ var tools = []tool{
 		params: []param{
 			accountParam,
 			{name: "to", kind: "string", required: true, desc: "Recipient addresses, comma separated. Only the account's own address and addresses the user has allowlisted are accepted; any other refuses the whole draft."},
-			{name: "subject", kind: "string", required: true, desc: "Subject line."},
+			{name: "subject", kind: "string", required: true, desc: "Subject line. It is saved with \"" + draftPrefix + " \" in front."},
 			{name: "body", kind: "string", required: true, desc: "Plain-text body."},
 		},
 		run: (*Server).createDraft,

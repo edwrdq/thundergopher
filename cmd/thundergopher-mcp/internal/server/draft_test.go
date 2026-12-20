@@ -277,12 +277,40 @@ func TestDraftBodyCannotAddHeaders(t *testing.T) {
 		}
 		to, err := h.AddressList("To")
 		subject, _ := h.Subject()
-		if err != nil || len(to) != 1 || to[0].Address != "friend@example.test" || subject != "Hello" {
+		if err != nil || len(to) != 1 || to[0].Address != "friend@example.test" || subject != "[AI draft] Hello" {
 			t.Errorf("to %v %v subject %q", to, err, subject)
 		}
 		norm := strings.NewReplacer("\r\n", "\n", "\r", "\n")
 		if strings.TrimRight(norm.Replace(body), "\n") != norm.Replace(bodies[i]) {
 			t.Errorf("body %q, want %q", body, bodies[i])
+		}
+	}
+}
+
+func TestDraftSubjectPrefix(t *testing.T) {
+	_, f, _, cs := draftSetup(t, "friend@example.test")
+	long := strings.Repeat("é", maxSubjectRunes)
+	cases := []struct{ in, want string }{
+		{"Hello", "[AI draft] Hello"},
+		{"[AI draft] Hello", "[AI draft] Hello"},
+		{"Re: [AI draft] Hello", "[AI draft] Re: [AI draft] Hello"},
+		{long, "[AI draft] " + long},
+	}
+	for _, c := range cases {
+		ok(t, cs, "create_draft", withArg("subject", c.in))
+	}
+	refused(t, cs, "create_draft", withArg("subject", long+"é"), errArgs)
+	got := f.contents(t, draftsName)
+	if len(got) != len(cases) {
+		t.Fatalf("%d drafts", len(got))
+	}
+	for i, d := range got {
+		h, _ := parseDraft(t, d.raw)
+		if subject, err := h.Subject(); err != nil || subject != cases[i].want {
+			t.Errorf("subject %q %v, want %q", subject, err, cases[i].want)
+		}
+		if h.Get("X-Thundergopher-Draft") != "1" {
+			t.Error("draft header is missing")
 		}
 	}
 }

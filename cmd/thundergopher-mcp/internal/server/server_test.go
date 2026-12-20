@@ -374,7 +374,7 @@ func TestCreateDraft(t *testing.T) {
 			id, _ := h.MessageID()
 			date, err := h.Date()
 			if len(from) != 1 || from[0].Address != testUser || len(to) != 2 || to[0].Address != "friend@example.test" ||
-				to[0].Name != "Friend" || subject != "Grüße" || !strings.HasSuffix(id, "@example.test") ||
+				to[0].Name != "Friend" || subject != "[AI draft] Grüße" || !strings.HasSuffix(id, "@example.test") ||
 				err != nil || time.Since(date) > time.Minute {
 				t.Errorf("headers: from %v to %v subject %q id %q date %v %v", from, to, subject, id, date, err)
 			}

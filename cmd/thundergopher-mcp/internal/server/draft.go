@@ -17,6 +17,8 @@ const (
 	maxToBytes      = 8 << 10
 	maxSubjectRunes = 500
 	maxDraftBytes   = 64 << 10
+	// draftPrefix makes the agent's drafts easy to spot in the drafts mailbox.
+	draftPrefix = "[AI draft]"
 )
 
 // hidden reports runes that have no place in a header value or an account
@@ -104,6 +106,9 @@ func buildDraft(from string, to []*mail.Address, subject, body string) ([]byte, 
 	}
 	h.SetAddressList("From", []*gomail.Address{{Address: sender.Address}})
 	h.SetAddressList("To", to)
+	if !strings.HasPrefix(subject, draftPrefix) {
+		subject = draftPrefix + " " + subject
+	}
 	h.SetSubject(subject)
 	h.Set("X-Thundergopher-Draft", "1")
 	h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
