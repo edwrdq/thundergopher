@@ -96,6 +96,8 @@ func walk(b *strings.Builder, n *html.Node, st textState) {
 			b.WriteString("\n\n")
 		case "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6":
 			b.WriteByte('\n')
+		case "td", "th":
+			b.WriteByte(' ')
 		}
 	}
 }

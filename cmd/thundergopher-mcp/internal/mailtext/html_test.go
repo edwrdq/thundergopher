@@ -188,3 +188,10 @@ func TestFromHTMLMisnested(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestFromHTMLTableCells(t *testing.T) {
+	in := "<table><tr><th>Item</th><th>Price</th></tr><tr><td>Tea</td><td>3</td></tr></table>"
+	if got, want := FromHTML(in), "Item Price\nTea 3"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
