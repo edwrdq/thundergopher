@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -299,8 +300,16 @@ func account(t testing.TB, addr string) config.Account {
 	return config.Account{Name: "Real Name", Email: testUser, IMAPHost: host, IMAPPort: n}
 }
 
+// grant allowlists the synthetic recipients the tests address.
 func grant(drafts bool) *config.MCPConfig {
-	return &config.MCPConfig{Accounts: []config.MCPAccount{{Email: testUser, Label: "work", Drafts: drafts}}}
+	recipients := []string{"friend@example.test", "other@example.test", "to@secretdomain.test"}
+	for i := range maxRecipients {
+		recipients = append(recipients, fmt.Sprintf("r%d@example.test", i))
+	}
+	return &config.MCPConfig{
+		Accounts:        []config.MCPAccount{{Email: testUser, Label: "work", Drafts: drafts}},
+		DraftRecipients: recipients,
+	}
 }
 
 func (e *env) save(a config.Account, m *config.MCPConfig) {

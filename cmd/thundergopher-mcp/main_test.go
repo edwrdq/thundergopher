@@ -51,7 +51,7 @@ func TestStdio(t *testing.T) {
 		}
 		defer cs.Close()
 		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "create_draft", Arguments: map[string]any{
-			"account": "test", "to": "b@example.test", "subject": "s", "body": "b",
+			"account": "test", "to": "a@example.test", "subject": "s", "body": "b",
 		}})
 		if err != nil {
 			t.Fatal(err)

@@ -56,6 +56,7 @@ const (
 	errDenied      toolError = "permission denied: this account or action is not available"
 	errRate        toolError = "rate limit reached; wait before calling again"
 	errArgs        toolError = "invalid arguments"
+	errRecipient   toolError = "a recipient is not allowed: drafts may be addressed only to the account's own address and addresses the user has allowlisted"
 	errTimeout     toolError = "the request timed out"
 	errConfig      toolError = "the configuration could not be read"
 	errCredentials toolError = "the account credentials are not available"

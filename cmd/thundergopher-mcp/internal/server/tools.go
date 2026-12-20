@@ -52,11 +52,11 @@ var tools = []tool{
 	},
 	{
 		name:   "create_draft",
-		desc:   "Save a plain-text draft in the account's drafts mailbox for the user to review." + untrustedNote,
+		desc:   "Save a plain-text draft in the account's drafts mailbox for the user to review. It may be addressed only to the account's own address and addresses the user has allowlisted." + untrustedNote,
 		access: accessDraft,
 		params: []param{
 			accountParam,
-			{name: "to", kind: "string", required: true, desc: "Recipient addresses, comma separated."},
+			{name: "to", kind: "string", required: true, desc: "Recipient addresses, comma separated. Only the account's own address and addresses the user has allowlisted are accepted; any other refuses the whole draft."},
 			{name: "subject", kind: "string", required: true, desc: "Subject line."},
 			{name: "body", kind: "string", required: true, desc: "Plain-text body."},
 		},
@@ -250,6 +250,9 @@ func (s *Server) createDraft(ctx context.Context, req *request) (string, int, er
 	to, ok := parseRecipients(req.strings["to"], subject, body)
 	if !ok {
 		return "", 0, errArgs
+	}
+	if !allowedRecipients(to, req.grant.Account.Email, req.grant.DraftRecipients) {
+		return "", 0, errRecipient
 	}
 	msg, err := buildDraft(req.grant.Account.Email, to, subject, body)
 	if err != nil {

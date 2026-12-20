@@ -18,6 +18,37 @@ const (
 	maxDraftBytes   = 64 << 10
 )
 
+// asciiLower folds A-Z only. Unicode folding would let other characters, such
+// as the Kelvin sign, pass for ASCII letters.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// allowedRecipients reports whether every recipient is the account's own
+// address or on the allowlist. Entries must be bare addresses and match
+// exactly, apart from ASCII case and surrounding space; others grant nothing.
+func allowedRecipients(to []*mail.Address, own string, allowlist []string) bool {
+	allowed := map[string]bool{}
+	for _, entry := range append([]string{own}, allowlist...) {
+		entry = strings.TrimSpace(entry)
+		if a, err := mail.ParseAddress(entry); err == nil && a.Address == entry {
+			allowed[asciiLower(entry)] = true
+		}
+	}
+	for _, a := range to {
+		if !allowed[asciiLower(a.Address)] {
+			return false
+		}
+	}
+	return true
+}
+
 // parseRecipients validates the draft arguments. It runs before any
 // credential or network access.
 func parseRecipients(to, subject, body string) ([]*mail.Address, bool) {
