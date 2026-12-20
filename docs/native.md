@@ -57,32 +57,39 @@ and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
 
 The reader draws plain text only. Until HTML is rendered inside the app, `b`
 writes the open message's HTML to a temporary page and runs `xdg-open` on it.
-Code: `native/screens/htmlview.go`.
+`b` is the `Native` entry in the one key table, `Keymap` in
+`native/screens/keymap.go`. Code: `native/screens/htmlview.go` (the page) and
+`native/screens/htmlview_store.go` (where the page is written and removed).
 
 It runs only on that key press: never on open, load, timer or restore. A
 message without HTML gets a status-line note and nothing is written. Presses
 within 1 s of the last one are ignored, so a held key opens one tab.
 
 The page is the sanitized `mail.Message.HTML` inside our own document. The
-sanitizer keeps remote image URLs, so the head (before any byte of the
-message) holds a Content-Security-Policy that allows only inline styles and
-`data:` images, plus `referrer: no-referrer` and DNS prefetch off. Remote
+first element in `<head>` is the Content-Security-Policy, so no byte of the
+message comes before it. The policy allows only inline styles and `data:`
+images. It also sets `referrer: no-referrer` and DNS prefetch off. Remote
 images, fonts, style sheets, frames, scripts, forms, connections, objects,
 media and `<base>` are blocked. So newsletters look broken where they rely on
 remote content, and there is no button to load it.
 
-What a meta CSP cannot do:
+Residual risks, which the policy and the sanitizer do not stop:
 
-- Stop navigation. Clicking a link in the page goes there, without the
-  confirm box the reader shows, and link text can differ from the address.
-  The site then learns your IP address and anything encoded in the link.
-- Bind the browser itself. Extensions can ignore or bypass it, and DNS
-  prefetch off is a request a browser may not honour.
-- `sandbox`, `frame-ancestors` and reporting are ignored in a meta tag.
-
-Relative links and image paths resolve against the temporary `file:` URL, so
-they do not work (relative images are blocked too). The browser history and
-recent-files lists may keep the file path (the title is just `mail`).
+- Meta refresh is not blocked by the policy, only by the sanitizer. In a
+  headless check (Zen, which is Firefox-based) a meta refresh reached a local server under
+  our policy. In the same check CSS `url()`, font, `@import`, image and iframe
+  requests were blocked (0 requests). A control page without the policy did
+  make them. The hostile fixtures are in `native/screens/htmlview_hostile_test.go`
+  (`TestHostileHTML`).
+- Clicking a link goes straight to the site, with no confirm box as in the
+  reader. Link text can differ from the address. The site then learns your IP
+  address and anything encoded in the link.
+- Relative links survive sanitizing. `href="/etc/passwd"` would open that local
+  file in the browser, and `//host/a` becomes a `file:` URL. Clicking them was
+  not tested.
+- Extensions can ignore or bypass the policy. DNS prefetch off is a request a
+  browser may not honour. `sandbox`, `frame-ancestors` and reporting are
+  ignored in a meta tag.
 
 The sanitizer writes the content of `<style>` without escaping. Markup put
 there stays CSS text to a browser; `TestSanitizedPageHasNoActiveTags` parses
@@ -91,19 +98,39 @@ form element comes out of hostile input.
 
 Files:
 
-- Folder `thundergopher-html-<uid>` in `$XDG_RUNTIME_DIR`, else in the system
-  temp directory. Mode 0700; if it is a symlink, someone else's or not 0700,
-  nothing is written. Files are 0600, named `p<pid>-<random>.html`.
-- The message is on disk unencrypted until the app exits.
-- Deleted on window close and on SIGINT, SIGTERM and SIGHUP. After a crash or
-  SIGKILL the next start deletes them (only in the folder it then uses). After
-  the app exits, reloading the browser tab fails.
-- A second running instance shares the folder and leaves the first one's files
-  alone: startup removes only files whose process is gone (checked in
-  `/proc`), exit removes only its own. A reused process id can delay removal.
-- Unverified: a sandboxed browser (Flatpak or Snap) may be unable to read
-  either location, since it has its own `/tmp` and runtime directory. Not
-  tested with any real browser.
+- The page folder is `thundergopher-html-<uid>` in the first of these that
+  qualifies: `$XDG_RUNTIME_DIR`, then `/run/user/<uid>`. Each base must be a
+  real directory (not a symlink), ours, mode 0700. Otherwise the folder is
+  `<user cache>/thundergopher/html`. The `html` folder must be 0700. An
+  existing `<cache>/thundergopher` may be 0755, but not group or world
+  writable.
+- Nothing is ever written to a shared temp directory. If no folder qualifies,
+  nothing is written and the status line says so. A folder with the wrong
+  owner, mode or type is refused, not repaired.
+- Files are 0600, named `p<pid>-<process start time>-<random>.html`. The name
+  holds nothing from the message.
+- The message is on disk unencrypted until the page is removed.
+- Removed when the window closes, and on SIGINT, SIGTERM and SIGHUP. Reloading
+  the browser tab after the app exits fails.
+- After SIGKILL or a crash the file stays until the next start. In the cache
+  folder it also stays across reboots. The startup sweep deletes pages of
+  instances that are gone, in every folder, including the old shared temp-dir
+  location.
+- A second running instance keeps its own files. Startup removes only files
+  whose process is gone (checked in `/proc`, by pid and start time), and exit
+  removes only its own. A reused process id does not keep an old page alive,
+  because the start time differs. Names from earlier builds
+  (`p<pid>-<random>.html`) are kept only while that pid is still a
+  thundergopher process.
+- Flatpak and Snap: from documentation only, neither was tested with a real
+  browser.
+  - A Flatpak browser whose desktop entry uses `--file-forwarding` gets the
+    file through the document portal
+    (https://man7.org/linux/man-pages/man1/flatpak-run.1.html,
+    https://docs.flatpak.org/en/latest/sandbox-permissions.html).
+  - A Snap browser probably cannot read any of these locations
+    (https://snapcraft.io/docs/reference/interfaces/home-interface/).
+  - No extra location was added, because none known is equally private.
 
 ## Linux build requirements
 

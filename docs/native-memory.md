@@ -379,3 +379,36 @@ outlines 18 MB, emoji bitmaps 10 MB). go-text copies these tables onto the Go
 heap and they stay for the session. This is the price of drawing CJK and emoji
 instead of boxes.
 
+## Mapped fonts: version and limits
+
+`native/fonts/mapped.go` (Linux only) points go-text's large font tables at a
+mapping of the font file. It reaches into go-text internals with reflect and
+unsafe, so go-text is pinned:
+
+- `github.com/go-text/typesetting` is pinned at v0.3.5
+  (`typesettingVersion` in `native/fonts/upgrade_test.go`). `TestTypesettingIsPinned`
+  fails if go.mod names another version.
+- `TestFontLayoutIsAsReviewed` fails when the fields of `font.Font` that can
+  reach a `[]byte` change. Its output lists the fields that are gone or new,
+  and points to the steps at the top of `upgrade_test.go`.
+
+Limits:
+
+- Only font files owned by root and not writable by group or others are
+  mapped (`rootOwned`). Other fonts, for example under the home directory,
+  stay on the heap and do not get the saving.
+- Replacing a font by rename is safe: the mapping keeps the old file.
+- Writing a font in place (needs root) silently changes the glyph data under
+  the parsed font.
+- Truncating a mapped font crashes the app with SIGBUS during text layout.
+  `debug.SetPanicOnFault` could recover only on the goroutine that set it. The
+  fault happens on the frame goroutine in the middle of layout, so it is not
+  recovered. The cases are in `native/fonts/mapped_fault_test.go`
+  (`TestTruncatingAMappedFont`, `TestOverwritingInPlaceChangesMappedBytes`,
+  `TestReplacingByRenameKeepsTheMapping`).
+- The CFF and CBDT savings are tested only where such fonts are installed.
+  `TestSystemFontTablesAreMapped` skips otherwise.
+- A sandbox that shows system fonts as not owned by root would lose the
+  saving. This is expected, and not tested.
+- Other platforms: `GOOS=windows` and `GOOS=darwin` `go vet` and `go build`
+  of `native/fonts` passed with CGO off. No tests were run there.

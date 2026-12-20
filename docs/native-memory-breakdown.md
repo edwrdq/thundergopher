@@ -225,8 +225,15 @@ Each half measured alone (a separate set of runs):
 | Mapped, free after each load | 73.3 (72.3-75.1) | 80.7 (78.2-81.1) |
 
 - One `Mapped, free once` run of the three did not reach the inbox. Its output
-  was empty and the cause is unknown. 11 later launches of the shipped build
-  all got through.
+  was empty. The same symptom reproduces when the window gets no frames (a
+  minimised or covered Wayland window): the memdrive driver gives up after
+  60 s and wrote the reason only to stderr. Whether that was the cause of
+  this run is not proven. The driver now writes `failed <reason>` to the
+  output file too. 11 later launches of the shipped build all got through.
+  A later check at 7360f4c: 17 of 20 real-account Wayland launches reached the
+  inbox and 3 got no frames. On XWayland 20 of 20 real and 100 of 100 demo
+  launches (50 of them `-race`) reached it. 100 demo launches of the shipped
+  build (50 of them `-race`) stayed up with empty stderr.
 - The free took about 1 ms on the loader goroutine. The longest GC pause seen
   was 0.25 ms.
 - Emoji and CJK look the same: the `compose-unicode` gallery PNG is byte
@@ -235,9 +242,8 @@ Each half measured alone (a separate set of runs):
   background (demo mode). Each font is parsed twice.
 - Font pages that another program also maps are not counted in USS. On the real
   account the app had no private font file pages; demo mode showed about 2 MB.
-- This relies on go-text keeping slices into its table buffers. The size test in
-  `mapped_test.go` should fail if an upgrade changes that. Truncating a font
-  file in place while the app runs would crash it.
+- The mapping depends on go-text internals and on font files staying
+  unchanged. See "Mapped fonts: version and limits" in `native-memory.md`.
 
 Options not taken (demo mode and parse sizes, not real-account runs):
 monochrome emoji (costs more than the mapped colour font and covers fewer

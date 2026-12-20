@@ -45,6 +45,11 @@ Each item is marked with one of two labels:
 6. The `-scale` flag only applies to `-png` renders. Do not use it for
    HiDPI checks. Set the display scale in your desktop settings instead.
 
+7. The memory driver (`-tags novulkan,memdrive`, see `docs/native-memory.md`) needs a
+   visible window. A covered or minimised Wayland window gets no frames, and the
+   driver gives up after 60 s. It then writes `failed no frame for 60 s; keep the window visible` to its
+   output file (or stderr). Keep the window visible while it runs.
+
 Keys used below come from `native/screens/keymap.go`. Press `?` at any time
 to see the full key list in the app.
 
@@ -431,17 +436,29 @@ image.
 - [ ] In the browser page from a demo HTML mail, click its link. Expected: the browser goes to the address directly. The
   app's **open this link in your browser?** bar does not appear. Marker:
   **not verifiable automatically**.
-- [ ] Press `b` on a demo HTML message, then close the window. Expected: no
-  `p<pid>-*.html` file is left in the folder below. The folder is
-  `$XDG_RUNTIME_DIR/thundergopher-html-<uid>` (for example
-  `/run/user/1000/thundergopher-html-1000`). If `$XDG_RUNTIME_DIR` is not set, it
-  is `thundergopher-html-<uid>` in the system temp directory (`$TMPDIR`, or
-  `/tmp`). While the window is open, the file is there with mode `0600`. Marker:
-  **has automated test (check feel only)**: `TestPageCleanup` and
-  `TestPageFilePermissionsAndName` in `native/screens/htmlview_test.go`. The
-  real window close is **not verifiable automatically**.
+- [ ] Press `b` on a demo HTML message. Expected: the file is in the page
+  folder, named `p<pid>-<start time>-<random>.html`, with mode `0600` (check
+  with `ls -l` and `stat -c %a`). The folder is the first of these that
+  qualifies: `$XDG_RUNTIME_DIR/thundergopher-html-<uid>` (for example
+  `/run/user/1000/thundergopher-html-1000`), else
+  `/run/user/<uid>/thundergopher-html-<uid>`, else
+  `$XDG_CACHE_HOME/thundergopher/html` (or `~/.cache/thundergopher/html`). The
+  system temp directory is never used. Marker: **has automated test (check feel
+  only)**: `TestPageFilePermissionsAndName` in `native/screens/htmlview_test.go`.
+- [ ] Press `b`, then close the window. Expected: the file from the step above
+  is gone. Marker: **not verifiable automatically** (a real window close).
+  `TestPageCleanup` in `native/screens/htmlview_test.go` covers the cleanup
+  logic.
+- [ ] Start the app and press `b`. Find its pid (`pgrep -f thundergopher-native`)
+  and run `kill <pid>` (SIGTERM). Expected: the process exits and its page file
+  is gone. Marker: **has automated test (check feel only)**:
+  `TestPageRemovedOnSignal` in `native/screens/htmlview_signal_test.go`.
+- [ ] Start the app and press `b`. Run `kill -9 <pid>`. Expected: the page
+  file stays. Start the app again (no `b`). Expected: the old file is gone.
+  Marker: **has automated test (check feel only)**: `TestPageSweptAfterKill` in
+  `native/screens/htmlview_signal_test.go`.
 - [ ] Note whether a Flatpak or Snap browser can open the page. Its sandbox may
-  not see the temporary folder. Record the browser name, the install type, and
+  not see the page folder. Record the browser name, the install type, and
   what you see. Expected: unknown. Marker: **not verifiable automatically**.
   `docs/native.md` says this is unverified.
 
@@ -481,6 +498,61 @@ field). Keys are from `native/screens/selectkeys_test.go` and
   Marker: **has automated test (check feel only)**: `TestShiftKeysNeedBodyFocus`
   in `native/screens/selectkeys_test.go`.
 
+## 17. Reader scroll and caret keys
+
+Open a long message, and click in its body so the body has focus. These keys
+are from `native/screens/readernav_test.go` and `native/screens/body.go`.
+
+- [ ] Press `Down`, then `Up`. Expected: the message scrolls one line each
+  way. A selection on screen stays. Marker: **has automated test (check feel
+  only)**: `TestArrowsAndPagesScroll` in `native/screens/readernav_test.go`.
+- [ ] Press `PageDown`, then `PageUp`. Expected: the message scrolls about one
+  screen each way. Marker: **has automated test (check feel only)**:
+  `TestArrowsAndPagesScroll` in `native/screens/readernav_test.go`.
+- [ ] With a selection on screen, press `Left` or `Right` (no shift).
+  Expected: the selection collapses. No caret is drawn. Marker: **has automated
+  test (check feel only)**: `TestArrowsMoveTheCaret` in
+  `native/screens/readernav_test.go`.
+- [ ] Open the **Subject** field of compose, or the search field, and press
+  `Up`, `Down`, `PageUp` or `PageDown`. Expected: the field handles the key, and
+  the message body does not scroll. Marker: **has automated test (check feel
+  only)**: `TestScrollKeysNeedBodyFocus` in `native/screens/readernav_test.go`.
+
+## 18. Font replaced while the app runs
+
+Only a font that the app maps is affected: a font file owned by root and not
+writable by group or others (for example a CJK or emoji font from a system
+package). Other fonts stay on the heap. This step is only meaningful with such a
+font.
+
+- [ ] While the app shows text that uses that font (CJK or colour emoji, for
+  example CJK and emoji pasted into a compose body), replace the font file by
+  rename, as a package update does (as root: copy the new file to a temporary
+  name next to it, then `mv` it over the old one). Expected: the app keeps
+  drawing text. Marker: **not verifiable automatically**. The mechanism is
+  covered by `TestReplacingByRenameKeepsTheMapping` in
+  `native/fonts/mapped_fault_test.go` (a test that exists; not run for this
+  checklist).
+- [ ] Do not overwrite or truncate a system font while the app runs. Writing in
+  place changes the glyphs under the app, and truncating it crashes the app with
+  SIGBUS. Marker: **not verifiable automatically**. Do not do this on a machine
+  you use. The cases are in `native/fonts/mapped_fault_test.go`
+  (`TestOverwritingInPlaceChangesMappedBytes`, `TestTruncatingAMappedFont`).
+
+## 19. Compose from the folders panel
+
+- [ ] Click the `+ compose` row at the top of the folders panel. Expected:
+  compose opens in the reader column, labelled `compose`. Nothing is sent.
+  Marker: **has automated test (check feel only)**:
+  `TestComposeEntryOnlyOpensCompose` in `native/screens/keymap_test.go`.
+- [ ] Click the folders panel (on a mailbox or in its empty area), then press
+  `c`. Expected: compose opens. Marker: **has automated test (check feel only)**:
+  `TestComposeKeyAfterFoldersClick` in `native/screens/keymap_test.go`.
+- [ ] Type some text in compose, then click `+ compose` in the folders panel.
+  Expected: the draft stays, and no discard question appears. Marker: **has
+  automated test (check feel only)**: `TestComposeEntryKeepsADirtyDraft` in
+  `native/screens/keymap_test.go`.
+
 ## Tests cited
 
 These test names were found by reading the `*_test.go` files in the repo.
@@ -513,6 +585,13 @@ They were not run for this checklist.
   `TestWholeBodyEndMarkerIsDisplayed`
 - `native/screens/htmlview_test.go`: `TestPageCSPAndHead`, `TestPageFilePermissionsAndName`,
   `TestPageCleanup`, `TestHTMLOnlyOnKey`, `TestHTMLKeyOpensPage`
+- `native/screens/htmlview_signal_test.go`: `TestPageRemovedOnSignal`, `TestPageSweptAfterKill`
+- `native/screens/readernav_test.go`: `TestArrowsAndPagesScroll`, `TestArrowsMoveTheCaret`, `TestScrollKeysNeedBodyFocus`
+- `native/screens/keymap_test.go` (compose entry): `TestComposeEntryOnlyOpensCompose`, `TestComposeKeyAfterFoldersClick`,
+  `TestComposeEntryKeepsADirtyDraft`
+- `native/fonts/mapped_fault_test.go`: `TestReplacingByRenameKeepsTheMapping`, `TestOverwritingInPlaceChangesMappedBytes`,
+  `TestTruncatingAMappedFont`
+- `cmd/thundergopher-native/memdrive_test.go`: `TestDriveReportsNoFrame`
 - `native/screens/selectkeys_test.go`: `TestShiftArrowsByClusterAndWord`, `TestShiftUpDownKeepsTheColumn`,
   `TestHomeEnd`, `TestHomeEndOnWrappedLines`, `TestShiftKeysCrossChunks`, `TestShiftKeysNeedBodyFocus`
 

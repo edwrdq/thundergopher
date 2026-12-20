@@ -86,8 +86,12 @@ Confirm flow, as in `Compose.tsx`:
 
 - Opens in the reader column. Panel label `compose`, `compose — reply`, or
   `confirm send`. Keys: `c` new, `r` reply (only from Normal mode; the key code
-  is in `App.handleKeys`/`onKey`, kept together so the full keymap can move).
+  comes from the `Keymap` table in `native/screens/keymap.go`, dispatched by
+  `App.handleKeys` in `native/screens/keys.go`).
   While composing, j/k, Enter and `/` do nothing behind the draft.
+- The folders panel has a `+ compose` entry above the mailboxes
+  (`native/screens/folders.go`; `TestComposeEntryOnlyOpensCompose`). With a
+  dirty draft open, clicking it keeps the draft (no discard question).
 - From: `ui.Picker` over accounts, `Name <email>`. Default is the active
   account, the first one in all-accounts mode. A reply defaults to the account
   the message is in (see deviations).
@@ -138,8 +142,7 @@ vetoed, so a killed process or `SIGTERM` loses the draft. No drafts are stored.
   clipped.
 - Navigation while composing is blocked rather than discarding silently.
 - No "sent" panel step: compose closes at once and the status segment says it.
-- Not done: the folders-panel "compose" entry (only `c`), drafts, attachments,
-  Bcc, the full keymap.
+- Not done: drafts, attachments, Bcc.
 
 ## Fixes found on the way
 
@@ -193,8 +196,7 @@ a headless context (layout and event handling, no GPU painting).
 - The window close veto is untested in a real window.
 - The body fills the panel, so on a very short window the actions can be
   clipped; there is no outer scroll.
-- Compose has no entry in the folders panel (only `c` and `r`), no drafts, no
-  attachments, no Bcc.
+- Compose has no drafts, no attachments, no Bcc.
 - The Wails UI and `core/core.go` comments are not updated for the new
   `Cc`/`Sender` path.
 
