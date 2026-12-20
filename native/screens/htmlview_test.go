@@ -102,13 +102,17 @@ func TestPageCSPAndHead(t *testing.T) {
 	if pageCSP != csp {
 		t.Fatalf("CSP changed: %q", pageCSP)
 	}
-	want := "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">" +
+	want := "<!DOCTYPE html>\n<html><head>" +
 		"<meta http-equiv=\"Content-Security-Policy\" content=\"" + csp + "\">" +
+		"<meta charset=\"utf-8\">" +
 		"<meta name=\"referrer\" content=\"no-referrer\">" +
 		"<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">" +
 		"<title>mail</title></head><body>\nBODY\n</body></html>\n"
 	if got := wrapPage("BODY"); got != want {
 		t.Fatalf("page:\n%s", got)
+	}
+	if i := strings.Index(want, `<meta charset="utf-8">`); i+len(`<meta charset="utf-8">`) > 1024 {
+		t.Fatal("charset is past the first 1024 bytes")
 	}
 }
 

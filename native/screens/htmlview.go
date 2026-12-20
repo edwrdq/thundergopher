@@ -19,12 +19,14 @@ const pageCSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
 	"child-src 'none'; worker-src 'none'; object-src 'none'; media-src 'none'; " +
 	"manifest-src 'none'; base-uri 'none'; form-action 'none'"
 
-// pageHead is everything before the message. It is a constant: no byte of the
-// message comes before the policy, so the message cannot comment it out or
-// get ahead of it. The title is fixed (it lands in the browser history).
+// pageHead is everything before the message. It is a constant: the policy is
+// the first element of the document and no byte of the message comes before
+// it, so the message cannot comment it out or get ahead of it. The charset
+// declaration stays within the first 1024 bytes. The title is fixed (it lands
+// in the browser history).
 const pageHead = "<!DOCTYPE html>\n<html><head>" +
-	`<meta charset="utf-8">` +
 	`<meta http-equiv="Content-Security-Policy" content="` + pageCSP + `">` +
+	`<meta charset="utf-8">` +
 	`<meta name="referrer" content="no-referrer">` +
 	`<meta http-equiv="x-dns-prefetch-control" content="off">` +
 	"<title>mail</title></head><body>\n"
