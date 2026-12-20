@@ -11,6 +11,8 @@ import (
 
 	tfont "github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
+	"github.com/go-text/typesetting/fontscan"
+	"github.com/go-text/typesetting/language"
 	"golang.org/x/image/font/gofont/gomono"
 )
 
@@ -20,6 +22,13 @@ func liveHeap() int64 {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	return int64(m.HeapAlloc)
+}
+
+// allowAnyFile lets the test map files it owns.
+func allowAnyFile(t testing.TB) {
+	old := mayMap
+	mayMap = func(os.FileInfo) bool { return true }
+	t.Cleanup(func() { mayMap = old })
 }
 
 // parse loads face 0 of path with rebase applied, keeping the reads visible.
@@ -57,6 +66,7 @@ func sameGlyphs(t *testing.T, want, got *tfont.Font, runes []rune) {
 }
 
 func TestMappedTrueTypeGlyphsAreUnchanged(t *testing.T) {
+	allowAnyFile(t)
 	path := filepath.Join(t.TempDir(), "gomono.ttf")
 	if err := os.WriteFile(path, gomono.TTF, 0o600); err != nil {
 		t.Fatal(err)
@@ -78,6 +88,7 @@ func TestMappedTrueTypeGlyphsAreUnchanged(t *testing.T) {
 }
 
 func TestChangedBufferIsNotRebased(t *testing.T) {
+	allowAnyFile(t)
 	path := filepath.Join(t.TempDir(), "gomono.ttf")
 	if err := os.WriteFile(path, gomono.TTF, 0o600); err != nil {
 		t.Fatal(err)
@@ -95,8 +106,13 @@ func TestChangedBufferIsNotRebased(t *testing.T) {
 	}
 }
 
+// This is the only test of CFF outlines (CJK) and CBDT bitmaps (colour emoji):
+// gomono has neither, so without such fonts installed their saving is not
+// checked, only the field list in upgrade_test.go.
+//
 // The system CJK and emoji fonts must draw the same glyphs from the mapping as
-// from the heap, and keep much less on the heap. Skipped without the fonts.
+// from the heap, and keep much less on the heap. Skipped without the fonts, or
+// if they are not root's (then they are deliberately not mapped).
 func TestSystemFontTablesAreMapped(t *testing.T) {
 	for _, c := range []struct {
 		emoji  bool
@@ -112,6 +128,11 @@ func TestSystemFontTablesAreMapped(t *testing.T) {
 			t.Logf("no system font for %U", r)
 			continue
 		}
+		path := fontFile(t, r, c.emoji).File
+		if info, err := os.Stat(path); err != nil || !rootOwned(info) {
+			t.Logf("%s: %s may be changed in place, not mapped", family, path)
+			continue
+		}
 		resolve := systemResolver(false)
 		before := liveHeap()
 		mapped, _, ok := resolve(r, c.emoji)
@@ -120,7 +141,13 @@ func TestSystemFontTablesAreMapped(t *testing.T) {
 		}
 		// The resolver keeps what it loaded, so this is what the font costs.
 		used := liveHeap() - before
-		t.Logf("%s: %d KB live", family, used>>10)
+		mappings.Lock()
+		_, isMapped := mappings.m[path]
+		mappings.Unlock()
+		if !isMapped {
+			t.Errorf("%s: %s was not mapped", family, path)
+		}
+		t.Logf("%s: %s mapped, %d KB live", family, path, used>>10)
 		if used > c.atMost<<20 {
 			t.Errorf("%s keeps %d MB on the heap, want at most %d", family, used>>20, c.atMost)
 		}
@@ -130,6 +157,31 @@ func TestSystemFontTablesAreMapped(t *testing.T) {
 		}
 		runtime.KeepAlive(resolve)
 	}
+}
+
+// fontFile returns where the system resolver finds its font for r.
+func fontFile(t *testing.T, r rune, emoji bool) fontscan.Location {
+	t.Helper()
+	fm := fontscan.NewFontMap(quietLogger{})
+	dir, _ := os.UserCacheDir()
+	if err := fm.UseSystemFonts(dir); err != nil {
+		t.Skip(err)
+	}
+	families := []string{"monospace", "sans-serif"}
+	if emoji {
+		families = append([]string{"emoji"}, families...)
+	}
+	fm.SetScript(language.LookupScript(r))
+	for _, family := range families {
+		fm.SetQuery(fontscan.Query{Families: []string{family}})
+		if face := fm.ResolveFace(r); face != nil {
+			if _, ok := face.Font.NominalGlyph(r); ok {
+				return fm.FontLocation(face.Font)
+			}
+		}
+	}
+	t.Skipf("no system font for %U", r)
+	return fontscan.Location{}
 }
 
 func TestDefaultOptionsFreeAfterLoading(t *testing.T) {

@@ -12,6 +12,17 @@ package fonts
 // buffer is pointed at the same bytes of a mapping of the file. The buffers
 // become garbage, and only the pages of glyphs that are drawn become resident,
 // as clean file pages the kernel can drop again.
+//
+// The price is that the font now depends on the file. Replacing it by rename
+// (as package managers do) is harmless: the mapping keeps the old inode. But
+// writing into it in place (cp over it) changes the bytes under the parsed
+// font, and truncating it makes the next glyph drawn from a lost page a SIGBUS
+// on the goroutine that shapes or paints. That cannot sensibly be recovered
+// from in the middle of a frame, so it is prevented: only files that the user
+// running the app cannot write are mapped (see rootOwned), and any other font
+// stays on the heap.
+//
+// Upgrading go-text: see upgrade_test.go.
 
 import (
 	"bytes"
@@ -63,6 +74,20 @@ type mapping struct {
 	info os.FileInfo
 }
 
+// mayMap decides from the open file whether it may be mapped. It is a variable
+// so that tests, which do not run as root, can map their own files.
+var mayMap = rootOwned
+
+// rootOwned reports whether info is a regular file owned by root that neither
+// its group nor others can write (with a POSIX ACL the group bits are the ACL
+// mask, so a named writer is refused too). The directory does not matter:
+// whoever can write it can rename or delete the file, which leaves a mapping
+// intact, but cannot change its contents.
+func rootOwned(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode().IsRegular() && st.Uid == 0 && info.Mode().Perm()&0o022 == 0
+}
+
 // mapFile maps f, reusing an earlier mapping of the same file. The mapping is
 // private and writable so that a write through one of the slices (go-text does
 // none) would copy the page instead of crashing.
@@ -70,6 +95,9 @@ func mapFile(f *os.File, path string) ([]byte, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
+	}
+	if !mayMap(info) {
+		return nil, fmt.Errorf("fonts: %s can be changed in place, not mapping it", path)
 	}
 	mappings.Lock()
 	defer mappings.Unlock()
@@ -93,7 +121,7 @@ func mapFile(f *os.File, path string) ([]byte, error) {
 }
 
 // loadMapped loads face index of the font file at path with its large tables
-// backed by the file.
+// backed by the file, if the file may be mapped, and on the heap if not.
 func loadMapped(path string, index int) (*tfont.Font, error) {
 	file, err := os.Open(path)
 	if err != nil {
