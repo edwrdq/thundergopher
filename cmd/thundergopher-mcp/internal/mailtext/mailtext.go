@@ -7,16 +7,13 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
-	"html"
 	"io"
 	"mime/quotedprintable"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/emersion/go-message/charset"
-	"github.com/microcosm-cc/bluemonday"
 )
 
 // Decode undoes the transfer encoding and converts to UTF-8. The input may be
@@ -55,35 +52,6 @@ func toUTF8(b []byte, cs string) string {
 		}
 	}
 	return strings.ToValidUTF8(string(b), "\uFFFD")
-}
-
-var (
-	reDropBlocks = regexp.MustCompile(`(?is)<(style|script|head)\b[^>]*>.*?</(?:style|script|head)\s*>`)
-	reComments   = regexp.MustCompile(`(?s)<!--.*?-->`)
-	reBreaks     = regexp.MustCompile(`(?i)<br\b[^>]*>|</(?:div|tr|li|h[1-6])\s*>`)
-	reParaEnd    = regexp.MustCompile(`(?i)</p\s*>`)
-	reLiOpen     = regexp.MustCompile(`(?i)<li\b[^>]*>`)
-	reSpaces     = regexp.MustCompile(`[ \t\x{00a0}]+`)
-	reNLPad      = regexp.MustCompile(` ?\n ?`)
-	reNewlines   = regexp.MustCompile(`\n{3,}`)
-	strip        = bluemonday.StrictPolicy()
-)
-
-// FromHTML reduces HTML to its text. Link and image addresses are dropped and
-// nothing is fetched.
-func FromHTML(s string) string {
-	s = reDropBlocks.ReplaceAllString(s, "")
-	s = reComments.ReplaceAllString(s, "")
-	s = reLiOpen.ReplaceAllString(s, "- ")
-	s = reParaEnd.ReplaceAllString(s, "\n\n")
-	s = reBreaks.ReplaceAllString(s, "\n")
-	s = strip.Sanitize(s)
-	s = html.UnescapeString(s)
-	s = strings.ReplaceAll(s, "\r", "")
-	s = reSpaces.ReplaceAllString(s, " ")
-	s = reNLPad.ReplaceAllString(s, "\n")
-	s = reNewlines.ReplaceAllString(s, "\n\n")
-	return strings.TrimSpace(s)
 }
 
 // invisible reports runes that hide or reorder text: controls, format runes
