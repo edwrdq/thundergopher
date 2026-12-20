@@ -49,6 +49,12 @@ Take a moment to familiarize yourself with your project structure:
 - `app.go`: Define your application structure and methods here
 - `wails.json`: Configuration file for your Wails project
 
+## MCP server
+
+`cmd/thundergopher-mcp` is an MCP server that lets an AI agent read INBOX
+and save drafts for the accounts you allow. It is off by default. See
+[docs/mcp.md](docs/mcp.md) for setup, limits and the threat model.
+
 ## Next Steps
 
 1. Modify the frontend in the `frontend/` directory to create your desired UI.
