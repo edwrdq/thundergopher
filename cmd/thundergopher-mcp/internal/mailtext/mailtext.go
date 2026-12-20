@@ -55,9 +55,11 @@ func toUTF8(b []byte, cs string) string {
 }
 
 // invisible reports runes that hide or reorder text: controls, format runes
-// (bidi, zero width, tag characters) and the supplementary variation selectors.
+// (bidi, zero width, tag characters), variation selectors and the other
+// default-ignorable code points (fillers, grapheme joiner, the tag block).
 func invisible(r rune) bool {
-	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || (r >= 0xE0000 && r <= 0xE0FFF)
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf,
+		unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // Body cleans a message body, keeping newlines and tabs, and caps it at max
