@@ -40,14 +40,14 @@ func attr(n *html.Node, key string) (string, bool) {
 	return "", false
 }
 
-// bothPaths runs check on the page made from the raw input, and on the page
-// made from the same input after mail.Open's sanitizer.
+// bothPaths runs check on the page made from the input directly, and on the
+// page made from what mail.Open returns for it, which is what the app does.
 func bothPaths(t *testing.T, bodies []string, check func(t *testing.T, i int, page string)) {
 	t.Helper()
-	cleaned := openSanitized(t, bodies)
+	opened := openBodies(t, bodies)
 	for i := range bodies {
 		check(t, i, wrapPage(bodies[i]))
-		check(t, i, wrapPage(cleaned[i]))
+		check(t, i, wrapPage(opened[i]))
 	}
 }
 
@@ -171,45 +171,82 @@ func TestPageStripsBaseFormLink(t *testing.T) {
 	})
 }
 
-// CSS is left as written; the policy is what makes @import and url() inert, so
-// this checks that no directive allows a fetch and the CSS stays CSS. Whether a
-// browser obeys the policy needs a browser.
-func TestPageCSSInert(t *testing.T) {
+// The policy lets nothing load: images only from data:, and inline style only
+// as attributes.
+func TestPageCSPAllowsNoSource(t *testing.T) {
+	got := map[string]string{}
 	for _, d := range strings.Split(pageCSP, "; ") {
+		name, sources, _ := strings.Cut(d, " ")
+		if _, ok := got[name]; ok {
+			t.Errorf("directive twice: %s", name)
+		}
+		got[name] = sources
 		switch d {
-		case "img-src data:", "style-src 'unsafe-inline'":
+		case "img-src data:", "style-src-attr 'unsafe-inline'":
 		default:
-			if !strings.HasSuffix(d, " 'none'") {
+			if sources != "'none'" {
 				t.Errorf("directive allows a source: %q", d)
 			}
 		}
 	}
-	for _, d := range []string{"default-src", "img-src", "style-src", "font-src"} {
-		if !strings.Contains(pageCSP, d+" ") {
+	for _, d := range []string{"default-src", "img-src", "style-src", "style-src-attr", "font-src",
+		"script-src", "connect-src", "frame-src", "form-action", "base-uri"} {
+		if got[d] == "" {
 			t.Errorf("missing %s", d)
 		}
 	}
-	page := wrapPage(`<style>@import "http://x.invalid/i.css"; a{background:url(//x.invalid/b)} b::after{content:"</p><meta>"}</style><p style="background:url(/etc/passwd)">p</p>`)
-	for _, n := range pageElements(t, page) {
-		switch n.Data {
-		case "style", "p":
-		default:
-			t.Errorf("CSS became <%s>: %s", n.Data, page)
+	for _, bad := range []string{"http", "*", "'self'", "unsafe-eval", "unsafe-hashes", "blob:"} {
+		if strings.Contains(pageCSP, bad) {
+			t.Errorf("CSP has %s", bad)
 		}
-	}
-	if !strings.Contains(page, `content:"\3C /p>\3C meta>"`) {
-		t.Errorf("< not escaped in CSS: %s", page)
 	}
 }
 
 // What a message is for has to come through.
 func TestPageKeepsContent(t *testing.T) {
-	const in = `<style>p > a{color:red}</style><table width="10"><tr><td style="color:red">A &amp; &lt;b&gt;<br/><img src="data:image/png;base64,AA==" alt="i"></td></tr></table>`
-	const want = `<style>p > a{color:red}</style><table width="10"><tr><td style="color:red">A &amp; &lt;b&gt;<br><img src="data:image/png;base64,AA==" alt="i"></td></tr></table>`
+	const in = `<style>p > a{color:red}</style><table width="10" id="i" class="c"><tr><td style="color:red">A &amp; &lt;b&gt;<br/><img src="data:image/png;base64,AA==" alt="i"></td></tr></table>`
+	const want = `<table width="10"><tr><td style="color:red">A &amp; &lt;b&gt;<br><img src="data:image/png;base64,AA==" alt="i"></td></tr></table>`
 	if got := cleanPage(in); got != want {
 		t.Errorf("got %s", got)
 	}
-	if got := cleanPage("<style>a{}"); got != "<style>a{}</style>" {
-		t.Errorf("unclosed style: %s", got)
+}
+
+func TestPageElements(t *testing.T) {
+	cases := [][2]string{
+		{`<style>a{}`, ``},
+		{`<style/>a{}</style>after`, `after`},
+		{`<script/>x</script>after`, `after`},
+		{`<title>t</title><head><meta name=x></head>after`, `after`},
+		{`<svg/>after`, `after`},
+		{`<math />after`, `after`},
+		{`<svg><svg></svg>hidden</svg>after`, `after`},
+		{`<svg><svg/>hidden</svg>after`, `after`},
+		{`<svg><style></svg>after`, `after`},
+		{`<svg><title/></svg>after`, `after`},
+		{`<math><script>x</math>after`, `after`},
+		{`<template/>hidden</template>after`, `after`},
+		{`<template><template></template><p>hidden</p></template>after`, `after`},
+		{`<select><option>hidden</select>after`, `after`},
+		{`<select><option>hidden<select>after`, `after`},
+		{`<textarea></p></textarea>after`, `after`},
+		{`<iframe><p>x</p></iframe><noembed>x</noembed><noframes>x</noframes>after`, `after`},
+		{`<object><param><object></object>x</object>after`, `after`},
+		{`</svg></template></style>after`, `after`},
+		{`<form><label>name</label><input value=v><button>go</button></form>`, `namego`},
+		{`<custom-tag onclick=x>kept</custom-tag>`, `kept`},
+		{`<body bgcolor="#ffffff" style="margin:0" onload=x><p>a</p></body>b</html>`, `<div bgcolor="#ffffff" style="margin:0"><p>a</p>b`},
+		{`</body><body><body>a`, `<div>a`},
+		{`<a href="https://example.test/" href="javascript:x" name=n download>l</a>`, `<a href="https://example.test/" rel="noopener noreferrer">l</a>`},
+		{`<area href="https://example.test/"><map name=m>x</map>`, `x`},
+		{`<font color="#ff0000" size="+2" face="x">f</font>`, `<font color="#ff0000" size="+2">f</font>`},
+		{`<p color=red size=1 alt=a title="&quot;<t>" dir=RTL lang=en-GB>p</p>`, `<p title="&#34;&lt;t&gt;" dir="RTL" lang="en-GB">p</p>`},
+		{`<td width="100%" height="20px" align=center valign=top colspan=2 rowspan="3" nowrap>`, `<td width="100%" height="20px" align="center" valign="top" colspan="2" rowspan="3">`},
+		{`<table width="-1" height="1e9" border="x" cellpadding="99999" bgcolor="url(x)" align="a b">`, `<table>`},
+		{`<img src="data:image/svg+xml;base64,AA=="><img src="data:image/png,<x>"><img src="cid:a"><img src="DATA:IMAGE/GIF;BASE64,R0lG ODlh">`, `<img><img><img><img src="DATA:IMAGE/GIF;BASE64,R0lGODlh">`},
+	}
+	for _, c := range cases {
+		if got := cleanPage(c[0]); got != c[1] {
+			t.Errorf("%q: got %q, want %q", c[0], got, c[1])
+		}
 	}
 }

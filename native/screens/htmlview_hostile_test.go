@@ -18,8 +18,8 @@ const (
 // escaped is hostileRefresh written as entities.
 var escapedRefresh = strings.NewReplacer("<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(hostileRefresh)
 
-// Every case goes through the real sanitizer, then the finished page is parsed
-// as a browser would and checked for what became a live element.
+// Every case goes through the real mail.Open, then the page made from its raw
+// HTML is parsed as a browser would and checked for what became live.
 func TestHostileHTML(t *testing.T) {
 	type tc struct{ name, charset, body string }
 	body := func(name, b string) tc { return tc{name, "utf-8", b} }
@@ -68,9 +68,47 @@ func TestHostileHTML(t *testing.T) {
 	for i, c := range cases {
 		raws[i] = htmlMessage(c.charset, c.body)
 	}
-	cleaned := openRaw(t, raws)
+	opened := openRaw(t, raws)
 	for i, c := range cases {
-		t.Run(c.name, func(t *testing.T) { checkPage(t, wrapPage(cleaned[i])) })
+		t.Run(c.name, func(t *testing.T) { checkPage(t, wrapPage(opened[i])) })
+	}
+}
+
+// The page's own list, written out again so that a change to the sanitizer's
+// is noticed.
+var (
+	pageTags = wordSet("html head title meta body a abbr acronym address article aside b bdi bdo " +
+		"big blockquote br caption center cite code col colgroup dd del dfn div dl dt em " +
+		"figcaption figure font footer h1 h2 h3 h4 h5 h6 header hr i img ins kbd li main mark " +
+		"nav ol p pre q s samp section small span strike strong sub sup table tbody td tfoot th " +
+		"thead time tr tt u ul var wbr")
+	pageAttrs = wordSet("style width height align valign bgcolor cellpadding cellspacing border " +
+		"colspan rowspan color size alt title dir lang href src rel")
+)
+
+// checkAllowed rejects any element, attribute or style declaration that is not
+// on the list.
+func checkAllowed(t *testing.T, n *html.Node) {
+	t.Helper()
+	if !pageTags[n.Data] || n.Namespace != "" {
+		t.Errorf("element <%s> %q", n.Data, n.Namespace)
+	}
+	if n.Data == "meta" { // ours; compared as a whole by checkPage
+		return
+	}
+	for _, a := range n.Attr {
+		switch {
+		case !pageAttrs[a.Key] || a.Namespace != "":
+			t.Errorf("attribute %s on <%s>", a.Key, n.Data)
+		case a.Key == "style":
+			checkStyle(t, a.Val)
+		case a.Key == "src" && !strings.HasPrefix(strings.ToLower(a.Val), "data:image/"):
+			t.Errorf("src %q", a.Val)
+		case a.Key == "href":
+			if _, ok := absoluteLink(a.Val); !ok {
+				t.Errorf("href %q", a.Val)
+			}
+		}
 	}
 }
 
@@ -99,6 +137,7 @@ func checkPage(t *testing.T, page string) {
 		var walk func(n *html.Node)
 		walk = func(n *html.Node) {
 			if n.Type == html.ElementNode {
+				checkAllowed(t, n)
 				var attrs []string
 				for _, a := range n.Attr {
 					attrs = append(attrs, a.Key+"="+a.Val)
@@ -116,7 +155,7 @@ func checkPage(t *testing.T, page string) {
 					head = n
 				case "meta":
 					metas = append(metas, strings.Join(attrs, " "))
-				case "base", "link", "script", "iframe", "frame", "frameset", "form", "object", "embed", "applet", "svg", "math":
+				case "style", "base", "link", "script", "iframe", "frame", "frameset", "form", "object", "embed", "applet", "svg", "math":
 					t.Errorf("live <%s>", n.Data)
 				}
 			}

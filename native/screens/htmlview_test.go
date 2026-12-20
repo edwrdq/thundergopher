@@ -98,7 +98,7 @@ func mustMode(t *testing.T, path string, want os.FileMode) {
 }
 
 func TestPageCSPAndHead(t *testing.T) {
-	const csp = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; script-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; media-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'"
+	const csp = "default-src 'none'; img-src data:; style-src 'none'; style-src-attr 'unsafe-inline'; font-src 'none'; script-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; media-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'"
 	if pageCSP != csp {
 		t.Fatalf("CSP changed: %q", pageCSP)
 	}
@@ -116,9 +116,10 @@ func TestPageCSPAndHead(t *testing.T) {
 	}
 }
 
-// openSanitized runs body through the real mail.Open (and so its sanitizer),
-// against an in-memory IMAP server on 127.0.0.1.
-func openSanitized(t *testing.T, bodies []string) []string {
+// openBodies runs each body through the real mail.Open, against an in-memory
+// IMAP server on 127.0.0.1, and returns what the app hands to the page: the
+// raw HTML part.
+func openBodies(t *testing.T, bodies []string) []string {
 	t.Helper()
 	raws := make([]string, len(bodies))
 	for i, b := range bodies {
@@ -131,7 +132,7 @@ func htmlMessage(charset, body string) string {
 	return "From: a@example.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=" + charset + "\r\n\r\n" + body
 }
 
-// openRaw is openSanitized for whole messages.
+// openRaw is openBodies for whole messages.
 func openRaw(t *testing.T, raws []string) []string {
 	t.Helper()
 	const user, pass = "u@example.test", "pw"
@@ -176,7 +177,10 @@ func openRaw(t *testing.T, raws []string) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, m.HTML)
+		if m.RawHTML == "" && m.HTML != "" {
+			t.Fatal("no raw HTML")
+		}
+		out = append(out, m.RawHTML)
 	}
 	return out
 }
@@ -188,9 +192,9 @@ type literal struct {
 
 func (l literal) Size() int64 { return l.n }
 
-// The sanitizer writes <style> content raw, so this parses the finished page
-// the way a browser would and checks what really became an element.
-func TestSanitizedPageHasNoActiveTags(t *testing.T) {
+// This parses the finished page the way a browser would and checks what really
+// became an element.
+func TestRawPageHasNoActiveTags(t *testing.T) {
 	const evil = `<meta http-equiv="refresh" content="0;url=http://x.invalid"><base href="http://x.invalid/"><link rel="preload" href="http://x.invalid/a"><script>alert(1)</script><iframe src="http://x.invalid"></iframe><form action="http://x.invalid"></form>`
 	bodies := []string{
 		evil,
@@ -212,8 +216,8 @@ func TestSanitizedPageHasNoActiveTags(t *testing.T) {
 		"<!--<style>-->" + evil,
 		`<img src="http://x.invalid/pixel.png"><p>hi</p>`,
 	}
-	for i, clean := range openSanitized(t, bodies) {
-		doc, err := html.Parse(strings.NewReader(wrapPage(clean)))
+	for i, raw := range openBodies(t, bodies) {
+		doc, err := html.Parse(strings.NewReader(wrapPage(raw)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,8 +228,8 @@ func TestSanitizedPageHasNoActiveTags(t *testing.T) {
 				switch n.Data {
 				case "meta":
 					metas++
-				case "base", "link", "script", "iframe", "frame", "form", "object", "embed", "svg", "math":
-					t.Errorf("case %d: live <%s> in %q", i, n.Data, clean)
+				case "style", "base", "link", "script", "iframe", "frame", "form", "object", "embed", "svg", "math":
+					t.Errorf("case %d: live <%s> from %q", i, n.Data, raw)
 				}
 			}
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -234,11 +238,11 @@ func TestSanitizedPageHasNoActiveTags(t *testing.T) {
 		}
 		walk(doc)
 		if metas != 4 {
-			t.Errorf("case %d: %d meta elements, want our 4: %q", i, metas, clean)
+			t.Errorf("case %d: %d meta elements, want our 4: %q", i, metas, raw)
 		}
-		// The last case shows why the policy is needed.
-		if i == len(bodies)-1 && !strings.Contains(clean, "http://x.invalid/pixel.png") {
-			t.Errorf("remote image expected to survive the sanitizer: %q", clean)
+		// The last case shows that the page's sanitizer is the only one.
+		if i == len(bodies)-1 && (!strings.Contains(raw, "pixel.png") || strings.Contains(wrapPage(raw), "pixel.png")) {
+			t.Errorf("remote image: raw %q", raw)
 		}
 	}
 }
