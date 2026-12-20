@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -12,6 +13,9 @@ type MCPConfig struct {
 	// ReadOnly forbids draft creation for every account.
 	ReadOnly bool         `json:"read_only"`
 	Accounts []MCPAccount `json:"accounts"`
+	// DraftRecipients are the addresses, besides the account's own, that drafts
+	// may be addressed to.
+	DraftRecipients []string `json:"draft_recipients,omitempty"`
 }
 
 // MCPAccount grants read access to one configured account.
@@ -27,6 +31,8 @@ type MCPGrant struct {
 	Account Account
 	Label   string
 	Drafts  bool
+	// DraftRecipients is a copy of MCPConfig.DraftRecipients.
+	DraftRecipients []string
 }
 
 var (
@@ -73,7 +79,12 @@ func (c *Config) MCPGrants() []MCPGrant {
 			label = fallback
 		}
 		index[key] = len(out)
-		out = append(out, MCPGrant{Account: *a, Label: label, Drafts: e.Drafts})
+		out = append(out, MCPGrant{
+			Account:         *a,
+			Label:           label,
+			Drafts:          e.Drafts,
+			DraftRecipients: slices.Clone(c.MCP.DraftRecipients),
+		})
 	}
 	return out
 }

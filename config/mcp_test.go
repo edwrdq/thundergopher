@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -109,5 +110,34 @@ func TestMCPSurvivesSaveLoad(t *testing.T) {
 	if got.MCP == nil || !got.MCP.ReadOnly || len(got.MCP.Accounts) != 1 ||
 		got.MCP.Accounts[0] != (MCPAccount{Email: "a@x.test", Label: "L", Drafts: true}) {
 		t.Fatalf("mcp lost across save/load: %+v", got.MCP)
+	}
+}
+
+func TestMCPGrantDraftRecipients(t *testing.T) {
+	c := &Config{
+		Accounts: []Account{{Email: "a@example.test"}, {Email: "b@example.test"}},
+		MCP: &MCPConfig{
+			Accounts:        []MCPAccount{{Email: "a@example.test"}, {Email: "b@example.test"}},
+			DraftRecipients: []string{"friend@example.test"},
+		},
+	}
+	g := c.MCPGrants()
+	if len(g) != 2 {
+		t.Fatalf("got %d grants, want 2", len(g))
+	}
+	for i := range g {
+		if !slices.Equal(g[i].DraftRecipients, []string{"friend@example.test"}) {
+			t.Fatalf("grant %d recipients not copied from the config", i)
+		}
+	}
+	// Each grant owns its slice.
+	g[0].DraftRecipients[0] = "changed@example.test"
+	if c.MCP.DraftRecipients[0] != "friend@example.test" || g[1].DraftRecipients[0] != "friend@example.test" {
+		t.Error("grants share the recipient slice")
+	}
+
+	c.MCP.DraftRecipients = nil
+	if g := c.MCPGrants(); len(g[0].DraftRecipients) != 0 {
+		t.Error("recipients granted without being configured")
 	}
 }
