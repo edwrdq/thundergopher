@@ -25,6 +25,8 @@ type Account struct {
 type Config struct {
 	Accounts []Account `json:"accounts"`
 	Theme    string    `json:"theme"`
+	// MCP grants agents access to accounts. Nil means no access.
+	MCP *MCPConfig `json:"mcp,omitempty"`
 }
 
 func Path() (string, error) {
