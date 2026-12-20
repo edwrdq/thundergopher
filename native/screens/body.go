@@ -534,11 +534,11 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 			key.Filter{Focus: s, Name: "C", Required: key.ModShortcut},
 			key.Filter{Focus: s, Name: "X", Required: key.ModShortcut},
 			key.Filter{Focus: s, Name: "A", Required: key.ModShortcut},
-			// Extending the selection, as widget.Selectable did: with the
+			// The caret and the selection, as widget.Selectable did: with the
 			// word modifier by word. Only asked for while the body has focus,
 			// and none of these are in the keymap.
-			key.Filter{Focus: s, Name: key.NameLeftArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
-			key.Filter{Focus: s, Name: key.NameRightArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
+			key.Filter{Focus: s, Name: key.NameLeftArrow, Optional: key.ModShift | key.ModShortcutAlt},
+			key.Filter{Focus: s, Name: key.NameRightArrow, Optional: key.ModShift | key.ModShortcutAlt},
 			key.Filter{Focus: s, Name: key.NameUpArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
 			key.Filter{Focus: s, Name: key.NameDownArrow, Required: key.ModShift, Optional: key.ModShortcutAlt},
 			// Home and End also without Shift, as in widget.Selectable.
@@ -546,6 +546,11 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 			key.Filter{Focus: s, Name: key.NameEnd, Optional: key.ModShift},
 			key.Filter{Focus: s, Name: key.NameHome, Required: key.ModShift | key.ModShortcut},
 			key.Filter{Focus: s, Name: key.NameEnd, Required: key.ModShift | key.ModShortcut},
+			// Without Shift these scroll the message.
+			key.Filter{Focus: s, Name: key.NameUpArrow},
+			key.Filter{Focus: s, Name: key.NameDownArrow},
+			key.Filter{Focus: s, Name: key.NamePageUp},
+			key.Filter{Focus: s, Name: key.NamePageDown},
 		)
 		if !ok {
 			break
@@ -554,7 +559,9 @@ func (a *App) updateSelection(gtx layout.Context, h int) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		if ke.Name != "A" && ke.Name != "C" && ke.Name != "X" {
+		if scrollsBody(ke) {
+			a.scrollBody(gtx, h, ke.Name)
+		} else if ke.Name != "A" && ke.Name != "C" && ke.Name != "X" {
 			a.moveSelection(gtx, h, ke)
 		} else if ke.Name == "A" {
 			s.upper, s.hasGoal = false, false
@@ -601,9 +608,57 @@ func (a *App) selectedText() string {
 	return b.String()
 }
 
+// ---- keyboard scrolling ----
+
+// scrollsBody reports whether k scrolls the message: PageUp and PageDown, and
+// Up and Down without Shift.
+func scrollsBody(k key.Event) bool {
+	switch k.Name {
+	case key.NamePageUp, key.NamePageDown:
+		return true
+	case key.NameUpArrow, key.NameDownArrow:
+		return !k.Modifiers.Contain(key.ModShift)
+	}
+	return false
+}
+
+// scrollBody scrolls by one line (arrows) or by the body height less one line
+// (PageUp and PageDown). The selection and its caret stay. h is the height of
+// the body; the list stops at both ends when it lays out.
+func (a *App) scrollBody(gtx layout.Context, h int, name key.Name) {
+	r := &a.reader
+	if len(r.vis) == 0 {
+		return
+	}
+	th := a.Env.Th
+	// The distance between two baselines, as the shaper computes it.
+	scale := th.LineHeight
+	if scale == 0 {
+		scale = 1.2
+	}
+	d := max(1, int(math.Round(float64(gtx.Sp(th.FontSize))*float64(scale))))
+	if name == key.NamePageUp || name == key.NamePageDown {
+		d = max(d, h-d)
+	}
+	if name == key.NameUpArrow || name == key.NamePageUp {
+		d = -d
+	}
+	r.scrollBy(d)
+}
+
+// scrollBy moves the body down by d pixels (negative: up).
+func (r *readerState) scrollBy(d int) {
+	r.list.Position.Offset += d
+	r.list.Position.BeforeEnd = true
+	// For a second key in the same frame.
+	for i := range r.rows {
+		r.rows[i].top -= d
+	}
+}
+
 // ---- keyboard selection ----
 
-// The keys do what widget.Selectable's do (Gio v0.10.3 widget/selectable.go,
+// The keys that move the selection do what widget.Selectable's do (Gio v0.10.3 widget/selectable.go,
 // processKey and command, and widget/text.go, MoveLines, MoveLineStart,
 // MoveLineEnd and MoveWord), over the chunks on screen: a collapsed quote is
 // stepped over, and chunks are joined by one newline, as in selectedText. Only
@@ -833,9 +888,9 @@ func (t shapedText) atX(l visLine, x fixed.Int26_6, c *chunkRunes) int {
 // farRight is the goal column after End: every Down or Up stays at line ends.
 const farRight = fixed.Int26_6(math.MaxInt32 / 2)
 
-// moveSelection applies an arrow, Home or End key. h is the height of the
-// body. With Shift the selection is extended; Home and End without it put both
-// ends at the new place (Selectable's selectionClear).
+// moveSelection applies Left, Right, Home, End or a Shift arrow. h is the
+// height of the body. With Shift the selection is extended; without it both
+// ends go to the new place (Selectable's selectionClear).
 func (a *App) moveSelection(gtx layout.Context, h int, k key.Event) {
 	r := &a.reader
 	s := &r.sel
@@ -969,12 +1024,7 @@ func (a *App) showHead(h, dir int, lines []visLine, size image.Point) {
 			d = row.top + l.bottom - h
 		}
 		if d != 0 {
-			r.list.Position.Offset += d
-			r.list.Position.BeforeEnd = true
-			// For a second key in the same frame.
-			for j := range r.rows {
-				r.rows[j].top -= d
-			}
+			r.scrollBy(d)
 		}
 		return
 	}
