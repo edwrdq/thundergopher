@@ -1,11 +1,13 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 )
 
@@ -57,21 +59,35 @@ func Load() (*Config, error) {
 	return &c, nil
 }
 
+// Save writes the config, keeping any keys of the existing file that this build
+// does not know.
 func (c *Config) Save() error {
 	path, err := Path()
 	if err != nil {
 		return err
 	}
+	return save(path, c)
+}
+
+func save(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(c, "", "  ")
+	data, err := json.Marshal(v)
 	if err != nil {
+		return err
+	}
+	data, err = preserve(path, data, reflect.TypeOf(v))
+	if err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, data, "", "  "); err != nil {
 		return err
 	}
 
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	if err := os.WriteFile(tmp, out.Bytes(), 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
