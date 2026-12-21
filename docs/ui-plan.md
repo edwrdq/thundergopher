@@ -1,3 +1,5 @@
+> Legacy: this describes the Wails app, kept in the repository root for now; the native app in cmd/thundergopher is the main app.
+
 # UI plan
 
 A proposal only: nothing here is built yet. Pick items by number.

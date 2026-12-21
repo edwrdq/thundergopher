@@ -1,3 +1,5 @@
+> Legacy: this describes the Wails app, kept in the repository root for now; the native app in cmd/thundergopher is the main app.
+
 # Thundergopher spec
 
 A desktop email client in Go, built with Wails v3: "Vesktop for email." Everything is customizable, and nothing touches your mail without your approval.

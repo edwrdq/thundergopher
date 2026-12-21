@@ -1,3 +1,5 @@
+> Legacy: this describes the Wails app, kept in the repository root for now; the native app in cmd/thundergopher is the main app.
+
 # Theme variables
 
 A theme is a CSS file that overrides these variables on `:root`. Every color

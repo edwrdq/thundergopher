@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - 2026-12-20
+
+Unreleased until tagged. First release of the native app.
+
+### Added
+
+- **Native app** (`cmd/thundergopher`, binary `thundergopher`): Gio UI, no webview, keyboard driven, labeled panels. Demo mode (`-demo`) with fake accounts and mail.
+- **Accounts and providers**: provider presets (Proton Bridge, Gmail, iCloud, Fastmail, Yahoo, Custom; Outlook listed as unsupported), provider id stored per account, app-password help text and links, special-use folder discovery per account.
+- **Setup wizard**: first-run and "add account" flow with provider choice, masked app password, a connection test that never sends, live theme preview, optional MCP access, and a save that rolls back keyring and config together if either fails.
+- **Themes**: 22 built-in themes grouped dark and light (official palettes with contrast tests), loaded lazily; Gruvbox dark stays the default; user JSON themes.
+- **Folders and actions**: folder panel with lazy unread counts, read/unread, star, archive, delete (to Trash; permanent delete only in Trash and after asking), move, multi-select, confirm bars, UIDVALIDITY checks.
+- **Attachments**: list attachments in the reader and save one to disk safely (sanitised name, no overwrite without asking, symlinks refused). Nothing is opened or run.
+- **Compose**: Bcc (SMTP envelope only), reply, reply all and forward with threading headers, stored drafts over IMAP (ctrl-s and autosave, replace-one-UID semantics, `E` to edit a draft), panel labels for replies, forwards and drafts, stale drafts removed after send, sent copies filed per provider policy.
+- **Per-account SMTP and TLS policy**: certificates verified for every non-loopback host (relaxed only for loopback, for Bridge), plaintext IMAP refused, stricter outgoing header checks.
+- **MCP server** (`thundergopher-mcp`): read and create-draft only, off by default; drafts land in the right folder across providers (SPECIAL-USE, Gmail names, a mailbox named `Drafts` as the last resort).
+- Open an email's HTML in the browser with `b` (sanitised page, remote content blocked).
+
+### Changed
+
+- The native app moved from `cmd/thundergopher-native` to `cmd/thundergopher`. The earlier Wails app stays in the repository root as legacy and is not part of this release.
+- Saving the config now keeps keys it does not know (including inside `mcp`).
+
+### Known limits
+
+See the README: no attachments when composing, HTML opens in the browser, no OAuth, Windows and macOS untested, and drafts/sent copies only tested against in-memory servers.
