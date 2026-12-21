@@ -78,9 +78,20 @@ func (a *App) applyReply(gen int, kind replyKind, mv *messageView, msg *mail.Mes
 	}
 	a.openCompose(&composeInit{
 		account: acct, to: p.to, cc: p.cc, subject: p.subject, body: p.body,
-		inReplyTo: p.inReplyTo, references: p.references,
+		inReplyTo: p.inReplyTo, references: p.references, label: replyLabel(kind),
 	})
 	if kind == replyForward && a.compose != nil {
 		a.compose.focus = focusTo // a forward needs recipients first
 	}
+}
+
+// replyLabel is the compose panel's title suffix for a kind of reply.
+func replyLabel(k replyKind) string {
+	switch k {
+	case replyAll:
+		return "reply all"
+	case replyForward:
+		return "forward"
+	}
+	return "reply"
 }

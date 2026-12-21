@@ -235,6 +235,7 @@ func (a *App) draftSaved(c *composeState, gen int, fp uint64, snap draftSnap, fr
 		return
 	}
 	c.draft = &draftRef{account: from, folder: ref.Folder, uid: ref.UID, validity: ref.Validity}
+	c.saved = &snap
 	ds.saved = fp
 	if c.reply {
 		// Leaving a draft that was saved and not touched since needs no

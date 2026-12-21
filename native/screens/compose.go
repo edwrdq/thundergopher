@@ -86,6 +86,13 @@ type composeState struct {
 	// deleted. From then on autosave and draft saves for this compose do
 	// nothing, and a save that was still in flight removes its own result.
 	sent bool
+
+	// label names what this compose is for in the panel title: "reply",
+	// "reply all", "forward" or "draft". Empty for a plain new message.
+	label string
+	// saved is what the stored draft holds, once one was stored: the baseline
+	// of the discard question, so leaving right after a save asks nothing.
+	saved *draftSnap
 }
 
 // composeInit is the prefill of a reply.
@@ -95,6 +102,7 @@ type composeInit struct {
 	inReplyTo                  string
 	references                 []string
 	draft                      *draftRef
+	label                      string
 }
 
 func (a *App) composeActive() bool { return a.view == viewCompose && a.compose != nil }
@@ -133,7 +141,7 @@ func (a *App) newCompose(in *composeInit) *composeState {
 	if in != nil {
 		c.initTo, c.initSubject, c.initBody = in.to, in.subject, in.body
 		c.initCc, c.initBcc = in.cc, in.bcc
-		c.inReplyTo, c.references, c.draft = in.inReplyTo, in.references, in.draft
+		c.inReplyTo, c.references, c.draft, c.label = in.inReplyTo, in.references, in.draft, in.label
 		c.to.SetTextEnd(in.to)
 		if in.cc != "" {
 			c.cc.SetTextEnd(in.cc)
@@ -254,6 +262,10 @@ func (a *App) contacts() []ui.Contact {
 // to, cc, subject or body has non-whitespace.
 func (c *composeState) dirty() bool {
 	to, cc, bcc, subj, body := c.to.Text(), c.cc.Text(), c.bcc.Text(), c.subject.Text(), c.body.Text()
+	if s := c.saved; s != nil {
+		t := strings.TrimSpace
+		return t(to) != t(s.to) || t(cc) != t(s.cc) || t(bcc) != t(s.bcc) || subj != s.subject || t(body) != t(s.body)
+	}
 	if c.reply {
 		return to != c.initTo || subj != c.initSubject || strings.TrimSpace(cc) != strings.TrimSpace(c.initCc) || strings.TrimSpace(bcc) != strings.TrimSpace(c.initBcc) ||
 			strings.TrimSpace(body) != strings.TrimSpace(c.initBody)
@@ -373,6 +385,8 @@ func (a *App) layoutCompose(gtx layout.Context) {
 	switch {
 	case c.step == stepConfirm:
 		c.panel.Label = "confirm send"
+	case c.label != "":
+		c.panel.Label = "compose — " + c.label
 	case c.reply:
 		c.panel.Label = "compose — reply"
 	default:

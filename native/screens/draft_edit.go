@@ -74,7 +74,7 @@ func (a *App) applyEditDraft(gen int, acct, folder string, uid, validity uint32,
 		to:      strings.Join(d.To, ", "), cc: strings.Join(d.Cc, ", "), bcc: strings.Join(d.Bcc, ", "),
 		subject: d.Subject, body: d.Body,
 		inReplyTo: d.InReplyTo, references: d.References,
-		draft: &draftRef{account: acct, folder: folder, uid: uid, validity: validity},
+		draft: &draftRef{account: acct, folder: folder, uid: uid, validity: validity}, label: "draft",
 	})
 	if d.Lossy {
 		a.say("note: attachments or an HTML version in this draft are not kept when you save", false)
