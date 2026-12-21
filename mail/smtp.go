@@ -31,9 +31,9 @@ func smtpConnect(a Account) (*smtp.Client, error) {
 		return nil, errors.New("smtp is not configured for this account")
 	}
 	cfg := tlsConfig(a.SMTPHost)
-	d := &net.Dialer{Timeout: smtpDialTimeout}
-
-	raw, err := d.Dial("tcp", a.SMTPHost)
+	// dialTCP is the same seam IMAP uses; it only opens the TCP connection and
+	// never changes any TLS check.
+	raw, err := dialTCP(a.SMTPHost, smtpDialTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.SMTPHost, err)
 	}
