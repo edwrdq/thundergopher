@@ -176,9 +176,12 @@ addresses.
 
 Where the draft goes: the mailbox marked `\Drafts` (RFC 6154 SPECIAL-USE),
 and, only when no mailbox carries that attribute, `[Gmail]/Drafts` or
-`[Google Mail]/Drafts`. So drafts work the same on Gmail, iCloud, Fastmail,
-Yahoo, Dovecot and Proton Bridge, whichever way the server names the folder.
-A plain folder called `Drafts` is not guessed by this server.
+`[Google Mail]/Drafts`, and, only when neither exists, a mailbox named exactly
+`Drafts` (any letter case; `Old Drafts` and `Drafts/Old` do not count). So
+drafts work the same on Gmail, iCloud, Fastmail, Yahoo, Dovecot and Proton
+Bridge, whichever way the server names the folder. Nothing else is guessed:
+if none of these exist the tool refuses rather than put a draft somewhere the
+user did not mean.
 
 The native app now opens that folder: pick Drafts in the folders panel, put
 the cursor on the draft (or open it to read it) and press `E` to edit it in

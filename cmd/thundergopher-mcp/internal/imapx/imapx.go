@@ -338,14 +338,19 @@ func (c *Client) Read(uid uint32) (*Message, error) {
 	return out, nil
 }
 
-// gmailDrafts are the only names accepted when no mailbox carries \Drafts.
-// They are unambiguous; a plain "Drafts" is never guessed, because a wrong
-// guess would put an agent's draft in a folder the user did not mean.
+// gmailDrafts are the names accepted when no mailbox carries \Drafts. They
+// are unambiguous. After them the only other fallback is a mailbox named
+// exactly "Drafts" (any case), see plainDrafts. Nothing else is ever guessed:
+// a wrong guess would put an agent's draft in a folder the user did not mean.
 var gmailDrafts = []string{"[Gmail]/Drafts", "[Google Mail]/Drafts"}
 
+// plainDrafts is the one generic name accepted as a last resort.
+const plainDrafts = "Drafts"
+
 // pickDrafts chooses the drafts mailbox from a LIST result: the mailbox marked
-// \Drafts (RFC 6154) first, else a Gmail-style name. Unselectable mailboxes
-// are never chosen.
+// \Drafts (RFC 6154) first, else a Gmail-style name, else a mailbox named
+// exactly "Drafts" (case-insensitive, the whole name: "Old Drafts" and
+// "Drafts/Old" do not count). Unselectable mailboxes are never chosen.
 func pickDrafts(boxes []*imap.ListData) (string, bool) {
 	usable := func(b *imap.ListData) bool {
 		return !slices.Contains(b.Attrs, imap.MailboxAttrNoSelect) &&
@@ -361,6 +366,11 @@ func pickDrafts(boxes []*imap.ListData) (string, bool) {
 			if strings.EqualFold(b.Mailbox, want) && usable(b) {
 				return b.Mailbox, true
 			}
+		}
+	}
+	for _, b := range boxes {
+		if strings.EqualFold(b.Mailbox, plainDrafts) && usable(b) {
+			return b.Mailbox, true
 		}
 	}
 	return "", false
