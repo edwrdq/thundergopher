@@ -173,6 +173,12 @@ func (a *App) Prepare(scene string) error {
 			return err
 		}
 		a.replyToOpen()
+		if err := a.settle(2 * time.Second); err != nil {
+			return err
+		}
+		if a.compose == nil {
+			return fmt.Errorf("reply did not open")
+		}
 		a.compose.focus = focusNone
 	default:
 		return fmt.Errorf("unknown scene %q (have %v)", scene, Scenes)

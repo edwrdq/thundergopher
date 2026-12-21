@@ -203,19 +203,7 @@ func replyBody(m *messageView) string {
 }
 
 // replyToOpen opens compose with a reply to the open message (key r).
-func (a *App) replyToOpen() {
-	if a.view != viewMail || a.msg == nil {
-		a.say("E: open an email first to reply", true)
-		return
-	}
-	m := a.msg
-	a.openCompose(&composeInit{
-		account: a.sel.acct,
-		to:      m.FromAddr,
-		subject: replySubject(m.Subject),
-		body:    replyBody(m),
-	})
-}
+func (a *App) replyToOpen() { a.openReply(replyOne) }
 
 // contacts are the To/Cc autofill candidates: addresses sent to this session,
 // then the senders in the loaded list, one entry per address (App.tsx).
