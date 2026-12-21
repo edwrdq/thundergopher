@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
+	"github.com/edwrdq/thundergopher/core"
 	"github.com/edwrdq/thundergopher/mail"
 )
 
@@ -25,13 +26,13 @@ type fakeSender struct {
 	gate  chan struct{}
 }
 
-func (f *fakeSender) Send(email string, to, cc []string, subject, body string) error {
+func (f *fakeSender) Send(email string, m core.Message) error {
 	if f.gate != nil {
 		<-f.gate
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, SentMail{From: email, To: to, Cc: cc, Subject: subject, Body: body})
+	f.calls = append(f.calls, SentMail{From: email, To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Body: m.Body, InReplyTo: m.InReplyTo, References: m.References})
 	return f.err
 }
 
@@ -510,6 +511,7 @@ func TestTabMovesThroughFields(t *testing.T) {
 	c := h.openNew()
 	order := []func() bool{
 		func() bool { return c.cc.Focused(h.gtx) },
+		func() bool { return c.bcc.Focused(h.gtx) },
 		func() bool { return c.subject.Focused(h.gtx) },
 		func() bool { return c.body.Focused(h.gtx) },
 	}
@@ -908,7 +910,7 @@ func TestNoSendUntilConfirmedAcrossFlows(t *testing.T) {
 func TestDemoSenderRecordsAndNeverSendsAnywhere(t *testing.T) {
 	d := demoNoLatency()
 	d.SendDelay = 0
-	if err := d.Send("ada@example.org", []string{"a@b.c"}, []string{"d@e.f"}, "s", "b"); err != nil {
+	if err := d.Send("ada@example.org", core.Message{To: []string{"a@b.c"}, Cc: []string{"d@e.f"}, Subject: "s", Body: "b"}); err != nil {
 		t.Fatal(err)
 	}
 	got := d.Sent()

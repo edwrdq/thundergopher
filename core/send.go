@@ -7,8 +7,20 @@ import "github.com/edwrdq/thundergopher/mail"
 // repository away from Sender.Send and mail.SendCc, except an explicit
 // allowlist.
 
+// Message is one outgoing message. To, Cc and Bcc hold bare or "Name <addr>"
+// addresses. Bcc recipients are used for delivery only and never appear in
+// the headers of the message that goes over the wire.
+type Message struct {
+	To, Cc, Bcc []string
+	Subject     string
+	Body        string
+	// InReplyTo and References thread a reply or forward.
+	InReplyTo  string
+	References []string
+}
+
 // Sender sends one plain-text message from the account with the given email
-// address. to and cc hold bare or "Name <addr>" addresses; there is no Bcc.
+// address.
 //
 // Only call site: the native compose confirm handler.
 //
@@ -17,7 +29,7 @@ import "github.com/edwrdq/thundergopher/mail"
 // that are not real (the demo backend, test fakes) must never touch the
 // network.
 type Sender interface {
-	Send(email string, to, cc []string, subject, body string) error
+	Send(email string, m Message) error
 }
 
 var _ Sender = (*Service)(nil)
@@ -27,10 +39,14 @@ var _ Sender = (*Service)(nil)
 // deadlines): call it from a goroutine, never from the frame loop.
 //
 // Only call site: the native compose confirm handler.
-func (s *Service) Send(email string, to, cc []string, subject, body string) error {
+func (s *Service) Send(email string, m Message) error {
 	a, err := s.resolve(email)
 	if err != nil {
 		return err
 	}
-	return mail.SendCc(a, to, cc, subject, body)
+	_, err = mail.SendMsg(a, mail.Outgoing{
+		To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Body: m.Body,
+		InReplyTo: m.InReplyTo, References: m.References,
+	})
+	return err
 }

@@ -404,7 +404,9 @@ func (d *Demo) SaveSettings(s core.Settings) error {
 // SentMail is one message the demo "sent". Nothing leaves the process.
 type SentMail struct {
 	From, Subject, Body string
-	To, Cc              []string
+	To, Cc, Bcc         []string
+	InReplyTo           string
+	References          []string
 }
 
 var _ core.Sender = (*Demo)(nil)
@@ -413,13 +415,14 @@ var _ core.Sender = (*Demo)(nil)
 // memory after SendDelay and reports success. It never touches the network,
 // the config or the keyring. Like the real one, it is only ever called by the
 // compose confirm handler.
-func (d *Demo) Send(email string, to, cc []string, subject, body string) error {
+func (d *Demo) Send(email string, m core.Message) error {
 	time.Sleep(d.SendDelay)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.sent = append(d.sent, SentMail{
-		From: email, To: append([]string(nil), to...), Cc: append([]string(nil), cc...),
-		Subject: subject, Body: body,
+		From: email, To: append([]string(nil), m.To...), Cc: append([]string(nil), m.Cc...),
+		Bcc: append([]string(nil), m.Bcc...), Subject: m.Subject, Body: m.Body,
+		InReplyTo: m.InReplyTo, References: append([]string(nil), m.References...),
 	})
 	return nil
 }
