@@ -2,6 +2,20 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] - 2026-12-21
+
+### Added
+
+- Demo-mode screenshots in `docs/screenshots/`, linked from the README.
+- `install.sh` works from `curl ... | bash`: it downloads the prebuilt release for your machine and checks its sha256, and builds from source when there is none (on Arch it offers to install the build tools with pacman).
+- Experimental, untested: macOS support in `install.sh` and a Windows `install.ps1` (`irm ... | iex`). The `b` key and links do not open on either yet.
+- `packaging/release/build-release.sh` builds the Linux, macOS and Windows release archives.
+
+### Changed
+
+- The README was rewritten.
+- `docs/mcp.md` records that the MCP server was tested with one client (opencode) and created a real draft.
+
 ## [0.1.0] - 2026-12-20
 
 First release of the native app.
