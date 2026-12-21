@@ -314,3 +314,26 @@ func TestDraftSubjectPrefix(t *testing.T) {
 		}
 	}
 }
+
+// Gmail lists its drafts as "[Gmail]/Drafts"; a plain "Drafts" next to it must
+// not be used.
+func TestGmailDraftsMailbox(t *testing.T) {
+	for name, setup := range map[string]imapSetup{
+		"with attribute": {gmail: true},
+		"name only":      {gmail: true, gmailNoAttr: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := isolate(t)
+			f := startIMAP(t, setup)
+			e.save(account(t, f.addr), grant(true))
+			cs := e.connect(Options{})
+			ok(t, cs, "create_draft", draftArgs())
+			if got := f.contents(t, "[Gmail]/Drafts"); len(got) != 1 {
+				t.Fatalf("%d drafts in [Gmail]/Drafts", len(got))
+			}
+			if got := f.contents(t, "Drafts"); len(got) != 0 {
+				t.Fatalf("%d drafts in plain Drafts", len(got))
+			}
+		})
+	}
+}

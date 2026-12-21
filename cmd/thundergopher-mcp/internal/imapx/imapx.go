@@ -338,7 +338,36 @@ func (c *Client) Read(uid uint32) (*Message, error) {
 	return out, nil
 }
 
-// draftsMailbox finds the mailbox marked \Drafts. There is no lookup by name.
+// gmailDrafts are the only names accepted when no mailbox carries \Drafts.
+// They are unambiguous; a plain "Drafts" is never guessed, because a wrong
+// guess would put an agent's draft in a folder the user did not mean.
+var gmailDrafts = []string{"[Gmail]/Drafts", "[Google Mail]/Drafts"}
+
+// pickDrafts chooses the drafts mailbox from a LIST result: the mailbox marked
+// \Drafts (RFC 6154) first, else a Gmail-style name. Unselectable mailboxes
+// are never chosen.
+func pickDrafts(boxes []*imap.ListData) (string, bool) {
+	usable := func(b *imap.ListData) bool {
+		return !slices.Contains(b.Attrs, imap.MailboxAttrNoSelect) &&
+			!slices.Contains(b.Attrs, imap.MailboxAttrNonExistent)
+	}
+	for _, b := range boxes {
+		if slices.Contains(b.Attrs, imap.MailboxAttrDrafts) && usable(b) {
+			return b.Mailbox, true
+		}
+	}
+	for _, want := range gmailDrafts {
+		for _, b := range boxes {
+			if strings.EqualFold(b.Mailbox, want) && usable(b) {
+				return b.Mailbox, true
+			}
+		}
+	}
+	return "", false
+}
+
+// draftsMailbox finds the drafts mailbox by SPECIAL-USE attribute, with a
+// fallback to Gmail-style names.
 func (c *Client) draftsMailbox() (string, error) {
 	var opts *imap.ListOptions
 	caps := c.c.Caps()
@@ -349,12 +378,8 @@ func (c *Client) draftsMailbox() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, b := range boxes {
-		if slices.Contains(b.Attrs, imap.MailboxAttrDrafts) &&
-			!slices.Contains(b.Attrs, imap.MailboxAttrNoSelect) &&
-			!slices.Contains(b.Attrs, imap.MailboxAttrNonExistent) {
-			return b.Mailbox, nil
-		}
+	if name, ok := pickDrafts(boxes); ok {
+		return name, nil
 	}
 	return "", ErrNoDrafts
 }
