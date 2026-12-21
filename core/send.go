@@ -44,9 +44,15 @@ func (s *Service) Send(email string, m Message) error {
 	if err != nil {
 		return err
 	}
-	_, err = mail.SendMsg(a, mail.Outgoing{
+	cp, err := mail.SendMsg(a, mail.Outgoing{
 		To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Body: m.Body,
 		InReplyTo: m.InReplyTo, References: m.References,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	// Filing a copy in Sent is IMAP only and never sends; it runs after the
+	// message was delivered, off this goroutine, and its outcome is ignored.
+	go s.EnsureSentCopy(email, cp.Raw, cp.MessageID)
+	return nil
 }
