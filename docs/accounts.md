@@ -80,3 +80,27 @@ Outlook preset is unsupported.
 Passwords are stored only in the OS keyring. There is no plaintext fallback:
 if no keyring is available, adding an account fails rather than writing the
 password to disk.
+
+## Setup wizard
+
+The native app adds accounts with a wizard: it opens by itself when there
+are no accounts, and from settings (`a` or the "add account..." button).
+Steps: welcome, provider, address and app password, connection test,
+theme, MCP access, save. Details and keys are in `docs/native.md`.
+
+- The provider list is the table in `providers/`. Outlook is listed but
+  cannot be chosen (no OAuth). The provider's help text and help URL are
+  shown as text; the app never opens a browser for it.
+- The connection test only signs in to IMAP and SMTP. It never sends mail.
+  Errors are shown in plain words and never include the password.
+- The account is saved after a passing test. After a failed test you may
+  continue anyway with `ctrl-s`; the account is then saved unverified and
+  may not work until the details are right.
+- The password goes to the OS keyring first and the config entry is written
+  last. If the keyring is unavailable nothing is saved and the wizard says
+  to start or unlock one (gnome-keyring, KWallet) and retry. If writing the
+  config fails after the password was stored, the password is removed again,
+  so there is never a config entry without a password.
+- MCP access is off unless you turn it on in the wizard. Turning it on adds
+  the account to `mcp.accounts` with drafts allowed (see `docs/mcp.md`).
+

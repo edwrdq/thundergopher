@@ -154,6 +154,29 @@ var keyEffects = map[Action]func(h *composeHarness) (done func() bool){
 	ActCompose: func(h *composeHarness) func() bool {
 		return func() bool { return h.a.composeActive() && !h.a.compose.reply }
 	},
+	ActAddAccount: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.view == viewSetup && h.a.setup != nil && h.a.setup.m.Mode() == SetupAdd }
+	},
+	ActSetupToggle: func(h *composeHarness) func() bool {
+		h.a.startSetup(SetupAdd)
+		h.a.setup.m.step = SetupMCP
+		h.frame()
+		return func() bool { return h.a.setup.m.MCP() }
+	},
+	ActSetupRetry: func(h *composeHarness) func() bool {
+		h.a.startSetup(SetupAdd)
+		m := h.a.setup.m
+		m.step, m.test, m.testGen = SetupTest, testFailed, 1
+		h.frame()
+		return func() bool { return m.testGen == 2 }
+	},
+	ActSetupSaveAnyway: func(h *composeHarness) func() bool {
+		h.a.startSetup(SetupAdd)
+		m := h.a.setup.m
+		m.step, m.test = SetupTest, testFailed
+		h.frame()
+		return func() bool { return m.Step() == SetupTheme && m.Unverified() }
+	},
 	ActReply: func(h *composeHarness) func() bool {
 		openMessage(h, 1)
 		return func() bool { return h.a.composeActive() && h.a.compose.reply }
@@ -269,11 +292,11 @@ func TestMatcherSequences(t *testing.T) {
 	if _, r := m.feed("g", t0, Keymap); r != matchPending {
 		t.Fatalf("g: %v", r)
 	}
-	if _, r := m.feed("x", t0, Keymap); r != matchNone || len(m.pending) != 0 {
-		t.Fatalf("g x: %v %v", r, m.pending)
+	if _, r := m.feed("z", t0, Keymap); r != matchNone || len(m.pending) != 0 {
+		t.Fatalf("g z: %v %v", r, m.pending)
 	}
-	if _, r := m.feed("x", t0, Keymap); r != matchNone {
-		t.Fatalf("x: %v", r)
+	if _, r := m.feed("z", t0, Keymap); r != matchNone {
+		t.Fatalf("z: %v", r)
 	}
 	// "G" (shift) is the last-email key and never a prefix; "g g" is not "G".
 	if b, r := (&matcher{}).feed("G", t0, Keymap); r != matchDone || b.Action != ActLast {
@@ -359,7 +382,7 @@ func TestCheatSheetOrder(t *testing.T) {
 	for _, r := range allHelpRows() {
 		help = append(help, r[0])
 	}
-	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b ? Escape"; got != want {
+	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s ? Escape"; got != want {
 		t.Errorf("help keys %q, want %q", got, want)
 	}
 }

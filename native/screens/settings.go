@@ -25,6 +25,7 @@ type settingsState struct {
 	pOuter, pAccounts, pForm, pTheme ui.Panel
 	scroll                           layout.List
 	back                             ui.Button
+	addWizard                        ui.Button // opens the setup wizard
 
 	rows       []acctButtons
 	confirmDel string // email awaiting delete confirmation
@@ -51,6 +52,7 @@ type settingsState struct {
 func (s *settingsState) init(a *App) {
 	s.app = a
 	s.back.Label = "back"
+	s.addWizard.Label = "add account..."
 	s.save.Label, s.cancel.Label = "save", "cancel"
 	s.name.Placeholder = "personal"
 	s.email.Placeholder = "you@example.com"
@@ -88,7 +90,7 @@ func (s *settingsState) inputFocused(gtx layout.Context) bool {
 }
 
 func (s *settingsState) widgetFocused(gtx layout.Context) bool {
-	if s.back.Focused(gtx) || s.save.Focused(gtx) || s.cancel.Focused(gtx) || s.picker.Focused(gtx) ||
+	if s.back.Focused(gtx) || s.addWizard.Focused(gtx) || s.save.Focused(gtx) || s.cancel.Focused(gtx) || s.picker.Focused(gtx) ||
 		s.imapTLS.Focused(gtx) || s.smtpTLS.Focused(gtx) {
 		return true
 	}
@@ -277,6 +279,9 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	if s.back.Clicked(gtx) {
 		a.view = viewMail
 	}
+	if s.addWizard.Clicked(gtx) {
+		a.startSetup(SetupAdd)
+	}
 	for _, in := range s.inputs() {
 		in.Changed()
 		if in.Submitted() {
@@ -333,14 +338,26 @@ func (s *settingsState) layoutAccounts(gtx layout.Context) layout.Dimensions {
 	th := env.Th
 	s.pAccounts.Label = "accounts"
 	return s.pAccounts.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
+		kids := make([]layout.FlexChild, 0, len(a.accounts)+2)
 		if len(a.accounts) == 0 {
-			return wrapText(gtx, env, "no accounts yet · add one below", th.Text4)
+			kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return wrapText(gtx, env, "no accounts yet · add one with the wizard or the form below", th.Text4)
+			}))
 		}
-		kids := make([]layout.FlexChild, 0, len(a.accounts))
 		for i := range a.accounts {
 			i := i
 			kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.layoutAccountRow(gtx, i) }))
 		}
+		kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: dp(gtx, gtx.Dp(6)), Left: dp(gtx, gtx.Dp(8))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.addWizard.Layout(gtx, env) }),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return env.Text(gtx, keysFor(ActAddAccount), th.FsSM, ui.BodyWeight, th.Text4)
+					}))
+			})
+		}))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, kids...)
 	})
 }

@@ -53,6 +53,71 @@ go test  -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
 Or `task native:check`; `task native:build` writes `bin/thundergopher-native`
 and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
 
+## Setup wizard (first run and "add account")
+
+A keyboard-driven wizard that adds a mail account. It opens by itself when
+the first accounts load finds none (once per run), and from settings with
+the "add account..." button or the `a` key, in add mode (no welcome step;
+Esc backs out and no existing account is touched).
+
+Code: `native/screens/setup.go` is the state machine (`Setup`: steps,
+events, effects; no Gio), `native/screens/setup_view.go` is the view and the
+glue to the `Backend`. Tests drive the machine with events
+(`setup_test.go`) and the app with real key events (`setup_app_test.go`).
+
+Steps: welcome, provider, account, connection test, theme, MCP, save.
+
+- **Provider** lists `providers.All()`. Outlook is shown as "not supported"
+  with its reason and cannot be chosen. Custom adds IMAP/SMTP host, port and
+  STARTTLS fields.
+- **Account**: address and app password. The provider's help text and help
+  URL are shown as plain text; no browser is opened. The password input is
+  masked and only the mask is drawn. The password is held in a byte slice
+  that is zeroed when the wizard is cancelled, when going back from the
+  account step to the provider list, and after the save. `Setup`, its
+  password type and its JSON/format output are redacted. Error text passes
+  through `mail.ExplainError` and is scrubbed of the password again.
+- **Connection test** calls `Backend.CheckConnection` on a goroutine (IMAP
+  login and SMTP AUTH, never a send). Esc cancels it (the call itself runs
+  on until its own timeout and its answer is dropped). After 45 s the view
+  shows "did not answer in time". Failures show the human text
+  (wrong password, unreachable, TLS refused, timed out).
+- **Saving only after a pass, or an explicit override.** The account is
+  saved after a passing test. After a failed test, `ctrl-s` continues
+  without a working connection; the screen warns that the account may not
+  receive or send mail. Nothing is written before the final step either way.
+- **Theme** lists `theme.List()` grouped dark then light. The highlighted
+  theme is applied live (`theme.LoadOrDefault`, newest request wins) and not
+  saved; Esc (or going back) puts the previous theme back; Enter keeps it.
+- **MCP** is off by default. The screen says it lets a local assistant read
+  mail and create drafts and can never send. Turning it on calls
+  `Backend.EnableMCP`, which adds the account to `mcp.accounts` (drafts
+  allowed, `read_only` untouched) and writes nothing else.
+- **Save** runs `SaveAccount` (with `ProviderID`), then the theme (loaded
+  settings, only `Theme` changed), then MCP. A failure of the last two is a
+  warning in the status line; the account stays saved. If the OS keyring is
+  unavailable (`core.ErrKeyring`), nothing is saved, the screen says so and
+  names the next step (start or unlock gnome-keyring or KWallet), and ctrl-r
+  or Enter retries. There is no plaintext fallback anywhere.
+
+Keys (all in `Keymap`; Enter, Esc, j and k are the existing open, close,
+down and up actions): `a` add an account, `x` toggle the MCP option, `ctrl-r`
+retry the test or the save, `ctrl-s` continue after a failed test. The mail
+keys are off while the wizard is open.
+
+Demo (`-demo`): `Demo.CheckConnection` is fake. It succeeds unless the
+password is the literal `wrong` (auth fails) or the IMAP host is
+`unreachable.invalid`, `tls.invalid` or `slow.invalid`. `Demo.NoKeyring`
+makes the save fail like a machine without a keyring.
+
+Memory: the wizard's widgets and state live in one `setupUI` that exists only
+while the wizard runs (`App.setup` is nil before and after), so they are
+released at the end. It adds no cache, and the theme list is read once when
+the wizard opens.
+
+Scenes (`screens.Scenes`): `setup-welcome`, `setup-provider`, `setup-account`,
+`setup-failed`, `setup-theme`, `setup-mcp`.
+
 ## Open HTML in the browser (interim)
 
 The reader draws plain text only. Until HTML is rendered inside the app, `b`

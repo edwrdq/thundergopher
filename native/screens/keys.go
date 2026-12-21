@@ -43,6 +43,18 @@ func (a *App) actionActive(act Action) bool {
 	if a.help {
 		return act == ActHelp || act == ActClose
 	}
+	if a.view == viewSetup {
+		// The wizard has its own small set; the mail keys stay off.
+		switch act {
+		case ActDown, ActUp, ActOpen, ActClose, ActHelp, ActSetupToggle, ActSetupRetry, ActSetupSaveAnyway:
+			return true
+		}
+		return false
+	}
+	switch act {
+	case ActSetupToggle, ActSetupRetry, ActSetupSaveAnyway:
+		return false // wizard keys
+	}
 	if a.composeActive() {
 		switch act {
 		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp, ActOpenHTML:
@@ -169,6 +181,10 @@ func (a *App) run(gtx layout.Context, act Action) {
 	if !a.actionActive(act) {
 		return
 	}
+	if a.view == viewSetup && act != ActClose && act != ActHelp {
+		a.runSetup(gtx, act)
+		return
+	}
 	n := len(a.items)
 	switch act {
 	case ActDown:
@@ -218,6 +234,8 @@ func (a *App) run(gtx layout.Context, act Action) {
 		a.replyToOpen()
 	case ActOpenHTML:
 		a.openHTML()
+	case ActAddAccount:
+		a.guarded(func() { a.startSetup(SetupAdd) })
 	}
 }
 
@@ -229,6 +247,8 @@ func (a *App) closeKey(gtx layout.Context) {
 	switch {
 	case a.help:
 		a.help = false
+	case a.view == viewSetup:
+		a.setupEvent(gtx, EvBack)
 	case a.typing(gtx):
 		wasSearch := a.search.Focused(gtx)
 		gtx.Execute(key.FocusCmd{Tag: nil})

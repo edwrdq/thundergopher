@@ -5,11 +5,14 @@ import (
 	"time"
 
 	"gioui.org/layout"
+
+	"github.com/edwrdq/thundergopher/mail"
 )
 
 // Scenes are the named states a headless render can show (see Prepare).
 var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-link", "settings", "settings-form",
-	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle"}
+	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle",
+	"setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-mcp"}
 
 // settle runs queued results until nothing is in flight or the timeout hits.
 func (a *App) settle(timeout time.Duration) error {
@@ -44,6 +47,9 @@ func (a *App) settle(timeout time.Duration) error {
 //	compose-reply    a reply to the plain-text message
 //	compose-discard  a dirty draft with "discard draft?" asked
 //	compose-unicode  accents, Cyrillic, Greek, CJK and emoji in the body
+//	setup-welcome, setup-provider, setup-account, setup-failed,
+//	              setup-theme, setup-mcp: the setup wizard at that step
+//	              (setup-failed is a failed connection test)
 //	help          the keys overlay (?) over the inbox
 //	idle          the idle reader (account, counts, key cheat sheet), cursor on the first mail
 func (a *App) Prepare(scene string) error {
@@ -125,6 +131,8 @@ func (a *App) Prepare(scene string) error {
 		c.to.SetTextEnd("zoë@example.org")
 		c.subject.SetText("Café ☕ 日本語")
 		c.body.SetText("accents: café, Zoë, naïve, señor, Ångström, €5\nCyrillic: Привет, мир\nGreek: Καλημέρα κόσμε\nCJK: 日本語のテキスト, 中文, 한국어\nEmoji: 😀 🎉 👍\ncombining: e\u0301 n\u0303")
+	case "setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-mcp":
+		return a.prepareSetup(scene)
 	case "compose-reply":
 		if err := open(1); err != nil {
 			return err
@@ -134,5 +142,54 @@ func (a *App) Prepare(scene string) error {
 	default:
 		return fmt.Errorf("unknown scene %q (have %v)", scene, Scenes)
 	}
+	return nil
+}
+
+// prepareSetup opens the wizard at a step by feeding its state machine the
+// events a person would, with canned input and a canned failed test.
+func (a *App) prepareSetup(scene string) error {
+	a.startSetup(SetupFirstRun)
+	u := a.setup
+	if err := a.settle(5 * time.Second); err != nil {
+		return err
+	}
+	// Wait for the theme list.
+	for deadline := time.Now().Add(5 * time.Second); len(u.m.Themes()) == 0; a.drain() {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("themes did not load")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	m := u.m
+	if scene == "setup-welcome" {
+		return nil
+	}
+	m.Handle(EvNext)
+	if scene == "setup-provider" {
+		m.Handle(EvDown) // Gmail
+		return nil
+	}
+	m.Handle(EvDown)
+	m.Handle(EvNext)
+	m.SetField(FieldEmail, "ada@example.org")
+	if scene == "setup-account" {
+		return nil
+	}
+	m.SetField(FieldPassword, "scene-only")
+	m.SetFocusField(1)
+	fx := m.Handle(EvNext)
+	if scene == "setup-failed" {
+		m.TestFinished(fx[0].Gen, &mail.CheckError{Stage: "imap", Cause: mail.ErrAuth})
+		m.SetField(FieldPassword, "")
+		return nil
+	}
+	m.TestFinished(fx[0].Gen, nil)
+	m.Handle(EvNext)
+	if scene == "setup-theme" {
+		m.Handle(EvDown)
+		u.scrollTo = true
+		return nil
+	}
+	m.Handle(EvNext)
 	return nil
 }

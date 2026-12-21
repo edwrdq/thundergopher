@@ -25,6 +25,7 @@ const (
 	viewMail view = iota
 	viewSettings
 	viewCompose
+	viewSetup
 )
 
 // statusTTL is how long a status message stays (App.tsx: 4 s).
@@ -96,6 +97,13 @@ type App struct {
 	freeMemory func()
 
 	view view
+
+	// setup is the setup wizard; non-nil exactly while view == viewSetup.
+	// setupOffered is set once the first accounts load has decided whether to
+	// open the wizard on its own.
+	setup        *setupUI
+	setupOffered bool
+	previewGen   int
 
 	// Compose. compose is non-nil exactly while view == viewCompose.
 	compose *composeState
@@ -240,6 +248,13 @@ func (a *App) applyAccounts(gen int, accts []config.Account, err error) {
 	}
 	a.accountsErr = ""
 	a.accounts = accts
+	// First run: no accounts at all opens the wizard, once.
+	if !a.setupOffered {
+		a.setupOffered = true
+		if len(accts) == 0 && a.setup == nil {
+			a.startSetup(SetupFirstRun)
+		}
+	}
 	if core.AcctIndex(a.accounts, a.active) < 0 {
 		old := a.active
 		a.active = ""
@@ -505,6 +520,9 @@ func (a *App) typing(gtx layout.Context) bool {
 	if a.composeActive() && a.compose.typing(gtx) {
 		return true
 	}
+	if a.view == viewSetup && a.setup != nil {
+		return a.setup.inputFocused(gtx)
+	}
 	return a.view == viewSettings && a.set.inputFocused(gtx)
 }
 
@@ -516,6 +534,9 @@ func (a *App) otherFocus(gtx layout.Context) bool {
 	}
 	if a.composeActive() && a.compose.widgetFocused(gtx) {
 		return true
+	}
+	if a.view == viewSetup && a.setup != nil {
+		return a.setup.widgetFocused(gtx)
 	}
 	return a.view == viewSettings && a.set.widgetFocused(gtx)
 }
@@ -578,6 +599,9 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	a.updateFocus()
 	a.handleKeys(gtx)
+	if a.view == viewSetup && a.setup != nil {
+		return a.layoutSetupWindow(gtx)
+	}
 	// A pending link belongs to the message on screen.
 	if a.view != viewMail || a.msg == nil {
 		a.cancelLink()

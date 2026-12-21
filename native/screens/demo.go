@@ -13,6 +13,8 @@ import (
 	"github.com/edwrdq/thundergopher/mail"
 )
 
+var _ Backend = (*Demo)(nil)
+
 // Demo is an in-memory Backend with fake data (example.org addresses, made up
 // names). It sleeps Latency before every call so loading states show up. It
 // never touches the network, the keyring or the config file.
@@ -29,6 +31,10 @@ type Demo struct {
 	hasPW    map[string]bool
 	mails    map[string][]mail.Summary // by account email, newest first
 	settings core.Settings
+	mcp      map[string]bool
+
+	// NoKeyring makes SaveAccount fail like a machine without a keyring.
+	NoKeyring bool
 }
 
 // NewDemo builds the fake mailboxes relative to now.
@@ -294,6 +300,9 @@ func (d *Demo) SaveAccount(a config.Account, password string) error {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if password != "" && d.NoKeyring {
+		return fmt.Errorf("%w: demo", core.ErrKeyring)
+	}
 	if password == "" && !d.hasPW[a.Email] {
 		return errors.New("password is required for a new account")
 	}
@@ -379,4 +388,48 @@ func (d *Demo) Sent() []SentMail {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]SentMail(nil), d.sent...)
+}
+
+// CheckConnection is a FAKE: no network, no keyring. It waits Latency and
+// succeeds, unless the password is the literal "wrong" (authentication
+// fails), or the IMAP host is "unreachable.invalid" (cannot be reached),
+// "tls.invalid" (certificate refused) or "slow.invalid" (timed out). That
+// lets every failure of the setup wizard be shown without a server.
+func (d *Demo) CheckConnection(a config.Account, password string) error {
+	d.wait()
+	fail := func(cause error) error { return &mail.CheckError{Stage: "imap", Cause: cause} }
+	switch {
+	case a.IMAPHost == "":
+		return fail(mail.ErrIncomplete)
+	case a.IMAPHost == "unreachable.invalid":
+		return fail(mail.ErrUnreachable)
+	case a.IMAPHost == "tls.invalid":
+		return fail(mail.ErrTLS)
+	case a.IMAPHost == "slow.invalid":
+		return fail(mail.ErrTimeout)
+	case password == "wrong":
+		return fail(mail.ErrAuth)
+	}
+	return nil
+}
+
+// EnableMCP records the grant in memory.
+func (d *Demo) EnableMCP(email string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.hasAccount(email) {
+		return fmt.Errorf("account %q: %w", email, config.ErrAccountNotFound)
+	}
+	if d.mcp == nil {
+		d.mcp = map[string]bool{}
+	}
+	d.mcp[config.Normalize(email)] = true
+	return nil
+}
+
+// MCPEnabled reports whether EnableMCP was called for email.
+func (d *Demo) MCPEnabled(email string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.mcp[config.Normalize(email)]
 }

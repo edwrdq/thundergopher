@@ -33,6 +33,13 @@ type Backend interface {
 	Invalidate()
 	LoadSettings() (core.Settings, error)
 	SaveSettings(core.Settings) error
+	// CheckConnection tests the IMAP login and SMTP sign-in of an account
+	// that is not saved yet. It never sends mail and never touches the
+	// keyring or the config.
+	CheckConnection(account config.Account, password string) error
+	// EnableMCP lets the MCP server read the account and create drafts. The
+	// setup wizard calls it only when the person turned MCP on.
+	EnableMCP(email string) error
 }
 
 var _ Backend = (*core.Service)(nil)

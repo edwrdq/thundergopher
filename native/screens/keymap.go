@@ -30,6 +30,12 @@ const (
 	ActReply       Action = "reply"
 	// ActOpenHTML is native only: the web app draws HTML itself.
 	ActOpenHTML Action = "openHTML"
+	// The setup wizard's keys are native only. Enter, Escape, j and k also
+	// drive the wizard (open, close, down, up); these are the extra ones.
+	ActAddAccount      Action = "addAccount"
+	ActSetupToggle     Action = "setupToggle"
+	ActSetupRetry      Action = "setupRetry"
+	ActSetupSaveAnyway Action = "setupSaveAnyway"
 )
 
 // Bind is one key (or key sequence) bound to an action.
@@ -65,6 +71,10 @@ var Keymap = []Bind{
 	{Keys: "c", Action: ActCompose, Desc: "compose a new message"},
 	{Keys: "r", Action: ActReply, Desc: "reply to the open email (only fills compose; nothing is sent)"},
 	{Keys: "b", Action: ActOpenHTML, Desc: "open this email's HTML in the browser", Native: true},
+	{Keys: "a", Action: ActAddAccount, Desc: "add an account (opens the setup wizard)", Native: true},
+	{Keys: "x", Action: ActSetupToggle, Desc: "setup wizard: turn the highlighted option on or off (MCP access)", Native: true},
+	{Keys: "C-r", Action: ActSetupRetry, Desc: "setup wizard: test the connection again, or retry saving", Native: true},
+	{Keys: "C-s", Action: ActSetupSaveAnyway, Desc: "setup wizard: after a failed test, continue without a working connection (the account may not work)", Native: true},
 	{Keys: "?", Action: ActHelp, Desc: "toggle this help"},
 	{Keys: "Escape", Action: ActClose, Desc: "leave a field; close help, settings or compose (asks before discarding a draft)"},
 }
