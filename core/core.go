@@ -115,6 +115,7 @@ func (s *Service) Invalidate() {
 	defer s.mu.Unlock()
 	s.byEmail = nil
 	s.all, s.haveAll = nil, false
+	mail.InvalidateAllFolders()
 }
 
 // Accounts lists configured accounts; never a nil slice on success.
@@ -165,6 +166,16 @@ func (s *Service) InboxAll() ([]mail.Summary, error) {
 		errs = append(errs, err)
 	}
 	return sums, errors.Join(errs...)
+}
+
+// Folders returns the special mailboxes (Drafts, Sent, Trash, ...) of an
+// account. The result is cached per account until Invalidate.
+func (s *Service) Folders(email string) (mail.Folders, error) {
+	a, err := s.resolve(email)
+	if err != nil {
+		return mail.Folders{}, err
+	}
+	return mail.DiscoverFolders(a)
 }
 
 // Open fetches one message without marking it read (mail.Open peeks).
