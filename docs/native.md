@@ -27,7 +27,7 @@ at about 345 MB PSS.
 | `native/fonts/` | Embedded OFL monospace font. |
 | `native/ui/` | Widgets: Panel, StatusLine, Keycap, Row, Picker, Input, List. |
 | `native/screens/` | Inbox, message, search, settings. |
-| `cmd/thundergopher-native/` | The app. |
+| `cmd/thundergopher/` | The app. |
 | `cmd/native-gallery/` | Widget gallery. |
 | `cmd/native-blank/` | Phase 0 baseline: one empty Gio window. |
 
@@ -50,8 +50,152 @@ go vet   -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
 go test  -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
 ```
 
-Or `task native:check`; `task native:build` writes `bin/thundergopher-native`
+Or `task native:check`; `task native:build` writes `bin/thundergopher`
 and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
+
+## Setup wizard (first run and "add account")
+
+A keyboard-driven wizard that adds a mail account. It opens by itself when
+the first accounts load finds none (once per run), and from settings with
+the "add account..." button or the `a` key, in add mode (no welcome step;
+Esc backs out and no existing account is touched).
+
+Code: `native/screens/setup.go` is the state machine (`Setup`: steps,
+events, effects; no Gio), `native/screens/setup_view.go` is the view and the
+glue to the `Backend`. Tests drive the machine with events
+(`setup_test.go`) and the app with real key events (`setup_app_test.go`).
+
+Steps: welcome, provider, account, connection test, theme, MCP, save.
+
+- **Provider** lists `providers.All()`. Outlook is shown as "not supported"
+  with its reason and cannot be chosen. Custom adds IMAP/SMTP host, port and
+  STARTTLS fields.
+- **Account**: address and app password. The provider's help text and help
+  URL are shown as plain text; no browser is opened. The password input is
+  masked and only the mask is drawn. The password is held in a byte slice
+  that is zeroed when the wizard is cancelled, when going back from the
+  account step to the provider list, and after the save. `Setup`, its
+  password type and its JSON/format output are redacted. Error text passes
+  through `mail.ExplainError` and is scrubbed of the password again.
+- **Connection test** calls `Backend.CheckConnection` on a goroutine (IMAP
+  login and SMTP AUTH, never a send). Esc cancels it (the call itself runs
+  on until its own timeout and its answer is dropped). After 45 s the view
+  shows "did not answer in time". Failures show the human text
+  (wrong password, unreachable, TLS refused, timed out).
+- **Saving only after a pass, or an explicit override.** The account is
+  saved after a passing test. After a failed test, `ctrl-s` continues
+  without a working connection; the screen warns that the account may not
+  receive or send mail. Nothing is written before the final step either way.
+- **Theme** lists `theme.List()` grouped dark then light. The highlighted
+  theme is applied live (`theme.LoadOrDefault`, newest request wins) and not
+  saved; Esc (or going back) puts the previous theme back; Enter keeps it.
+- **MCP** is off by default. The screen says it lets a local assistant read
+  mail and create drafts and can never send. Turning it on calls
+  `Backend.EnableMCP`, which adds the account to `mcp.accounts` (drafts
+  allowed, `read_only` untouched) and writes nothing else.
+- **Save** runs `SaveAccount` (with `ProviderID`), then the theme (loaded
+  settings, only `Theme` changed), then MCP. A failure of the last two is a
+  warning in the status line; the account stays saved. If the OS keyring is
+  unavailable (`core.ErrKeyring`), nothing is saved, the screen says so and
+  names the next step (start or unlock gnome-keyring or KWallet), and ctrl-r
+  or Enter retries. There is no plaintext fallback anywhere.
+
+Keys (all in `Keymap`; Enter, Esc, j and k are the existing open, close,
+down and up actions): `a` add an account, `x` toggle the MCP option, `ctrl-r`
+retry the test or the save, `ctrl-s` continue after a failed test. The mail
+keys are off while the wizard is open.
+
+Demo (`-demo`): `Demo.CheckConnection` is fake. It succeeds unless the
+password is the literal `wrong` (auth fails) or the IMAP host is
+`unreachable.invalid`, `tls.invalid` or `slow.invalid`. `Demo.NoKeyring`
+makes the save fail like a machine without a keyring.
+
+Memory: the wizard's widgets and state live in one `setupUI` that exists only
+while the wizard runs (`App.setup` is nil before and after), so they are
+released at the end. It adds no cache, and the theme list is read once when
+the wizard opens.
+
+Scenes (`screens.Scenes`): `setup-welcome`, `setup-provider`, `setup-account`,
+`setup-failed`, `setup-theme`, `setup-mcp`.
+
+## Folders, message actions and attachments (phase B)
+
+Code: `native/screens/folderlist.go` (folder list, lazy counts, switching),
+`actions.go` (actions, ticking, the question bar, the move picker, settings
+copy), `actionview.go` (bar and picker drawing), `attach.go` (attachments),
+the folder panel in `folders.go`, the row marks in `native/ui/row.go`.
+
+**Folder panel.** For the one selected account it lists the folders that
+`ListFolders` found: inbox, drafts, sent, archive, all mail, junk, trash, then
+the other folders. Unread counts (total, dimmed, when nothing is unread) come
+from `FolderStatus`, fetched on a goroutine when the account is selected and
+after every action, for the first 40 folders only (special folders sort
+first). Results carry a generation and the account; a late answer for another
+account or an older request is dropped. Folders and counts belong to one
+account and are dropped when it changes or when "all accounts" is shown (that
+view lists nothing per folder and asks for nothing). Clicking a folder, or
+`gn` / `gp` / `gi`, loads `FolderMessages` (newest 50) instead of the inbox;
+search still searches the inbox. The panel scrolls if there are many folders.
+
+**Keys** (all in the keymap table, so the help overlay and the idle cheat sheet
+show them; no key sends mail):
+
+| key | does |
+|---|---|
+| `u` | mark read / unread (read if any is unread) |
+| `s` | star / unstar (a `*` in the row, theme Accent) |
+| `e` | archive (Archive folder, or All Mail) |
+| `d` | delete: move to Trash, status `moved to Trash`, no question. Inside Trash it deletes for good and asks first, naming the count |
+| `m` | move to a folder (the themed picker in a small modal; enter picks, esc cancels) |
+| `v` | multi-select mode on/off (status mode `SELECT`) |
+| `t` / `A` | tick the row under the cursor / tick all or none |
+| `y` | yes to the question bar (esc, or the cancel button, says no) |
+| `n` / `N` / `S` | reader: next / previous attachment, save the chosen one |
+| `gn` / `gp` / `gi` | next folder, previous folder, inbox |
+| `E` | in a Drafts folder: edit the draft under the cursor (or the open one) in compose; saving replaces that draft. Nothing is sent. |
+| `R` / `F` | reply all / forward the open message (they only fill compose) |
+| `ctrl-s` | in compose: save the draft now (autosave runs a few seconds after you stop typing) |
+
+They act on the ticked messages if any; else on the open message when the
+keyboard is on the reader panel (click it); else on the message under the
+list cursor. They are off in settings, the wizard and compose, and while a
+question or the picker is up only `y`, esc and `?` work.
+
+**Confirms.** Any action on ticked messages (even one) asks first ("archive 3
+messages?"). A permanent delete always asks ("delete 1 message permanently?",
+button "delete forever"). Esc cancels without calling the backend.
+
+**UIDVALIDITY and errors.** Each action sends the UIDVALIDITY of the list row
+(`Summary.UIDValidity`; the open message's own for a save). On
+`ErrUIDValidity` nothing was changed: the folder list and the message list are
+refreshed and the status line says so. The other mail errors have a plain
+sentence each (`actionErrText` in `actions.go`); anything else says
+"couldn't <verb>". Raw errors, addresses and message content are never shown.
+After a success the list is updated in place (read and star flags; removed
+rows are dropped) and the cursor stays on the message that took the removed
+one's place; the counts are refreshed. A batch across "all accounts" makes one
+call per account and UIDVALIDITY.
+
+**Reading never marks read** unless the setting is on. `OpenIn` is used for
+every open; the UI never calls `SetSeen` for it. Settings has a checkbox "mark
+messages read when I open them" (default off) and a "download folder" field
+(enter saves; empty = default; must be an absolute path). Both load, change
+and save through `LoadSettings`/`SaveSettings`, so other fields (theme)
+survive; choosing a theme now does the same (it used to overwrite the file).
+
+**Attachments.** The reader shows a labeled "attachments" block (name, type,
+size; names are `mail.SanitizeFilename`d, at most 6 rows shown, `n`/`N` or a
+click choose). `S` opens a bar with the file name, size and the destination
+folder in an editable field (default: the backend's download folder).
+Confirming calls `SaveAttachment(..., overwrite=false)` on a goroutine. If the
+file exists a second bar asks to overwrite; a symbolic link is a final error.
+The saved path goes to the status line. Nothing is opened or run.
+
+**Memory.** Per account: one folder list and at most 40 counts, replaced on
+every refresh and dropped on account change. Ticks are a map of at most the
+50 listed messages. No cache grows with the mailbox.
+
+Scenes for `-png -screen`: `folders`, `attachments`, `batch-confirm`, `move`.
 
 ## Open HTML in the browser (interim)
 
@@ -394,7 +538,7 @@ Medians of 2-3 runs.
 
 ## Full app (phase 3, demo mode)
 
-`thundergopher-native -demo`: all screens, embedded DM Mono, 3 fake accounts
+`thundergopher -demo`: all screens, embedded DM Mono, 3 fake accounts
 and 40 fake mails loaded, inbox shown. Stripped binary 13.5 MB
 (`-tags novulkan`). Idle 8 s on Wayland, 3 runs each, measured.
 

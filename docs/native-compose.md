@@ -122,11 +122,11 @@ Confirm flow, as in `Compose.tsx`:
 The brief said Gio cannot veto it. In v0.10.3 it can: `app.ClosingEvent` is
 delivered on the window event loop and `Abort()` keeps the window open
 (`app/system.go`, `os_wayland.go` `requestClose`, `os_x11.go` WM_DELETE_WINDOW).
-`cmd/thundergopher-native/main.go` handles it: with a dirty draft or a send in
+`cmd/thundergopher/main.go` handles it: with a dirty draft or a send in
 flight it calls `Abort()`; "discard" then closes the window with
 `Perform(system.ActionClose)`. Logic is **auto** (`CloseRequested`); the real
 close button is **human** (not tried here). `DestroyEvent` itself cannot be
-vetoed, so a killed process or `SIGTERM` loses the draft. No drafts are stored.
+vetoed, so a killed process or `SIGTERM` loses what was typed since the last draft save (see Drafts below; the autosave keeps that window to a few seconds).
 
 ### Deviations from Compose.tsx
 
@@ -142,7 +142,7 @@ vetoed, so a killed process or `SIGTERM` loses the draft. No drafts are stored.
   clipped.
 - Navigation while composing is blocked rather than discarding silently.
 - No "sent" panel step: compose closes at once and the status segment says it.
-- Not done: drafts, attachments, Bcc.
+- Not done: attachments. Drafts, Bcc, reply-all and forward are described below.
 
 ## Fixes found on the way
 
@@ -196,12 +196,110 @@ a headless context (layout and event handling, no GPU painting).
 - The window close veto is untested in a real window.
 - The body fills the panel, so on a very short window the actions can be
   clipped; there is no outer scroll.
-- Compose has no drafts, no attachments, no Bcc.
+- Compose has no attachments. (Drafts and Bcc: see below.)
 - The Wails UI and `core/core.go` comments are not updated for the new
   `Cc`/`Sender` path.
 
 ## Renders
 
-Headless, demo mode, `thundergopher-native -demo -png out.png -screen <scene>`
+Headless, demo mode, `thundergopher -demo -png out.png -screen <scene>`
 with scenes `compose`, `compose-suggest`, `compose-confirm`, `compose-reply`,
 `compose-discard`, `compose-unicode`.
+
+## Bcc
+
+- Bcc is a field in compose like Cc. It goes in the **SMTP envelope only**: a
+  sent message has no `Bcc:` header, so no recipient can see who else was
+  blind-copied. (The send path itself is in `core/send.go` and `mail/smtp.go`.)
+- A **stored draft** is different: it is your own copy, and it must remember
+  who you meant to blind-copy. A draft saved to the Drafts folder therefore
+  carries a `Bcc:` header, and so may the **Sent copy** the app appends for
+  providers that do not save one (see below). Those copies live in your own
+  mailbox; they are never transmitted. Anyone who can read your Drafts or Sent
+  folder, including other mail clients and (for drafts it did not write) an
+  agent with IMAP access, can see the Bcc addresses.
+- `mail.BuildDraft` writes that header; it is the only place the app puts a
+  `Bcc:` header into a message.
+
+## Reply, reply all and forward
+
+Pure functions in `native/screens/reply.go` (table tests in `reply_test.go`);
+`App.openReply(kind)` in `reply_open.go` fills compose from them. They only
+fill the form: you still have to press send and confirm.
+
+| Key | What |
+| --- | --- |
+| `r` | reply: To is `Reply-To` if present, else From |
+| `R` | reply all: To as for a reply; Cc is everyone else on the original To and Cc; your own addresses (every configured account, any case) and repeats are removed. Replying to a message you wrote itself goes to the people it was sent to |
+| `F` | forward: empty To (focused), body with a `---------- Forwarded message ----------` block (From, Date, Subject, To) and the plain body |
+
+- Subjects never stack: `Re: ` (any case, spaces before the colon allowed) and
+  `Fwd: ` / `Fw: ` / `Fwd:`.
+- Replies set `In-Reply-To` to the original `Message-ID` and `References` to the
+  original `References` plus that id (repeats removed, bounded to 20: the root
+  and the newest). A forward starts a new thread.
+- Quote: `On <date>, <name> <addr> wrote:` and the plain body with `> `.
+- The reply fields are read from the message with one more peeking fetch (the
+  reader does not keep `Message-ID`, `References`, `To`, `Cc`, `Reply-To`), so
+  compose opens when that returns. `mail.Message` has new read-side fields for
+  them (`MessageID`, `InReplyTo`, `References`, `To`, `Cc`, `ReplyTo`).
+- Everything taken from a received message is stripped of line breaks and other
+  control characters before it reaches a field.
+
+## Drafts
+
+- **ctrl-s** in compose saves the draft now, also from inside a field.
+- **Autosave**: 3 seconds after the last change, only while the draft is dirty
+  and its content changed since the last save, at most one save running at a
+  time (a ctrl-s during a save saves again right after it). The status line says
+  `draft saved`. After a failed save it waits 30 seconds before trying again; an
+  account with no Drafts folder switches the autosave off for that draft. The
+  clock is `App.Now`, so tests drive it. The only state kept is a 64-bit
+  fingerprint and a few timestamps.
+- A save stores the draft over IMAP in the account's Drafts folder (found by
+  SPECIAL-USE, with the usual names as fallback) with `\Draft` and `\Seen`, using
+  `APPENDUID` for the UID (a search by `Message-ID` when the server does not send
+  it). The compose keeps that reference; the next save **appends the new
+  version first** and then removes only the old UID with `STORE \Deleted` and
+  `UID EXPUNGE` of that UID. It never uses a plain `EXPUNGE`. If the server has
+  no UIDPLUS the old copy is left (the status says so); if the folder's
+  UIDVALIDITY changed the new version is stored and nothing is deleted. Messages
+  already flagged `\Deleted` by someone else survive.
+- Addresses that are not complete yet (half typed) are left out of the stored
+  draft, never the rest of it; the status line says so.
+- **Edit a stored draft**: in a Drafts folder, `E` on the message under the
+  cursor (or the open one) opens it in compose with To, Cc, Bcc, Subject,
+  `In-Reply-To`, `References` and the plain body, and keeps its reference, so
+  further saves replace it. Enter still opens the reader. A draft with
+  attachments or an HTML version opens with its plain text only and a note that
+  the rest is not kept when saved.
+- After a save, a reply, forward or opened draft that has not been touched
+  since can be left without the discard question. A brand new message still
+  asks, because the dirty rule in `compose.go` has no saved baseline for it.
+- Saving never sends: nothing in `mail/draft*.go`, `mail/sentcopy*.go`,
+  `core/drafts.go`, `core/sentcopy.go`, `native/screens/draft*.go` or
+  `native/screens/reply*.go` calls anything named `Send...`, imports an SMTP
+  package, or touches the confirm step. `draft_nosend_test.go` (in `core` and
+  in `screens`) scans those files and fails otherwise.
+- The stored draft stays in Drafts after the message written from it is sent;
+  `core.Service.DeleteDraft` removes exactly that UID for whoever wires the
+  after-send cleanup.
+
+## Sent copies
+
+Some SMTP servers file a copy of every sent message in Sent themselves and some
+do not. `core.Service.EnsureSentCopy(email, raw, messageID)` makes sure there is
+exactly one, by the provider preset of the account (`config.Account.ProviderID`;
+with none, a loopback SMTP host is taken for Proton Bridge, anything else is
+unknown):
+
+- saves a copy itself (Gmail, Proton Bridge): nothing happens and no IMAP
+  connection is made;
+- does not: the message is appended to Sent with `\Seen`;
+- unknown (iCloud, Fastmail, Yahoo, custom): wait 5 seconds (`sentCopyWait`),
+  search Sent for the `Message-ID`, append only if it is not there. Without a
+  `Message-ID` nothing is appended, because a duplicate cannot be ruled out.
+
+It blocks, so callers run it on a goroutine; it only uses IMAP, never SMTP, and
+errors are dropped (a missing copy never fails a send that went out). The send
+path itself calls it; this phase only provides it.

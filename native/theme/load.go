@@ -63,8 +63,8 @@ func (l *loader) find(name string) (*file, error) {
 	if err := checkName(name); err != nil {
 		return nil, err
 	}
-	if f, ok := builtins()[name]; ok {
-		return f, nil
+	if hasBuiltin(name) {
+		return builtinFile(name)
 	}
 	dir, err := l.userDir()
 	if err != nil {
@@ -142,7 +142,11 @@ func (l *loader) build(name string, leaf *file, perr error) (*Theme, error) {
 
 	// Merge: Gruvbox dark defaults, then base-most file first.
 	tokens := map[string]any{}
-	for k, v := range builtins()[DefaultName].tokens {
+	def, err := builtinFile(DefaultName)
+	if err != nil {
+		return nil, fmt.Errorf("theme: built-in %s is broken: %w", DefaultName, err)
+	}
+	for k, v := range def.tokens {
 		tokens[k] = v
 	}
 	for i := len(chain) - 1; i >= 0; i-- {
@@ -150,11 +154,7 @@ func (l *loader) build(name string, leaf *file, perr error) (*Theme, error) {
 			tokens[k] = v
 		}
 	}
-	t, err := assemble(leaf, tokens)
-	if err != nil {
-		return nil, err
-	}
-	return t, nil
+	return assemble(leaf, tokens)
 }
 
 func assemble(leaf *file, tk map[string]any) (*Theme, error) {
@@ -247,15 +247,69 @@ func LoadOrDefault(name string) (*Theme, error) {
 	return t, nil
 }
 
+// title is the display title of a file: "title", else "name".
+func (f *file) displayTitle() string {
+	if strings.TrimSpace(f.title) != "" {
+		return f.title
+	}
+	return f.name
+}
+
+// peek reads a theme file by name without caching it: built-ins from the
+// embedded FS, others from the user folder.
+func (l *loader) peek(name string) (*file, error) {
+	if checkName(name) != nil {
+		return nil, errors.New("bad name")
+	}
+	if hasBuiltin(name) {
+		return readBuiltin(name)
+	}
+	dir, err := l.userDir()
+	if err != nil {
+		return nil, err
+	}
+	return l.readFile(filepath.Join(dir, name+".json"))
+}
+
+// isDark reports whether the panel background (bg-4) of f, resolved through
+// its bases, is dark. Nothing is cached and no theme is fully built.
+func (l *loader) isDark(f *file) bool {
+	for depth := 0; f != nil && depth <= maxBaseDepth; depth++ {
+		if c, ok := f.tokens["bg-4"].(color.NRGBA); ok {
+			return luminance(c) < darkLuminance
+		}
+		next := f.base
+		if next == "" {
+			next = DefaultName
+			if f.label == "builtin:"+DefaultName {
+				return true
+			}
+		}
+		f, _ = l.peek(next)
+	}
+	return true
+}
+
 // List returns the built-in themes followed by the valid and invalid *.json
 // files in Dir(), each group sorted by name. A missing folder is not an error.
 // User files named like a built-in are skipped because the built-in wins.
+//
+// Built-in files are parsed one at a time and dropped again: List does not
+// keep every theme in memory.
 func List() ([]Info, error) {
 	var out []Info
+	l := &loader{}
 	for _, n := range BuiltinNames() {
-		f := builtins()[n]
-		out = append(out, Info{Name: n, Title: f.name, Author: f.author, Version: f.version, Builtin: true})
+		info := Info{Name: n, Builtin: true}
+		f, err := readBuiltin(n)
+		if f != nil {
+			info.Title, info.Author, info.Version = f.displayTitle(), f.author, f.version
+			info.Dark = err == nil && l.isDark(f)
+		}
+		info.Err = err
+		out = append(out, info)
 	}
+	nb := len(out)
 	dir, err := Dir()
 	if err != nil {
 		return out, err
@@ -267,12 +321,13 @@ func List() ([]Info, error) {
 		}
 		return out, err
 	}
+	l = &loader{dir: dir}
 	for _, e := range ents {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		stem := strings.TrimSuffix(e.Name(), ".json")
-		if _, ok := builtins()[stem]; ok || checkName(stem) != nil {
+		if hasBuiltin(stem) || checkName(stem) != nil {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
@@ -281,13 +336,51 @@ func List() ([]Info, error) {
 			info.Err = err
 		} else {
 			f, perr := parseFile(path, path, data)
-			info.Title, info.Author, info.Version, info.Err = f.name, f.author, f.version, perr
+			info.Title, info.Author, info.Version, info.Err = f.displayTitle(), f.author, f.version, perr
+			if perr == nil {
+				info.Dark = l.isDark(f)
+			}
 		}
 		out = append(out, info)
 	}
-	sort.SliceStable(out[len(builtinList):], func(i, j int) bool {
-		u := out[len(builtinList):]
-		return u[i].Name < u[j].Name
-	})
+	u := out[nb:]
+	sort.SliceStable(u, func(i, j int) bool { return u[i].Name < u[j].Name })
 	return out, nil
+}
+
+// Groups is List arranged for a picker.
+type Groups struct {
+	Dark, Light []Info // valid themes, each sorted by Title (case-insensitive), then Name
+	Invalid     []Info // files that failed to parse, sorted by Name
+}
+
+// ListGrouped returns List split into dark and light themes, sorted, with
+// invalid user files kept apart. The default theme (gruvbox-dark) is not moved
+// to the front; the picker can use DefaultName to mark it.
+func ListGrouped() (Groups, error) {
+	all, err := List()
+	var g Groups
+	for _, i := range all {
+		switch {
+		case i.Err != nil:
+			g.Invalid = append(g.Invalid, i)
+		case i.Dark:
+			g.Dark = append(g.Dark, i)
+		default:
+			g.Light = append(g.Light, i)
+		}
+	}
+	byTitle := func(s []Info) {
+		sort.SliceStable(s, func(a, b int) bool {
+			ta, tb := strings.ToLower(s[a].Title), strings.ToLower(s[b].Title)
+			if ta != tb {
+				return ta < tb
+			}
+			return s[a].Name < s[b].Name
+		})
+	}
+	byTitle(g.Dark)
+	byTitle(g.Light)
+	sort.SliceStable(g.Invalid, func(a, b int) bool { return g.Invalid[a].Name < g.Invalid[b].Name })
+	return g, err
 }

@@ -416,6 +416,22 @@ func TestNoDraftsMailbox(t *testing.T) {
 	}
 }
 
+// With no \Drafts attribute and no Gmail-style name, a mailbox named exactly
+// "Drafts" is the last resort; a decoy such as "Old Drafts" is not (see
+// TestNoDraftsMailbox).
+func TestPlainDraftsLastResort(t *testing.T) {
+	e := isolate(t)
+	f := startIMAP(t, imapSetup{noDrafts: true, plainDrafts: true})
+	e.save(account(t, f.addr), grant(true))
+	cs := e.connect(Options{})
+	ok(t, cs, "create_draft", draftArgs())
+	f.rec.mu.Lock()
+	defer f.rec.mu.Unlock()
+	if len(f.rec.appends) != 1 || f.rec.appends[0] != "Drafts" {
+		t.Errorf("appended to %v, want exactly [Drafts]", f.rec.appends)
+	}
+}
+
 func TestDraftValidation(t *testing.T) {
 	e := isolate(t)
 	f := startIMAP(t, imapSetup{})

@@ -13,6 +13,8 @@ import (
 // busyText is what the status line says while a request is in flight.
 func (a *App) busyText() string {
 	switch {
+	case a.acting:
+		return "working..."
 	case a.opening:
 		return "opening..."
 	case a.loading && a.query != "":
@@ -27,28 +29,31 @@ func (a *App) busyText() string {
 func (a *App) statusLine(gtx layout.Context) ui.StatusLine {
 	th := a.Env.Th
 	s := ui.StatusLine{Mode: "NORMAL"}
-	if a.typing(gtx) {
+	switch {
+	case a.typing(gtx):
 		s.Mode = "INSERT"
+	case a.selecting:
+		s.Mode = "SELECT"
 	}
 	switch {
 	case a.status != "":
 		s.Message, s.Error = a.status, a.statusErr
 	case a.themeErr.Load() != nil:
 		s.Message, s.Error = "theme error: "+firstLine(*a.themeErr.Load()), true
-	default:
+	case a.busyText() != "":
 		s.Message = a.busyText()
+	case a.selecting:
+		s.Message = fmt.Sprintf("%d ticked · %s tick · %s all · %s done", len(a.marks),
+			keysFor(ActTickRow), keysFor(ActTickAll), keysFor(ActSelectMode))
 	}
 
 	if a.sentNote != "" {
 		s.Right = append(s.Right, ui.Segment{Text: a.sentNote})
 	}
 	if n := len(a.mails); n > 0 {
-		label := "inbox"
-		switch {
-		case a.all:
+		label := a.folderTitle()
+		if a.all {
 			label = "all"
-		case a.query != "":
-			label = "results"
 		}
 		cur := a.cursorMail()
 		if cur < 0 {

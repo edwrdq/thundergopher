@@ -2,6 +2,7 @@ package screens
 
 import (
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,16 +38,16 @@ const (
 // messages are written here and never contain text from a server.
 func (a *App) localCheck() string {
 	c := a.compose
-	to, cc := splitRecipients(c.to.Text()), splitRecipients(c.cc.Text())
+	to, cc, bcc := splitRecipients(c.to.Text()), splitRecipients(c.cc.Text()), splitRecipients(c.bcc.Text())
 	if len(to) == 0 {
 		return "no recipients · add an address to To"
 	}
-	for _, r := range append(append([]string{}, to...), cc...) {
+	for _, r := range append(append(append([]string{}, to...), cc...), bcc...) {
 		if strings.ContainsAny(r, "\r\n") {
-			return "invalid address · check To and Cc"
+			return "invalid address · check To, Cc and Bcc"
 		}
 		if _, err := mail.ParseAddress(r); err != nil {
-			return "invalid address · check To and Cc"
+			return "invalid address · check To, Cc and Bcc"
 		}
 	}
 	if strings.ContainsAny(c.subject.Text(), "\r\n") {
@@ -112,20 +113,23 @@ func (a *App) activateConfirm() {
 func (a *App) doSend(c *composeState) {
 	snd := a.sender
 	from := c.from.Value
-	to, cc := splitRecipients(c.to.Text()), splitRecipients(c.cc.Text())
-	subject, body := c.subject.Text(), c.body.Text()
+	msg := core.Message{
+		To: splitRecipients(c.to.Text()), Cc: splitRecipients(c.cc.Text()), Bcc: splitRecipients(c.bcc.Text()),
+		Subject: c.subject.Text(), Body: c.body.Text(),
+		InReplyTo: c.inReplyTo, References: append([]string(nil), c.references...),
+	}
 	if snd == nil {
 		c.sending, c.err = false, sendFailedText
 		return
 	}
 	go func() {
-		err := snd.Send(from, to, cc, subject, body)
-		a.post(func() { a.sendDone(c, to, cc, err == nil) })
+		err := snd.Send(from, msg)
+		a.post(func() { a.sendDone(c, msg.To, msg.Cc, len(msg.Bcc), err == nil) })
 	}()
 }
 
 // sendDone applies the outcome on the frame goroutine.
-func (a *App) sendDone(c *composeState, to, cc []string, ok bool) {
+func (a *App) sendDone(c *composeState, to, cc []string, nBcc int, ok bool) {
 	if a.compose != c {
 		return
 	}
@@ -135,7 +139,8 @@ func (a *App) sendDone(c *composeState, to, cc []string, ok bool) {
 		c.confirmAt = a.Now().Add(confirmDelay)
 		return
 	}
-	c.done = true
+	c.done, c.sent = true, true
+	a.draftAfterSend(c)
 	var sent []string
 	for _, r := range append(append([]string{}, to...), cc...) {
 		if addr := ui.BareAddr(r); addr != "" {
@@ -144,6 +149,9 @@ func (a *App) sendDone(c *composeState, to, cc []string, ok bool) {
 	}
 	a.sentTo = append(a.sentTo, sent...)
 	a.sentNote = "sent to " + strings.Join(sent, ", ")
+	if nBcc > 0 {
+		a.sentNote += " (+" + strconv.Itoa(nBcc) + " bcc)"
+	}
 	a.sentUntil = a.Now().Add(sentTTL)
 	a.closeCompose()
 }
@@ -196,6 +204,9 @@ func (a *App) layoutConfirm(gtx layout.Context) layout.Dimensions {
 	kids := []layout.FlexChild{row("from", text(c.from.Value)), g(), row("to", list(c.to.Text())), g()}
 	if len(splitRecipients(c.cc.Text())) > 0 {
 		kids = append(kids, row("cc", list(c.cc.Text())), g())
+	}
+	if len(splitRecipients(c.bcc.Text())) > 0 {
+		kids = append(kids, row("bcc", list(c.bcc.Text())), g())
 	}
 	kids = append(kids, row("subject", text(subject)))
 	if c.err != "" {

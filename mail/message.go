@@ -41,9 +41,69 @@ type Message struct {
 	// It is hostile input. It is never serialized, so the Wails frontend
 	// cannot receive it.
 	RawHTML string `json:"-"`
+
+	// UIDValidity is the UIDVALIDITY of the folder the message was read from;
+	// pass it to the action functions (SetSeen, Move, SaveAttachment, ...).
+	UIDValidity uint32
+	// Attachments lists the attachment parts, taken from the body structure
+	// only: no attachment bytes were fetched to build it.
+	Attachments []Attachment
+
+	// Threading and recipient headers, read side only (they are what a reply
+	// or forward needs). Addresses are "Name <addr>", or the bare address
+	// when the name is empty or would break a comma separated list.
+	MessageID  string
+	InReplyTo  string
+	References []string
+	To, Cc     []string
+	ReplyTo    []string
 }
 
+// envAddrs formats envelope addresses for Message.To and friends.
+func envAddrs(in []imap.Address) []string {
+	var out []string
+	for _, a := range in {
+		addr := a.Addr()
+		if addr == "" || strings.ContainsAny(addr, "\r\n") {
+			continue
+		}
+		name := strings.TrimSpace(a.Name)
+		if name == "" || strings.ContainsAny(name, ",;\"<>\r\n") {
+			out = append(out, addr)
+			continue
+		}
+		out = append(out, name+" <"+addr+">")
+	}
+	return out
+}
+
+// bracketID returns id as "<id>": the envelope parser drops the brackets.
+func bracketID(id string) string {
+	id = strings.TrimSpace(id)
+	if id == "" || strings.HasPrefix(id, "<") {
+		return id
+	}
+	return "<" + id + ">"
+}
+
+// parseReferences reads the ids out of a "References: <a> <b>" header block
+// (folded lines included).
+func parseReferences(hdr []byte) []string {
+	s := string(hdr)
+	if i := strings.IndexByte(s, ':'); i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.Fields(s)
+}
+
+// Open reads one message of INBOX. It never sets \Seen.
 func Open(a Account, uid uint32) (*Message, error) {
+	return OpenIn(a, "INBOX", uid)
+}
+
+// OpenIn reads one message of the given folder. It never sets \Seen (every
+// fetch is a PEEK); marking it read is a separate, explicit SetSeen.
+func OpenIn(a Account, folder string, uid uint32) (*Message, error) {
 	c, err := dialTimeout(a, callTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
@@ -54,16 +114,21 @@ func Open(a Account, uid uint32) (*Message, error) {
 	}
 	defer func() { c.Logout().Wait() }()
 
-	if _, err := c.Select("INBOX", nil).Wait(); err != nil {
+	box, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
 		return nil, fmt.Errorf("select: %w", err)
 	}
 
 	// Step 1: envelope and structure only, no body bytes.
 	uidSet := imap.UIDSetNum(imap.UID(uid))
+	refSec := &imap.FetchItemBodySection{
+		Specifier: imap.PartSpecifierHeader, HeaderFields: []string{"References"}, Peek: true,
+	}
 	msgs, err := c.Fetch(uidSet, &imap.FetchOptions{
 		Envelope:      true,
 		UID:           true,
 		BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
+		BodySection:   []*imap.FetchItemBodySection{refSec},
 	}).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
@@ -73,13 +138,21 @@ func Open(a Account, uid uint32) (*Message, error) {
 	}
 	m := msgs[0]
 
-	out := &Message{}
+	out := &Message{UIDValidity: box.UIDValidity}
+	h0, p0 := findTextParts(m.BodyStructure)
+	out.Attachments = listAttachments(m.BodyStructure, h0, p0)
 	if m.Envelope != nil {
 		out.Subject, out.Date = m.Envelope.Subject, m.Envelope.Date
 		if len(m.Envelope.From) > 0 {
 			f := m.Envelope.From[0]
 			out.From, out.FromAddr = f.Name, f.Addr()
 		}
+		out.MessageID = bracketID(m.Envelope.MessageID)
+		if len(m.Envelope.InReplyTo) > 0 {
+			out.InReplyTo = bracketID(m.Envelope.InReplyTo[0])
+		}
+		out.To, out.Cc, out.ReplyTo = envAddrs(m.Envelope.To), envAddrs(m.Envelope.Cc), envAddrs(m.Envelope.ReplyTo)
+		out.References = parseReferences(m.FindBodySection(refSec))
 	}
 
 	// Step 2: fetch only the text parts. A structure with no usable text

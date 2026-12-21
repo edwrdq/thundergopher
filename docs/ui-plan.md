@@ -1,3 +1,5 @@
+> Legacy: this describes the Wails app, kept in the repository root for now; the native app in cmd/thundergopher is the main app.
+
 # UI plan
 
 A proposal only: nothing here is built yet. Pick items by number.
@@ -12,7 +14,7 @@ lines of TSX per item). References are the images in `docs/reference/`.
    "select an email". This is the largest dead area.
 2. **Every mail row looks the same.** There's no unread marker and no weight
    difference, and the subject (`--text-4` at font weight 300) is low contrast.
-   Self-sent mail shows a truncated address ("edwardquintero@in…") where a name
+   Self-sent mail shows a truncated address where a name
    would fit. Rows are about 60 px, so only 8 fit.
 3. **Selected and cursor states are hard to read.** The cursor is a 2 px left
    border and "selected" is the same `--active` background as hover, so it's
@@ -102,7 +104,7 @@ stay at weight 300. Opening a message uses `BODY.PEEK[]`, so it stays unread;
 `compose — reply`. Text only, through the existing `data-label` attribute.
 
 ### 6. Status line segments
-`NORMAL │ sent: message to x │ … │ inbox 3/50 │ ■ edward@… 1/2 │ ? keys`.
+`NORMAL │ sent: message to x │ … │ inbox 3/50 │ ■ account 1/2 │ ? keys`.
 - Mode is a small block with `--active` background, like vim and the
   gruv-material bar.
 - "3/50" is the cursor position.

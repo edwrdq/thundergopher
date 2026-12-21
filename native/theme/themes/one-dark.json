@@ -1,0 +1,29 @@
+{
+  "name": "one-dark",
+  "title": "One Dark",
+  "author": "Atom / GitHub Inc.; vim port by Joshua Dick",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#ABB2BF",
+    "text-2": "#ABB2BF",
+    "text-3": "#ABB2BF",
+    "text-4": "#828997",
+    "text-5": "#828997",
+    "bg-3": "#3E4452",
+    "bg-4": "#282C34",
+    "hover": "#2C323C",
+    "active": "#3B4048",
+    "border": "#828997",
+    "border-hover": "#ABB2BF",
+    "label-color": "#828997",
+    "accent": "#61AFEF",
+    "red": "#E06C75",
+    "acct-1": "#E06C75",
+    "acct-2": "#98C379",
+    "acct-3": "#E5C07B",
+    "acct-4": "#61AFEF",
+    "acct-5": "#C678DD",
+    "acct-6": "#56B6C2"
+  }
+}

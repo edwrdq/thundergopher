@@ -1,0 +1,29 @@
+{
+  "name": "kanagawa-wave",
+  "title": "Kanagawa Wave",
+  "author": "rebelot (kanagawa.nvim)",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#DCD7BA",
+    "text-2": "#DCD7BA",
+    "text-3": "#C8C093",
+    "text-4": "#717C7C",
+    "text-5": "#727169",
+    "bg-3": "#181820",
+    "bg-4": "#1F1F28",
+    "hover": "#2A2A37",
+    "active": "#363646",
+    "border": "#717C7C",
+    "border-hover": "#C8C093",
+    "label-color": "#717C7C",
+    "accent": "#7E9CD8",
+    "red": "#E46876",
+    "acct-1": "#E46876",
+    "acct-2": "#98BB6C",
+    "acct-3": "#E6C384",
+    "acct-4": "#7E9CD8",
+    "acct-5": "#957FB8",
+    "acct-6": "#7AA89F"
+  }
+}

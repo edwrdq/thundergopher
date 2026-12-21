@@ -120,7 +120,7 @@ Notes on option 5:
   heap, lower RSS). It likely makes NVIDIA the renderer. I did not confirm
   the active renderer with a GL query. Not a way to save memory.
 
-## Measurements: full app (`thundergopher-native -demo`)
+## Measurements: full app (`thundergopher -demo`)
 
 Wayland, 3 runs, median.
 
@@ -190,11 +190,11 @@ Do nothing by default. Do not set the variable unconditionally: it breaks
 or slows NVIDIA-only machines. Document it for hybrid-laptop users:
 
 ```
-__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json thundergopher-native
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json thundergopher
 ```
 
 (The path can differ per distro. Debian uses the same dir.) A `.desktop`
-file `Exec=env __EGL_VENDOR_LIBRARY_FILENAMES=... thundergopher-native`
+file `Exec=env __EGL_VENDOR_LIBRARY_FILENAMES=... thundergopher`
 works too.
 
 If the saving is wanted automatically, use an opt-in or a conservative
@@ -204,7 +204,7 @@ not set either vendor variable, the Mesa json exists, and the primary
 GPU the compositor uses, so a user in dGPU-only mode would get llvmpipe.
 That is why I recommend opt-in (environment variable
 `THUNDERGOPHER_MESA_ONLY=1`), not automatic. Exact code for either, to put
-at the top of `main()` in `cmd/thundergopher-native/main.go`, before
+at the top of `main()` in `cmd/thundergopher/main.go`, before
 `app.Main()` and before any window is created:
 
 ```go
@@ -301,7 +301,7 @@ body on close, the trim and the chunk limit.
 
 ### Before and after, real window
 
-`thundergopher-native -demo` built with the driver below, 60 KB synthetic
+`thundergopher -demo` built with the driver below, 60 KB synthetic
 bodies, fresh process per run, median of 3 (range), USS in MB. "Before" is
 c7eb23b; "unfixed" is 2331d86 (fallback fonts, own selection) without the two
 changes.
@@ -340,11 +340,11 @@ run; the idle rows are after it.
 
 Build with `-tags novulkan,memdrive`. It only opens and closes messages and
 writes numbers. Options are listed in
-`cmd/thundergopher-native/memdrive.go`. A covered Wayland window gets no
+`cmd/thundergopher/memdrive.go`. A covered Wayland window gets no
 frames and the driver gives up after 60 s.
 
 ```
-env THUNDERGOPHER_MEMDRIVE=out.txt THUNDERGOPHER_MEMDRIVE_EXIT=1 thundergopher-native
+env THUNDERGOPHER_MEMDRIVE=out.txt THUNDERGOPHER_MEMDRIVE_EXIT=1 thundergopher
 ```
 
 ### Real account, numbers only

@@ -48,11 +48,13 @@ type composeState struct {
 	// What a reply was prefilled with: it only counts as a draft once
 	// something differs.
 	initTo, initSubject, initBody string
+	initCc, initBcc               string
 
 	step composeStep
 
 	from    ui.Picker
 	to, cc  ui.RecipientInput
+	bcc     ui.RecipientInput
 	subject ui.Input
 	body    ui.TextArea
 
@@ -73,11 +75,34 @@ type composeState struct {
 	// pending runs after "discard" (the navigation that was blocked).
 	pending func()
 	focus   focusTarget
+
+	// Threading headers of a reply or forward, and the stored draft this
+	// compose was opened from or last saved to. None of them sends anything.
+	inReplyTo  string
+	references []string
+	draft      *draftRef
+
+	// sent is set when the message was delivered, before its stored draft is
+	// deleted. From then on autosave and draft saves for this compose do
+	// nothing, and a save that was still in flight removes its own result.
+	sent bool
+
+	// label names what this compose is for in the panel title: "reply",
+	// "reply all", "forward" or "draft". Empty for a plain new message.
+	label string
+	// saved is what the stored draft holds, once one was stored: the baseline
+	// of the discard question, so leaving right after a save asks nothing.
+	saved *draftSnap
 }
 
 // composeInit is the prefill of a reply.
 type composeInit struct {
 	account, to, subject, body string
+	cc, bcc                    string
+	inReplyTo                  string
+	references                 []string
+	draft                      *draftRef
+	label                      string
 }
 
 func (a *App) composeActive() bool { return a.view == viewCompose && a.compose != nil }
@@ -106,7 +131,8 @@ func (a *App) newCompose(in *composeInit) *composeState {
 	}
 	c.to.Placeholder = "a@example.com, b@example.com"
 	c.cc.Placeholder = "a@example.com, b@example.com"
-	c.to.Contacts, c.cc.Contacts = a.contacts, a.contacts
+	c.bcc.Placeholder = "hidden recipients, never shown to others"
+	c.to.Contacts, c.cc.Contacts, c.bcc.Contacts = a.contacts, a.contacts, a.contacts
 	c.sendBtn.Label, c.sendBtn.Emphasis = "send", true
 	c.confirmBtn.Label, c.confirmBtn.Emphasis = "send", true
 	c.backBtn.Label = "back"
@@ -114,7 +140,15 @@ func (a *App) newCompose(in *composeInit) *composeState {
 	c.focus = focusTo
 	if in != nil {
 		c.initTo, c.initSubject, c.initBody = in.to, in.subject, in.body
+		c.initCc, c.initBcc = in.cc, in.bcc
+		c.inReplyTo, c.references, c.draft, c.label = in.inReplyTo, in.references, in.draft, in.label
 		c.to.SetTextEnd(in.to)
+		if in.cc != "" {
+			c.cc.SetTextEnd(in.cc)
+		}
+		if in.bcc != "" {
+			c.bcc.SetTextEnd(in.bcc)
+		}
 		c.subject.SetText(in.subject)
 		c.body.SetText(in.body) // caret at the top, above the quote
 		c.focus = focusBody
@@ -182,19 +216,7 @@ func replyBody(m *messageView) string {
 }
 
 // replyToOpen opens compose with a reply to the open message (key r).
-func (a *App) replyToOpen() {
-	if a.view != viewMail || a.msg == nil {
-		a.say("E: open an email first to reply", true)
-		return
-	}
-	m := a.msg
-	a.openCompose(&composeInit{
-		account: a.sel.acct,
-		to:      m.FromAddr,
-		subject: replySubject(m.Subject),
-		body:    replyBody(m),
-	})
-}
+func (a *App) replyToOpen() { a.openReply(replyOne) }
 
 // contacts are the To/Cc autofill candidates: addresses sent to this session,
 // then the senders in the loaded list, one entry per address (App.tsx).
@@ -236,20 +258,24 @@ func (a *App) contacts() []ui.Contact {
 }
 
 // dirty is Compose.tsx's rule. A reply is a draft only once something differs
-// from its prefill (Cc is never prefilled). A new message is a draft when
+// from its prefill (Cc and Bcc count only when they differ). A new message is a draft when
 // to, cc, subject or body has non-whitespace.
 func (c *composeState) dirty() bool {
-	to, cc, subj, body := c.to.Text(), c.cc.Text(), c.subject.Text(), c.body.Text()
+	to, cc, bcc, subj, body := c.to.Text(), c.cc.Text(), c.bcc.Text(), c.subject.Text(), c.body.Text()
+	if s := c.saved; s != nil {
+		t := strings.TrimSpace
+		return t(to) != t(s.to) || t(cc) != t(s.cc) || t(bcc) != t(s.bcc) || subj != s.subject || t(body) != t(s.body)
+	}
 	if c.reply {
-		return to != c.initTo || subj != c.initSubject || strings.TrimSpace(cc) != "" ||
+		return to != c.initTo || subj != c.initSubject || strings.TrimSpace(cc) != strings.TrimSpace(c.initCc) || strings.TrimSpace(bcc) != strings.TrimSpace(c.initBcc) ||
 			strings.TrimSpace(body) != strings.TrimSpace(c.initBody)
 	}
-	return strings.TrimSpace(to) != "" || strings.TrimSpace(cc) != "" ||
+	return strings.TrimSpace(to) != "" || strings.TrimSpace(cc) != "" || strings.TrimSpace(bcc) != "" ||
 		strings.TrimSpace(subj) != "" || strings.TrimSpace(body) != ""
 }
 
 func (c *composeState) typing(gtx layout.Context) bool {
-	return c.to.Focused(gtx) || c.cc.Focused(gtx) || c.subject.Focused(gtx) || c.body.Focused(gtx)
+	return c.to.Focused(gtx) || c.cc.Focused(gtx) || c.bcc.Focused(gtx) || c.subject.Focused(gtx) || c.body.Focused(gtx)
 }
 
 // widgetFocused: a button or the From picker has focus (they handle Enter
@@ -359,6 +385,8 @@ func (a *App) layoutCompose(gtx layout.Context) {
 	switch {
 	case c.step == stepConfirm:
 		c.panel.Label = "confirm send"
+	case c.label != "":
+		c.panel.Label = "compose — " + c.label
 	case c.reply:
 		c.panel.Label = "compose — reply"
 	default:
@@ -410,6 +438,9 @@ func (a *App) layoutEdit(gtx layout.Context) layout.Dimensions {
 		}), g(),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.field(gtx, "cc", func(gtx layout.Context) layout.Dimensions { return c.cc.Layout(gtx, env) })
+		}), g(),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.field(gtx, "bcc", func(gtx layout.Context) layout.Dimensions { return c.bcc.Layout(gtx, env) })
 		}), g(),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.field(gtx, "subject", func(gtx layout.Context) layout.Dimensions { return c.subject.Layout(gtx, env) })

@@ -12,7 +12,7 @@ import (
 // sendCall matches a call of any method named Send (Sender.Send, mail.Send,
 // Service.Send) or of SendCc. It is deliberately broad: a new match anywhere
 // else in the repository must be looked at by a person and added below.
-var sendCall = regexp.MustCompile(`\.Send\(|SendCc\(`)
+var sendCall = regexp.MustCompile(`\.Send\w*\(|\bSendCc\(|\bSendMsg\(`)
 
 // sendAllowlist maps module-relative, slash-separated paths of non-test Go
 // files to the reason they may contain a send call. Keep it short.

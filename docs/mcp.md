@@ -174,9 +174,30 @@ sends, not to the prefix. Before you send a draft, remove the prefix.
 The tools have no `cc` or `bcc` argument. A draft has only the `to`
 addresses.
 
-The thundergopher apps show only the inbox. The drafts entry in their
-folders panel is dimmed and cannot be clicked.
-Review drafts in your mail provider's client.
+Where the draft goes: the mailbox marked `\Drafts` (RFC 6154 SPECIAL-USE),
+and, only when no mailbox carries that attribute, `[Gmail]/Drafts` or
+`[Google Mail]/Drafts`, and, only when neither exists, a mailbox named exactly
+`Drafts` (any letter case; `Old Drafts` and `Drafts/Old` do not count). So
+drafts work the same on Gmail, iCloud, Fastmail, Yahoo, Dovecot and Proton
+Bridge, whichever way the server names the folder. Nothing else is guessed:
+if none of these exist the tool refuses rather than put a draft somewhere the
+user did not mean.
+
+The native app now opens that folder: pick Drafts in the folders panel, put
+the cursor on the draft (or open it to read it) and press `E` to edit it in
+compose. The app's own draft saving (ctrl-s, and the autosave a few seconds
+after you stop typing) uses the same folder and the same `\Draft` flag, and
+finds it by the same SPECIAL-USE attribute first. A saved draft replaces the
+earlier version of itself: the new one is stored first and then only the old
+UID is removed (never a plain `EXPUNGE`; a server without UIDPLUS keeps the old
+copy instead).
+
+A draft the agent created and you then edit and save in the app is stored as a
+new message: it no longer has the `X-Thundergopher-Draft: 1` header, and the
+`[AI draft] ` prefix stays in the subject until you remove it. Drafts written by
+the app carry a `Bcc:` header if you filled Bcc (see `native-compose.md`);
+drafts from the MCP server never do, because the tool has no `bcc` argument.
+The MCP server still cannot send, edit or delete anything.
 
 Whether Proton Bridge keeps the custom header is not verified.
 

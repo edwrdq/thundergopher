@@ -190,9 +190,9 @@ func (g *gated) Search(email, q string) ([]mail.Summary, error) {
 	return g.Demo.Search(email, q)
 }
 
-func (g *gated) Open(email string, uid uint32) (*mail.Message, error) {
+func (g *gated) OpenIn(email, folder string, uid uint32) (*mail.Message, error) {
 	g.gate("open:" + email + ":" + string(rune('0'+uid%10)))
-	return g.Demo.Open(email, uid)
+	return g.Demo.OpenIn(email, folder, uid)
 }
 
 func (g *gated) InboxAll() ([]mail.Summary, error) { return g.Demo.InboxAll() }
@@ -737,7 +737,7 @@ func TestNoSendPath(t *testing.T) {
 		"smtp" + ".SendMail",
 		"net/" + "smtp",
 	}
-	for _, dir := range []string{".", "../ui", "../../cmd/thundergopher-native"} {
+	for _, dir := range []string{".", "../ui", "../../cmd/thundergopher"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(files) == 0 {
 			t.Fatalf("no sources in %s: %v", dir, err)

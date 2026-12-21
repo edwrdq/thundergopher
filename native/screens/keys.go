@@ -43,6 +43,37 @@ func (a *App) actionActive(act Action) bool {
 	if a.help {
 		return act == ActHelp || act == ActClose
 	}
+	if a.view == viewSetup {
+		// The wizard has its own small set; the mail keys stay off.
+		switch act {
+		case ActDown, ActUp, ActOpen, ActClose, ActHelp, ActSetupToggle, ActSetupRetry, ActSetupSaveAnyway:
+			return true
+		}
+		return false
+	}
+	switch act {
+	case ActSetupToggle, ActSetupRetry, ActSetupSaveAnyway:
+		return false // wizard keys
+	}
+	// A question or the move picker on screen: only yes (a question only),
+	// no and help work, so nothing moves behind it.
+	switch {
+	case a.pending != nil:
+		return act == ActHelp || act == ActClose || act == ActConfirm
+	case a.move != nil:
+		return act == ActHelp || act == ActClose
+	case act == ActConfirm:
+		return false
+	}
+	// Saving the draft works only while one is open.
+	if act == ActSaveDraft {
+		return a.composeActive()
+	}
+	// The mail actions work on the mail view only: not under settings or a
+	// draft.
+	if isMailKey(act) && (a.view != viewMail || a.composeActive()) {
+		return false
+	}
 	if a.composeActive() {
 		switch act {
 		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp, ActOpenHTML:
@@ -83,8 +114,13 @@ func (a *App) activeBinds(enterOK bool) []Bind {
 // matched against it by dispatchKey. Nothing here can send mail: no action
 // reaches the send path (see compose_confirm.go).
 func (a *App) handleKeys(gtx layout.Context) {
+	a.draftTick(gtx) // the autosave of an open draft; stores only, never sends
 	typing := a.typing(gtx)
 	var filters []event.Filter
+	if typing && a.composeActive() && !a.help {
+		// ctrl-s saves the draft even from inside a field.
+		filters = append(filters, key.Filter{Name: "S", Required: key.ModCtrl})
+	}
 	if !typing {
 		seen := map[key.Filter]bool{}
 		for _, b := range a.activeBinds(!a.otherFocus(gtx)) {
@@ -111,7 +147,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 			}
 		}
 	}
-	pickerOpen := a.view == viewSettings && a.set.picker.Open() && !a.help
+	pickerOpen := (a.view == viewSettings && a.set.picker.Open() || a.move != nil && a.move.picker.Focused(gtx)) && !a.help
 	if !pickerOpen && !(a.composeActive() && a.compose.ownsEscape() && !a.help) {
 		filters = append(filters, key.Filter{Name: key.NameEscape})
 	}
@@ -152,8 +188,11 @@ func splitKeys(keys string) []string {
 func (a *App) dispatchKey(gtx layout.Context, k string) {
 	if a.typing(gtx) {
 		a.km.reset()
-		if k == "Escape" {
+		switch k {
+		case "Escape":
 			a.run(gtx, ActClose)
+		case "C-s":
+			a.run(gtx, ActSaveDraft)
 		}
 		return
 	}
@@ -167,6 +206,10 @@ func (a *App) dispatchKey(gtx layout.Context, k string) {
 // sends mail: compose and reply only open the compose view.
 func (a *App) run(gtx layout.Context, act Action) {
 	if !a.actionActive(act) {
+		return
+	}
+	if a.view == viewSetup && act != ActClose && act != ActHelp {
+		a.runSetup(gtx, act)
 		return
 	}
 	n := len(a.items)
@@ -216,8 +259,18 @@ func (a *App) run(gtx layout.Context, act Action) {
 		a.openCompose(nil)
 	case ActReply:
 		a.replyToOpen()
+	case ActReplyAll:
+		a.openReply(replyAll)
+	case ActForward:
+		a.openReply(replyForward)
+	case ActSaveDraft:
+		a.saveDraftKey()
 	case ActOpenHTML:
 		a.openHTML()
+	case ActAddAccount:
+		a.guarded(func() { a.startSetup(SetupAdd) })
+	default:
+		a.runMailAction(gtx, act)
 	}
 }
 
@@ -229,6 +282,11 @@ func (a *App) closeKey(gtx layout.Context) {
 	switch {
 	case a.help:
 		a.help = false
+	case a.pending != nil || a.move != nil:
+		gtx.Execute(key.FocusCmd{Tag: nil})
+		a.cancelPending()
+	case a.view == viewSetup:
+		a.setupEvent(gtx, EvBack)
 	case a.typing(gtx):
 		wasSearch := a.search.Focused(gtx)
 		gtx.Execute(key.FocusCmd{Tag: nil})

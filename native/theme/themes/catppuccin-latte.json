@@ -1,0 +1,30 @@
+{
+  "name": "catppuccin-latte",
+  "title": "Catppuccin Latte",
+  "author": "Catppuccin",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#4C4F69",
+    "text-2": "#4C4F69",
+    "text-3": "#5C5F77",
+    "text-4": "#6C6F85",
+    "text-5": "#7C7F93",
+    "bg-3": "#DCE0E8",
+    "bg-4": "#EFF1F5",
+    "hover": "#CCD0DA",
+    "active": "#BCC0CC",
+    "backdrop": "rgba(76, 79, 105, 0.35)",
+    "border": "#6C6F85",
+    "border-hover": "#5C5F77",
+    "label-color": "#6C6F85",
+    "accent": "#8839EF",
+    "red": "#D20F39",
+    "acct-1": "#D20F39",
+    "acct-2": "#40A02B",
+    "acct-3": "#DF8E1D",
+    "acct-4": "#1E66F5",
+    "acct-5": "#8839EF",
+    "acct-6": "#179299"
+  }
+}

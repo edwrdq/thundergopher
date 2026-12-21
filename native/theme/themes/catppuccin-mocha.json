@@ -1,0 +1,29 @@
+{
+  "name": "catppuccin-mocha",
+  "title": "Catppuccin Mocha",
+  "author": "Catppuccin",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#CDD6F4",
+    "text-2": "#BAC2DE",
+    "text-3": "#A6ADC8",
+    "text-4": "#9399B2",
+    "text-5": "#7F849C",
+    "bg-3": "#11111B",
+    "bg-4": "#1E1E2E",
+    "hover": "#313244",
+    "active": "#45475A",
+    "border": "#9399B2",
+    "border-hover": "#A6ADC8",
+    "label-color": "#9399B2",
+    "accent": "#CBA6F7",
+    "red": "#F38BA8",
+    "acct-1": "#F38BA8",
+    "acct-2": "#A6E3A1",
+    "acct-3": "#F9E2AF",
+    "acct-4": "#89B4FA",
+    "acct-5": "#CBA6F7",
+    "acct-6": "#94E2D5"
+  }
+}

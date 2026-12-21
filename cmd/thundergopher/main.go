@@ -1,8 +1,8 @@
-// Command thundergopher-native is the native (Gio) thundergopher UI.
+// Command thundergopher is the native (Gio) thundergopher UI.
 //
-//	thundergopher-native                       real accounts (config + keyring)
-//	thundergopher-native -demo                 fake accounts and mail, nothing real is touched
-//	thundergopher-native -demo -png out.png [-size 1280x800] [-theme name] [-screen inbox]
+//	thundergopher                       real accounts (config + keyring)
+//	thundergopher -demo                 fake accounts and mail, nothing real is touched
+//	thundergopher -demo -png out.png [-size 1280x800] [-theme name] [-screen inbox]
 //
 // -screen is one of the screens.Scenes, or "all" to write one PNG per scene
 // (out-<scene>.png). -png needs -demo: a headless render never reads the real
@@ -31,6 +31,7 @@ import (
 	"github.com/edwrdq/thundergopher/native/fonts"
 	"github.com/edwrdq/thundergopher/native/screens"
 	"github.com/edwrdq/thundergopher/native/theme"
+	"github.com/edwrdq/thundergopher/native/ui"
 )
 
 func main() {
@@ -38,6 +39,7 @@ func main() {
 	pngPath := flag.String("png", "", "render to this PNG and exit (needs -demo)")
 	sizeStr := flag.String("size", "1280x800", "window size, WxH")
 	themeFlag := flag.String("theme", "", "theme name (default: the saved one, else gruvbox-dark)")
+	undecorated := flag.Bool("undecorated", false, "no title bar of our own (a bar with minimise, maximise and close is drawn only when the window system draws none)")
 	screen := flag.String("screen", "inbox", "scene for -png: "+strings.Join(screens.Scenes, "|")+"|all")
 	scale := flag.Float64("scale", 1, "pixels per dp for -png")
 	flag.Parse()
@@ -102,6 +104,9 @@ func main() {
 	defer cancel()
 	win := new(app.Window)
 	win.Option(app.Title("thundergopher"), app.Size(unit.Dp(w), unit.Dp(h)))
+	// Gio would draw a plain blue bar when the window system draws none.
+	// Switch it off: run() draws the themed bar instead.
+	win.Option(app.Decorated(false))
 	a.app.SetInvalidate(win.Invalidate)
 	a.app.Env.Fallback.SetInvalidate(win.Invalidate)
 	a.app.SetClose(func() { win.Perform(system.ActionClose) })
@@ -116,7 +121,7 @@ func main() {
 	a.app.Start()
 	go func() {
 		defer pages.Close() // for a panic; os.Exit below skips it
-		err := run(win, a.app)
+		err := run(win, a.app, !*undecorated)
 		pages.Close()
 		if err != nil {
 			log.Println(err)
@@ -155,8 +160,10 @@ func startWatcher(ctx context.Context, a *screens.App, name string) {
 	a.SetTheme(t, err)
 }
 
-func run(win *app.Window, a *screens.App) error {
+func run(win *app.Window, a *screens.App, bar bool) error {
 	var ops op.Ops
+	var tb ui.TitleBar
+	var cfg app.Config
 	for {
 		switch e := win.Event().(type) {
 		case app.DestroyEvent:
@@ -167,13 +174,39 @@ func run(win *app.Window, a *screens.App) error {
 			if !a.CloseRequested() {
 				e.Abort()
 			}
+		case app.ConfigEvent:
+			cfg = e.Config
 		case app.FrameEvent:
 			memFrame(e)
 			gtx := app.NewContext(&ops, e)
-			a.Layout(gtx)
+			// Draw our bar only when the window system draws none.
+			if bar && !cfg.Decorated && cfg.Mode != app.Fullscreen {
+				if act := layoutWithBar(gtx, a, &tb, cfg.Mode == app.Maximized); act != 0 {
+					win.Perform(act)
+				}
+			} else {
+				a.Layout(gtx)
+			}
 			e.Frame(gtx.Ops)
 		}
 	}
+}
+
+// layoutWithBar draws the title bar and, below it, the app. It returns the
+// window action the user clicked, or 0. Closing goes through the same
+// ClosingEvent veto as any other close.
+func layoutWithBar(gtx layout.Context, a *screens.App, tb *ui.TitleBar, maximized bool) system.Action {
+	env := a.Env
+	if env.Th == nil {
+		env.Th = theme.Default()
+	}
+	d, act := tb.Layout(gtx, &env, "thundergopher", maximized)
+	h := d.Size.Y
+	inner := gtx
+	inner.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, max(0, gtx.Constraints.Max.Y-h)))
+	defer op.Offset(image.Pt(0, h)).Push(gtx.Ops).Pop()
+	a.Layout(inner)
+	return act
 }
 
 func renderPNG(a *screens.App, path string, w, h int, scale float32) error {

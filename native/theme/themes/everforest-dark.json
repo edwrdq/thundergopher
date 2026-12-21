@@ -1,0 +1,29 @@
+{
+  "name": "everforest-dark",
+  "title": "Everforest Dark",
+  "author": "sainnhe",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#D3C6AA",
+    "text-2": "#D3C6AA",
+    "text-3": "#9DA9A0",
+    "text-4": "#859289",
+    "text-5": "#7A8478",
+    "bg-3": "#232A2E",
+    "bg-4": "#2D353B",
+    "hover": "#343F44",
+    "active": "#3D484D",
+    "border": "#859289",
+    "border-hover": "#9DA9A0",
+    "label-color": "#859289",
+    "accent": "#A7C080",
+    "red": "#E67E80",
+    "acct-1": "#E67E80",
+    "acct-2": "#A7C080",
+    "acct-3": "#DBBC7F",
+    "acct-4": "#7FBBB3",
+    "acct-5": "#D699B6",
+    "acct-6": "#83C092"
+  }
+}

@@ -15,7 +15,7 @@ import (
 func main() {
 	go func() {
 		w := new(app.Window)
-		w.Option(app.Title("thundergopher-native blank"))
+		w.Option(app.Title("thundergopher blank"))
 		if err := run(w); err != nil {
 			log.Println(err)
 			os.Exit(1)

@@ -10,12 +10,13 @@ User themes are `*.json` files in `<user config dir>/thundergopher/themes`
 (on Linux `~/.config/thundergopher/themes`). The Wails app uses `*.css` files
 in the same folder; the two kinds do not interfere.
 
-A theme is addressed by its file name without `.json`. The `name` field inside
-the file is a display title. Built-in themes win over user files with the same
+A theme is addressed by its file name without `.json`. The `title` field (or,
+without one, `name`) is the display title. Built-in themes win over user files with the same
 file name. Names must not contain `/`, `\` or `..`.
 
 Built-ins: `gruvbox-dark` (exact values of the `:root` block in `app.css`, plus
-`text-1`) and `gruvbox-light`.
+`text-1`, the default and the fallback for everything), `gruvbox-light` and the
+palette themes listed under [Built-in palette themes](#built-in-palette-themes).
 
 ## File layout
 
@@ -31,7 +32,8 @@ Built-ins: `gruvbox-dark` (exact values of the `:root` block in `app.css`, plus
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `name` | string | yes | display title |
+| `name` | string | yes | identifier; for built-ins it equals the file name |
+| `title` | string | no | display title for pickers (default: `name`) |
 | `author` | string | no | |
 | `version` | string | no | |
 | `base` | string | no | theme to inherit from (built-in or user file name) |
@@ -153,6 +155,147 @@ theme ~/.config/thundergopher/themes/x.json: key "name": required, must be a non
 theme ~/.config/thundergopher/themes/x.json: key "base": base theme "ghost" not found
 theme ~/.config/thundergopher/themes/a.json: key "base": inheritance cycle: a -> b -> a
 ```
+
+## Built-in palette themes
+
+Every theme below is a small file with `"base": "gruvbox-dark"` that sets all
+colour tokens itself and inherits only type and layout. Colours are official
+palette values, copied from each project's own repository. Sources, licences and
+copyright notices are in `THIRD_PARTY_LICENSES` (section "Theme palettes").
+Gruvbox stays the default. Only the selected theme is read from the binary; see
+[Picker API](#picker-api).
+
+| File name (`name`) | Title | Group |
+|---|---|---|
+| `catppuccin-latte` | Catppuccin Latte | light |
+| `catppuccin-frappe` | Catppuccin Frappé | dark |
+| `catppuccin-macchiato` | Catppuccin Macchiato | dark |
+| `catppuccin-mocha` | Catppuccin Mocha | dark |
+| `dracula` | Dracula | dark |
+| `nord` | Nord | dark |
+| `tokyo-night` | Tokyo Night | dark |
+| `tokyo-night-storm` | Tokyo Night Storm | dark |
+| `tokyo-night-day` | Tokyo Night Day | light |
+| `rose-pine` | Rosé Pine | dark |
+| `rose-pine-moon` | Rosé Pine Moon | dark |
+| `rose-pine-dawn` | Rosé Pine Dawn | light |
+| `solarized-dark` | Solarized Dark | dark |
+| `solarized-light` | Solarized Light | light |
+| `one-dark` | One Dark | dark |
+| `everforest-dark` | Everforest Dark | dark |
+| `everforest-light` | Everforest Light | light |
+| `kanagawa-wave` | Kanagawa Wave | dark |
+| `kanagawa-lotus` | Kanagawa Lotus | light |
+| `synthwave-84` | Synthwave '84 | dark |
+
+Not shipped: Monokai (no clearly permissive licence or palette source), Tokyo
+Night variants other than Night, Storm and Day, Dracula's light variant
+Alucard, and Everforest's hard and soft contrast levels (medium is used).
+
+### Role to token mapping
+
+The same recipe is used for every palette. `text-1` is the brightest
+(highest contrast against `bg-4`) and `text-5` the dimmest.
+
+| Token | Palette role |
+|---|---|
+| `text-1` | the strongest foreground the palette has (its main foreground, or its darkest ink in light themes) |
+| `text-2` | emphasis, unread senders: the next tone down, or the main foreground again if the palette has only one |
+| `text-3` | main text: a secondary foreground tone, or the main foreground when the next tone would fall below 4.5:1 |
+| `text-4` | muted text, hints: the palette's "comment" or mid-grey tone |
+| `text-5` | dim text: the next lower tone that still reaches 3:1, else the same as `text-4` |
+| `bg-4` | panel background: the palette's main background |
+| `bg-3` | page behind the panels: the palette's recessed ("dim", "mantle", "crust") background, or the next surface up when the palette has nothing darker than its main background |
+| `hover` | the first raised surface (Catppuccin `surface0`, Tokyo Night `bg_highlight`, ...) |
+| `active` | the second raised surface or the palette's selection colour |
+| `backdrop` | dark themes inherit `rgba(0, 0, 0, 0.5)`; light themes use `text-1` at 35% |
+| `border`, `label-color` | `text-4` |
+| `border-hover` | `text-3` |
+| `accent` | the palette's signature accent (Catppuccin mauve, Nord frost `nord8`, ...), or the nearest accent that reaches 3:1 on `bg-4` |
+| `red` | the palette's red |
+| `acct-1` .. `acct-6` | red, green, yellow, blue, purple or magenta, aqua or teal, in that order (as in Gruvbox) |
+
+Palettes with fewer tones than the recipe needs repeat a tone instead of
+inventing one, so `text-1`, `text-2` and `text-3` are the same colour in
+Dracula, and `text-4` and `text-5` are the same in several themes.
+
+Exact role per theme (palette names are the ones used by each project):
+
+| Theme | text-1 / 2 / 3 / 4 / 5 | bg-3 / bg-4 / hover / active | accent, red |
+|---|---|---|---|
+| Catppuccin dark (Frappé, Macchiato, Mocha) | text / subtext1 / subtext0 / overlay2 / overlay1 | crust / base / surface0 / surface1 | mauve, red |
+| Catppuccin Latte | text / text / subtext1 / subtext0 / overlay2 | crust / base / surface0 / surface1 | mauve, red |
+| Dracula | Foreground x3 / Comment x2 | bgdark `#21222C` / Background / bglight `#343746` / Current Line (= Selection) | Purple, Red |
+| Nord | nord6 / nord5 / nord4 / nord9 / nord10 | nord1 / nord0 / nord1 / nord2 | nord8, nord11 |
+| Tokyo Night, Storm | fg / fg / fg_dark / dark5 / dark5 | bg_dark / bg / bg_highlight / bg_visual | blue, red |
+| Tokyo Night Day | fg / fg / fg / dark5 / fg_dark | bg_dark / bg / bg_highlight / bg_visual | blue, red |
+| Rosé Pine, Moon | text / text / subtle / muted / muted | surface / base / overlay / highlightMed | iris, love |
+| Rosé Pine Dawn | text / text / text / subtle / subtle | surface / base / overlay / highlightMed | iris, love |
+| Solarized Dark | base3 / base2 / base1 / base0 / base00 | base02 / base03 / base02 / base01 at alpha 0.35 | blue, red |
+| Solarized Light | base03 / base02 / base01 / base00 / base00 | base2 / base3 / base2 / base1 at alpha 0.35 | blue, red |
+| One Dark | foreground x3 / mono-2 `#828997` x2 | visual_grey / background / cursor_grey / special_grey | blue, red |
+| Everforest Dark | fg / fg / grey2 / grey1 / grey0 | bg_dim / bg0 / bg1 / bg2 | green, red |
+| Everforest Light | fg x3 / grey2 x2 | bg_dim / bg0 / bg1 / bg3 | blue, red |
+| Kanagawa Wave | fujiWhite / fujiWhite / oldWhite / katanaGray / fujiGray | sumiInk1 / sumiInk3 / sumiInk4 / sumiInk5 | crystalBlue, waveRed |
+| Kanagawa Lotus | lotusInk2 / lotusInk1 / lotusInk1 / lotusGray2 / lotusViolet2 | lotusWhite0 / lotusWhite3 / lotusWhite2 / lotusWhite5 | lotusBlue4, lotusRed |
+| Synthwave '84 | `#FFFFFF` / `#FFFFFF` / `#FFFFFFCC` / `#FFFFFF99` / `#FFFFFF73` | activityBar / editor background / input background / `#34294F` | `#FF7EDB`, `#FE4450` |
+
+Two deliberate departures from the plain recipe, both forced by the official
+palette:
+
+- Solarized has only two background tones, so `active` is a Solarized base
+  colour at 35% opacity (`#586E7559` or `#93A1A159`); the alpha is this
+  project's choice, the colour is official. `hover` is `base02` / `base2`.
+- One Dark's official dim greys (`comment_grey` `#5C6370`, 2.3:1) are below the
+  3:1 limit, so `text-5` is mono-2 (`#828997`, from Atom's One Dark syntax
+  colours converted from HSL), the same as `text-4`.
+
+Other palettes that fell short with the obvious role were fixed the same way,
+by using the nearest official colour that passes: Tokyo Night `text-5` and Rosé
+Pine Moon's `bg-4` (`base` instead of `surface`), Rosé Pine Dawn `text-3` and
+`text-5`, Everforest Light `accent` (blue instead of green) and `text-5`, and
+Solarized Light `text-5`.
+
+### Contrast rules (checked by tests)
+
+WCAG 2.x contrast ratio, text on the panel background `bg-4`; translucent
+colours are composited over what is below them.
+
+| Check | Minimum |
+|---|---|
+| `text-1`, `text-2`, `text-3` on `bg-4` (main text, emphasis) | 4.5 |
+| `text-4`, `text-5` on `bg-4` (muted, dim) | 3.0 |
+| `accent` on `bg-4` | 3.0 |
+| `text-3` on `hover` and on `active` | 3.0 |
+| `text-N` never has more contrast than `text-(N-1)` | |
+
+`go test ./native/theme` fails with the theme name and token for any palette
+theme that breaks them. The two Gruvbox themes keep their original values and
+have a recorded exception for `text-5` on `bg-4` (2.70 and 2.45).
+
+### Picker API
+
+`native/theme` offers what a settings picker needs, without loading themes:
+
+```go
+g, err := theme.ListGrouped() // theme.Groups{Dark, Light, Invalid []theme.Info}
+for _, i := range g.Dark {    // sorted by Title, case-insensitive
+    i.Name    // pass to theme.Load / LoadOrDefault / Watcher.SetName
+    i.Title   // display title
+    i.Dark    // true: panel background (bg-4) luminance < 0.179
+    i.Builtin
+}
+```
+
+`theme.List()` returns the same entries ungrouped (built-ins first, then user
+files). `Dark` is derived from the resolved `bg-4`, so user themes that inherit
+from a built-in are grouped correctly. User files that fail to parse land in
+`Invalid` with `Err` set.
+
+Memory: the built-in files are embedded JSON of about 1 KB each. Names come from
+the directory listing of the embedded file system. `List` parses one file at a
+time and drops it. Selecting a theme reads and keeps only that file and
+`gruvbox-dark`, which supplies the layout defaults for every theme.
 
 ## Translating a CSS theme
 

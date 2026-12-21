@@ -3,6 +3,7 @@ package screens
 import (
 	"fmt"
 	"image"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,7 @@ type settingsState struct {
 	pOuter, pAccounts, pForm, pTheme ui.Panel
 	scroll                           layout.List
 	back                             ui.Button
+	addWizard                        ui.Button // opens the setup wizard
 
 	rows       []acctButtons
 	confirmDel string // email awaiting delete confirmation
@@ -40,6 +42,13 @@ type settingsState struct {
 	pwHint                                                  string
 	pwGen                                                   int
 
+	// Preferences: mark-read-on-open (default off) and the download folder.
+	pPrefs     ui.Panel
+	markRead   Checkbox
+	dlDir      ui.Input
+	dlDefault  string // what an empty download folder means, from the backend
+	prefsSaved bool   // markRead/dlDir hold the loaded settings
+
 	picker       ui.Picker
 	themeName    string
 	infos        []theme.Info
@@ -51,10 +60,13 @@ type settingsState struct {
 func (s *settingsState) init(a *App) {
 	s.app = a
 	s.back.Label = "back"
+	s.addWizard.Label = "add account..."
 	s.save.Label, s.cancel.Label = "save", "cancel"
 	s.name.Placeholder = "personal"
 	s.email.Placeholder = "you@example.com"
 	s.pw.Password = true
+	s.markRead.Label = "mark messages read when I open them"
+	s.dlDir.Placeholder = "default download folder"
 	s.scroll.Axis = layout.Vertical
 	s.resetForm()
 }
@@ -84,12 +96,12 @@ func (s *settingsState) inputFocused(gtx layout.Context) bool {
 			return true
 		}
 	}
-	return false
+	return s.dlDir.Focused(gtx)
 }
 
 func (s *settingsState) widgetFocused(gtx layout.Context) bool {
-	if s.back.Focused(gtx) || s.save.Focused(gtx) || s.cancel.Focused(gtx) || s.picker.Focused(gtx) ||
-		s.imapTLS.Focused(gtx) || s.smtpTLS.Focused(gtx) {
+	if s.back.Focused(gtx) || s.addWizard.Focused(gtx) || s.save.Focused(gtx) || s.cancel.Focused(gtx) || s.picker.Focused(gtx) ||
+		s.imapTLS.Focused(gtx) || s.smtpTLS.Focused(gtx) || s.markRead.Focused(gtx) {
 		return true
 	}
 	for i := range s.rows {
@@ -235,10 +247,46 @@ func (s *settingsState) pickTheme(name string) {
 	go func() {
 		t, err := theme.LoadOrDefault(name)
 		a.SetTheme(t, err)
-		if err := a.be.SaveSettings(core.Settings{Theme: name}); err != nil {
-			a.post(func() { a.say("couldn't save theme choice: "+err.Error(), true) })
-		}
 	}()
+	// Load, change, save: the other settings must survive.
+	a.updateSettings(func(st *core.Settings) { st.Theme = name }, nil)
+}
+
+// syncPrefs copies the loaded settings into the preference widgets.
+func (s *settingsState) syncPrefs() {
+	a := s.app
+	s.markRead.Checked = a.settings.MarkReadOnOpen
+	s.dlDir.SetText(a.settings.DownloadDir)
+	s.prefsSaved = true
+}
+
+// loadDownloadDefault asks the backend what the default download folder is
+// (it may look at the file system, so not on the frame goroutine).
+func (s *settingsState) loadDownloadDefault() {
+	a := s.app
+	go func() {
+		dir, err := a.be.DownloadDir()
+		a.post(func() {
+			if err == nil {
+				s.dlDefault = dir
+				s.dlDir.Placeholder = dir
+			}
+		})
+	}()
+}
+
+// saveDownloadDir stores the typed folder (empty = the default). It must be
+// an absolute path.
+func (s *settingsState) saveDownloadDir() {
+	a := s.app
+	dir := strings.TrimSpace(s.dlDir.Text())
+	if dir != "" && !filepath.IsAbs(dir) {
+		a.say("E: the download folder must be an absolute path (or empty for the default)", true)
+		return
+	}
+	a.updateSettings(func(st *core.Settings) { st.DownloadDir = dir }, nil)
+	a.say("download folder saved", false)
+	s.loadDownloadDefault()
 }
 
 // ---- layout ----
@@ -250,6 +298,10 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	if !s.visible {
 		s.visible = true
 		s.loadThemes()
+		s.loadDownloadDefault()
+		if a.settingsLoaded {
+			s.syncPrefs()
+		}
 	}
 	for len(s.rows) < len(a.accounts) {
 		var r acctButtons
@@ -261,7 +313,7 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	s.pOuter.Label = "settings"
 	s.pOuter.Focused = a.panelFocused(gtx, areaReader)
 	s.pOuter.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
-		sections := []layout.Widget{s.layoutBack, s.layoutAccounts, s.layoutForm, s.layoutTheme}
+		sections := []layout.Widget{s.layoutBack, s.layoutAccounts, s.layoutForm, s.layoutTheme, s.layoutPrefs}
 		g := gtx
 		g.Constraints.Min = g.Constraints.Max
 		return s.scroll.Layout(g, len(sections), func(gtx layout.Context, i int) layout.Dimensions {
@@ -277,6 +329,9 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	if s.back.Clicked(gtx) {
 		a.view = viewMail
 	}
+	if s.addWizard.Clicked(gtx) {
+		a.startSetup(SetupAdd)
+	}
 	for _, in := range s.inputs() {
 		in.Changed()
 		if in.Submitted() {
@@ -291,6 +346,18 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	}
 	if name, ok := s.picker.Changed(); ok {
 		s.pickTheme(name)
+	}
+	s.dlDir.Changed()
+	if s.dlDir.Submitted() {
+		s.saveDownloadDir()
+	}
+	if s.prefsSaved && s.markRead.Checked != a.settings.MarkReadOnOpen {
+		want := s.markRead.Checked
+		a.settings.MarkReadOnOpen = want // shown at once; undone if saving fails
+		a.updateSettings(func(st *core.Settings) { st.MarkReadOnOpen = want }, func() {
+			a.settings.MarkReadOnOpen = !want
+			s.markRead.Checked = !want
+		})
 	}
 	for i := range a.accounts {
 		if i >= len(s.rows) {
@@ -333,14 +400,26 @@ func (s *settingsState) layoutAccounts(gtx layout.Context) layout.Dimensions {
 	th := env.Th
 	s.pAccounts.Label = "accounts"
 	return s.pAccounts.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
+		kids := make([]layout.FlexChild, 0, len(a.accounts)+2)
 		if len(a.accounts) == 0 {
-			return wrapText(gtx, env, "no accounts yet · add one below", th.Text4)
+			kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return wrapText(gtx, env, "no accounts yet · add one with the wizard or the form below", th.Text4)
+			}))
 		}
-		kids := make([]layout.FlexChild, 0, len(a.accounts))
 		for i := range a.accounts {
 			i := i
 			kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.layoutAccountRow(gtx, i) }))
 		}
+		kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: dp(gtx, gtx.Dp(6)), Left: dp(gtx, gtx.Dp(8))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.addWizard.Layout(gtx, env) }),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return env.Text(gtx, keysFor(ActAddAccount), th.FsSM, ui.BodyWeight, th.Text4)
+					}))
+			})
+		}))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, kids...)
 	})
 }
@@ -583,5 +662,34 @@ func (s *settingsState) layoutTheme(gtx layout.Context) layout.Dimensions {
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, kids...)
+	})
+}
+
+func (s *settingsState) layoutPrefs(gtx layout.Context) layout.Dimensions {
+	a := s.app
+	env := &a.Env
+	th := env.Th
+	s.pPrefs.Label = "reading and saving"
+	return s.pPrefs.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.markRead.Layout(gtx, env) }),
+			layout.Rigid(layout.Spacer{Height: 2}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return env.TextWrap(gtx, "off by default: opening a message leaves it unread", th.Em(0.8), ui.BodyWeight, th.Text4)
+			}),
+			layout.Rigid(layout.Spacer{Height: 10}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.field(gtx, "download folder (enter saves; empty = default)", func(gtx layout.Context) layout.Dimensions {
+					return s.dlDir.Layout(gtx, env)
+				})
+			}),
+			layout.Rigid(layout.Spacer{Height: 4}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if s.dlDefault == "" {
+					return layout.Dimensions{}
+				}
+				return env.TextWrap(gtx, "saving to: "+s.dlDefault, th.Em(0.8), ui.BodyWeight, th.Text4)
+			}),
+		)
 	})
 }

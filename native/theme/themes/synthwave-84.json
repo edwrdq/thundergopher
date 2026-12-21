@@ -1,0 +1,29 @@
+{
+  "name": "synthwave-84",
+  "title": "Synthwave '84",
+  "author": "Robb Owen",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#FFFFFF",
+    "text-2": "#FFFFFF",
+    "text-3": "#FFFFFFCC",
+    "text-4": "#FFFFFF99",
+    "text-5": "#FFFFFF73",
+    "bg-3": "#171520",
+    "bg-4": "#262335",
+    "hover": "#2A2139",
+    "active": "#34294F",
+    "border": "#FFFFFF99",
+    "border-hover": "#FFFFFFCC",
+    "label-color": "#FFFFFF99",
+    "accent": "#FF7EDB",
+    "red": "#FE4450",
+    "acct-1": "#FE4450",
+    "acct-2": "#72F1B8",
+    "acct-3": "#FEDE5D",
+    "acct-4": "#36F9F6",
+    "acct-5": "#B893CE",
+    "acct-6": "#F97E72"
+  }
+}

@@ -80,6 +80,9 @@ func TestKeymapKeysAreUniqueAndTypable(t *testing.T) {
 		for j, o := range Keymap {
 			switch {
 			case i == j:
+			case o.Keys == b.Keys && sharedKey(b, o):
+				// ctrl-s: "save anyway" exists only in the setup wizard, "save
+				// draft" only while composing; actionActive keeps them apart.
 			case o.Keys == b.Keys:
 				t.Errorf("%q is bound twice (%q and %q)", b.Keys, b.Action, o.Action)
 			case strings.HasPrefix(o.Keys, b.Keys+" "):
@@ -87,6 +90,13 @@ func TestKeymapKeysAreUniqueAndTypable(t *testing.T) {
 			}
 		}
 	}
+}
+
+// sharedKey lists the one key that is bound twice, for actions that are never
+// live at the same time.
+func sharedKey(a, b Bind) bool {
+	pair := func(x, y Action) bool { return a.Action == x && b.Action == y || a.Action == y && b.Action == x }
+	return a.Keys == "C-s" && pair(ActSetupSaveAnyway, ActSaveDraft)
 }
 
 // keyEffects says, per action, how to get into a state where the action shows
@@ -154,9 +164,56 @@ var keyEffects = map[Action]func(h *composeHarness) (done func() bool){
 	ActCompose: func(h *composeHarness) func() bool {
 		return func() bool { return h.a.composeActive() && !h.a.compose.reply }
 	},
+	ActAddAccount: func(h *composeHarness) func() bool {
+		return func() bool { return h.a.view == viewSetup && h.a.setup != nil && h.a.setup.m.Mode() == SetupAdd }
+	},
+	ActSetupToggle: func(h *composeHarness) func() bool {
+		h.a.startSetup(SetupAdd)
+		h.a.setup.m.step = SetupMCP
+		h.frame()
+		return func() bool { return h.a.setup.m.MCP() }
+	},
+	ActSetupRetry: func(h *composeHarness) func() bool {
+		h.a.startSetup(SetupAdd)
+		m := h.a.setup.m
+		m.step, m.test, m.testGen = SetupTest, testFailed, 1
+		h.frame()
+		return func() bool { return m.testGen == 2 }
+	},
+	ActSetupSaveAnyway: func(h *composeHarness) func() bool {
+		h.a.startSetup(SetupAdd)
+		m := h.a.setup.m
+		m.step, m.test = SetupTest, testFailed
+		h.frame()
+		return func() bool { return m.Step() == SetupTheme && m.Unverified() }
+	},
 	ActReply: func(h *composeHarness) func() bool {
 		openMessage(h, 1)
 		return func() bool { return h.a.composeActive() && h.a.compose.reply }
+	},
+	ActReplyAll: func(h *composeHarness) func() bool {
+		openMessage(h, 1)
+		return func() bool { h.settleAll(); return h.a.composeActive() && h.a.compose.reply }
+	},
+	ActForward: func(h *composeHarness) func() bool {
+		openMessage(h, 1)
+		return func() bool {
+			h.settleAll()
+			return h.a.composeActive() && strings.HasPrefix(h.a.compose.subject.Text(), "Fwd: ")
+		}
+	},
+	ActEditDraft: func(h *composeHarness) func() bool {
+		h.a.setFolder("Drafts")
+		h.settleAll()
+		h.frame()
+		return func() bool { h.settleAll(); return h.a.composeActive() && h.a.compose.draft != nil }
+	},
+	ActSaveDraft: func(h *composeHarness) func() bool {
+		h.a.openCompose(nil)
+		h.a.compose.to.SetTextEnd("grace@work.example.org")
+		h.a.compose.subject.SetText("saved by ctrl-s")
+		h.frame()
+		return func() bool { h.settleAll(); return h.a.compose != nil && h.a.compose.draft != nil }
 	},
 }
 
@@ -269,11 +326,11 @@ func TestMatcherSequences(t *testing.T) {
 	if _, r := m.feed("g", t0, Keymap); r != matchPending {
 		t.Fatalf("g: %v", r)
 	}
-	if _, r := m.feed("x", t0, Keymap); r != matchNone || len(m.pending) != 0 {
-		t.Fatalf("g x: %v %v", r, m.pending)
+	if _, r := m.feed("z", t0, Keymap); r != matchNone || len(m.pending) != 0 {
+		t.Fatalf("g z: %v %v", r, m.pending)
 	}
-	if _, r := m.feed("x", t0, Keymap); r != matchNone {
-		t.Fatalf("x: %v", r)
+	if _, r := m.feed("z", t0, Keymap); r != matchNone {
+		t.Fatalf("z: %v", r)
 	}
 	// "G" (shift) is the last-email key and never a prefix; "g g" is not "G".
 	if b, r := (&matcher{}).feed("G", t0, Keymap); r != matchDone || b.Action != ActLast {
@@ -298,10 +355,10 @@ func TestMatcherTimeout(t *testing.T) {
 	if b, r := m.feed("t", t0.Add(SequenceTimeout+time.Millisecond), Keymap); r != matchDone || b.Action != ActNextAccount {
 		t.Fatalf("g t: %v %q", r, b.Action)
 	}
-	// After the timeout "t" alone is nothing (not gt).
+	// After the timeout "t" alone is not gt (it is the tick key).
 	m.feed("g", t0, Keymap)
-	if _, r := m.feed("t", t0.Add(2*time.Second), Keymap); r != matchNone {
-		t.Fatalf("late t: %v", r)
+	if b, r := m.feed("t", t0.Add(2*time.Second), Keymap); r == matchDone && b.Action == ActNextAccount {
+		t.Fatalf("late t: %v %q", r, b.Action)
 	}
 }
 
@@ -350,7 +407,8 @@ func TestIdleRowsComeFromTheKeymap(t *testing.T) {
 func TestCheatSheetOrder(t *testing.T) {
 	want := [][2]string{
 		{"j", "next"}, {"k", "previous"}, {"Enter / o", "open"}, {"r", "reply"}, {"c", "compose"},
-		{"/", "search"}, {"gt", "next account"}, {"gs", "settings"}, {"b", "HTML in browser"}, {"?", "all keys"},
+		{"/", "search"}, {"u", "read / unread"}, {"s", "star"}, {"e", "archive"}, {"d", "delete"},
+		{"m", "move to folder"}, {"v", "select several"}, {"gt", "next account"}, {"gs", "settings"}, {"b", "HTML in browser"}, {"?", "all keys"},
 	}
 	if got := allIdleRows(); !slices.Equal(got, want) {
 		t.Errorf("idle rows %v, want %v", got, want)
@@ -359,7 +417,7 @@ func TestCheatSheetOrder(t *testing.T) {
 	for _, r := range allHelpRows() {
 		help = append(help, r[0])
 	}
-	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b ? Escape"; got != want {
+	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s u s e d m v t A y n N S gn gp gi R F E ctrl-s ? Escape"; got != want {
 		t.Errorf("help keys %q, want %q", got, want)
 	}
 }

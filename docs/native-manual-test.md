@@ -1,7 +1,7 @@
 # Native app: manual test checklist
 
 A checklist for a person to run by hand in a real window. It covers the
-Gio app in `cmd/thundergopher-native`. Automated tests cannot see a real
+Gio app in `cmd/thundergopher`. Automated tests cannot see a real
 window, a real clipboard, a real input method or a real display, so most of
 these steps need a person.
 
@@ -17,7 +17,7 @@ Each item is marked with one of two labels:
 1. Build the app from the repo root:
 
    ```
-   go build -tags novulkan ./cmd/thundergopher-native
+   go build -tags novulkan ./cmd/thundergopher
    ```
 
    The `novulkan` tag is required. See `docs/native.md`.
@@ -25,7 +25,7 @@ Each item is marked with one of two labels:
 2. Start in demo mode for safe testing:
 
    ```
-   ./thundergopher-native -demo
+   ./thundergopher -demo
    ```
 
    Demo mode has 3 fake accounts and 40 fake mails. Sending in demo mode
@@ -456,7 +456,7 @@ image.
   is gone. Marker: **not verifiable automatically** (a real window close).
   `TestPageCleanup` in `native/screens/htmlview_test.go` covers the cleanup
   logic.
-- [ ] Start the app and press `b`. Find its pid (`pgrep -f thundergopher-native`)
+- [ ] Start the app and press `b`. Find its pid (`pgrep -f thundergopher`)
   and run `kill <pid>` (SIGTERM). Expected: the process exits and its page file
   is gone. Marker: **has automated test (check feel only)**:
   `TestPageRemovedOnSignal` in `native/screens/htmlview_signal_test.go`.
@@ -578,6 +578,107 @@ font.
   automated test (check feel only)**: `TestComposeEntryKeepsADirtyDraft` in
   `native/screens/keymap_test.go`.
 
+## 20. Folders, actions and attachments
+
+Use a throwaway account or the demo (`-demo`). Nothing here can send mail.
+
+- [ ] Folder panel: select an account. Expected: its folders appear with
+  unread counts a moment later (the list never freezes). Click `sent`: the
+  list shows that folder. `gn`/`gp`/`gi` walk the folders and go to the inbox.
+  Marker: **has automated test (check feel only)**:
+  `TestFolderPanelListsFoldersWithLazyCounts`, `TestSwitchingFoldersLoadsThatFolder`.
+- [ ] Switch accounts quickly several times. Expected: counts shown are always
+  the selected account's. Marker: **has automated test**:
+  `TestStaleFolderCountsAreDropped`.
+- [ ] Press `u`, `s` on a message: unread marker / `*` flips and the counts
+  follow. Marker: **has automated test (check feel only)**:
+  `TestEachActionCallsBackendWithValidityAndUIDs`.
+- [ ] Press `d`: `moved to Trash`, the cursor stays at the same place, no
+  question. Open `trash`, press `d`: a bar asks to delete permanently, naming
+  the count; esc cancels, `y` deletes. Marker: **has automated test**:
+  `TestPermanentDeleteInTrashNeedsConfirm`, `TestDeleteKeepsTheCursorOnTheNextMessage`.
+- [ ] `m` opens the folder picker; pick one; the message moves. Esc cancels.
+  Marker: **has automated test**: `TestMoveEscapeCancelsWithoutCalling`.
+- [ ] `v`, then `t` on three rows, then `e`: the bar says `archive 3
+  messages?`. Esc: nothing changes. Marker: **has automated test**:
+  `TestBatchActionsAskAndNameTheCount`.
+- [ ] On a real server, delete a message that another client already removed or
+  after the mailbox was recreated: expected a plain message about the folder
+  having changed, and a refreshed list. Marker: **needs a real server**
+  (automated with a fake: `TestUIDValidityErrorRefreshesAndExplains`).
+- [ ] Open an unread message. Expected: it stays unread. Settings, tick "mark
+  messages read when I open them": opening now marks it read. Marker: **has
+  automated test**: `TestMarkReadOnOpenDefaultOffAndOnlyBySetting`,
+  `TestSettingsToggleKeepsOtherSettings`.
+- [ ] Open a message with attachments. Expected: a labeled block with name,
+  type and size. `n`/`N` choose, `S` asks with the file name and the folder;
+  `y` saves and the status shows the path. Save the same one again: a second
+  question offers overwrite. Look in the folder: the file is there, mode 0600,
+  and was not opened. Marker: **has automated test (check feel and the file)**:
+  `TestAttachmentsSaveAndOverwriteFlow`, `TestAttachmentTypedFolderAndSymlinkError`.
+- [ ] Put a symbolic link with the attachment's name in the download folder and
+  save to it: expected an error, the link target untouched. Marker: **needs a
+  real file system check** (writer is tested in `mail`).
+- [ ] The help overlay (`?`) has many rows now: on a short window it scrolls
+  with the mouse wheel. Marker: **manual only**.
+
+## 21. Drafts, reply all, forward, sent copies
+
+Needs a real account (use a throwaway mailbox) and a mail client or webmail
+to look at the folders. Never use an account whose mail matters.
+
+- [ ] Press `c`, type To, a subject and a body, then wait 4 seconds without
+  typing. Expected: the status line says `draft saved`. In the webmail the
+  message is in Drafts with the `\Draft` flag. Marker: **has automated test
+  (check against a real server)**: `TestAutosaveWaitsForTheDebounce`,
+  `TestAppendDraftFlagsAndUID`.
+- [ ] Keep typing for 10 seconds without a 3-second pause. Expected: nothing is
+  saved until you pause. Marker: **has automated test**:
+  `TestAutosaveEachChangeRestartsTheDebounce`.
+- [ ] Edit the body and press ctrl-s while the cursor is in the body. Expected:
+  `draft saved`; Drafts still holds **one** copy, with the new text. Other
+  messages in Drafts (and any you flagged deleted in another client) are
+  untouched. Marker: **has automated test**:
+  `TestCtrlSSavesAtOnceFromInsideAField`, `TestReplaceDraftRemovesOnlyTheOldUID`.
+- [ ] Fill Bcc with a second address of yours and save. Expected: the stored
+  draft shows the Bcc recipient. Then send a different message with a Bcc: the
+  recipient's copy has no `Bcc:` header. Marker: **needs a real server**.
+- [ ] Press Escape in a saved reply you did not touch afterwards. Expected: no
+  discard question. In a saved **new** message the question still appears
+  (known limitation). Marker: **has automated test**:
+  `TestSavingDoesNotAskToDiscardAReplyUntouchedSince`.
+- [ ] Stop the network (or the Bridge) and edit a draft for 5 seconds.
+  Expected: a short error on the status line, no repeated errors every few
+  seconds (30-second backoff), nothing typed is lost; restore the network and
+  the next change saves. Marker: **has automated test**:
+  `TestAutosaveFailureBacksOff`.
+- [ ] Go to the Drafts folder (`gn`/`gp`, or click it), put the cursor on a
+  draft and press `E`. Expected: compose opens with every field filled. Change
+  it, press ctrl-s: still one copy in Drafts. Marker: **has automated test**:
+  `TestEditDraftOpensItAndSavesReplaceIt`.
+- [ ] Edit a draft that another client made with an attachment. Expected: a note
+  that attachments are not kept; decide whether you can live with that.
+  Marker: **needs a real file system/server check**.
+- [ ] Open a message with several recipients and press `R`. Expected: To is the
+  sender (or Reply-To), Cc holds everyone else except your own addresses; the
+  subject starts with `Re: `. Marker: **has automated test (check feel only)**:
+  `TestReplyAllAndForwardKeys`, `TestReplyAll`.
+- [ ] Press `F`. Expected: To empty and focused, subject `Fwd: ...`, body with
+  `---------- Forwarded message ----------` and From, Date, Subject, To.
+  Marker: **has automated test (check feel only)**: `TestForward`.
+- [ ] Send a reply (explicitly, with the confirm step) and look at it in the
+  recipient's client. Expected: it is threaded under the original
+  (`In-Reply-To` and `References`). Marker: **needs a real server**.
+- [ ] With Fastmail, iCloud or Yahoo: send a message and check Sent after about
+  10 seconds. Expected: exactly one copy. With Gmail or Proton Bridge: exactly
+  one copy and the app made no extra IMAP connection for it. Marker: **needs a
+  real server** (logic: `TestEnsureSentCopy*` in `core/sentcopy_test.go`). This
+  is wired by the send path, not by these steps alone.
+- [ ] Nothing in this section may send mail by itself: no key and no timer.
+  Watch the Sent folder and the recipient's inbox while you do the steps above
+  with a recipient that is yourself. Marker: **has automated test**:
+  `TestSaveNeverCallsTheSender`, `TestDraftAndReplySourcesNeverSend`.
+
 ## Tests cited
 
 These test names were found by reading the `*_test.go` files in the repo.
@@ -617,11 +718,15 @@ They were not run for this checklist.
 - `native/screens/htmlview_hostile_test.go`: `TestHostileHTML`
 - `native/screens/htmlview_signal_test.go`: `TestPageRemovedOnSignal`, `TestPageSweptAfterKill`
 - `native/screens/readernav_test.go`: `TestArrowsAndPagesScroll`, `TestArrowsMoveTheCaret`, `TestScrollKeysNeedBodyFocus`
+- `native/screens/actions_test.go`: `TestFolderPanelListsFoldersWithLazyCounts`, `TestStaleFolderCountsAreDropped`,
+  `TestSwitchingFoldersLoadsThatFolder`, `TestEachActionCallsBackendWithValidityAndUIDs`,
+  `TestPermanentDeleteInTrashNeedsConfirm`, `TestBatchActionsAskAndNameTheCount`, `TestAttachmentsSaveAndOverwriteFlow`,
+  `TestMarkReadOnOpenDefaultOffAndOnlyBySetting`, `TestUIDValidityErrorRefreshesAndExplains`
 - `native/screens/keymap_test.go` (compose entry): `TestComposeEntryOnlyOpensCompose`, `TestComposeKeyAfterFoldersClick`,
   `TestComposeEntryKeepsADirtyDraft`
 - `native/fonts/mapped_fault_test.go`: `TestReplacingByRenameKeepsTheMapping`, `TestOverwritingInPlaceChangesMappedBytes`,
   `TestTruncatingAMappedFont`
-- `cmd/thundergopher-native/memdrive_test.go`: `TestDriveReportsNoFrame`
+- `cmd/thundergopher/memdrive_test.go`: `TestDriveReportsNoFrame`
 - `native/screens/selectkeys_test.go`: `TestShiftArrowsByClusterAndWord`, `TestShiftUpDownKeepsTheColumn`,
   `TestHomeEnd`, `TestHomeEndOnWrappedLines`, `TestShiftKeysCrossChunks`, `TestShiftKeysNeedBodyFocus`
 

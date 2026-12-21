@@ -21,6 +21,12 @@ type Summary struct {
 	Subject  string
 	Date     time.Time
 	Unread   bool // no \Seen flag; never changed by this app
+	Flagged  bool // has the \Flagged flag (starred)
+
+	// UIDValidity is the UIDVALIDITY of the folder the list came from. Pass
+	// it back to the action functions (SetSeen, Move, ...) so they refuse to
+	// act when the folder was renumbered. Zero means unknown.
+	UIDValidity uint32
 }
 
 // connectTimeout bounds TCP connect for every dial. accountTimeout bounds the
@@ -44,12 +50,28 @@ func dial(a Account) (*imapclient.Client, error) {
 	return dialTimeout(a, 0)
 }
 
+// dialTCP opens the TCP connection of every IMAP dial. Tests replace it to
+// map a made-up host name to a local server; it never changes TLS checks.
+var dialTCP = func(addr string, timeout time.Duration) (net.Conn, error) {
+	d := net.Dialer{Timeout: timeout}
+	return d.Dial("tcp", addr)
+}
+
+// errTLSSetup marks a failure to secure the connection (implicit TLS
+// handshake, or STARTTLS refused, unavailable or failed). The connection is
+// closed before any credential is sent.
+var errTLSSetup = errors.New("tls setup failed")
+
 // dialTimeout connects with a TCP connect timeout. If total > 0 it also sets
 // a deadline on the connection, so every later read and write fails once
 // total has elapsed, even when the server accepts TCP and then goes silent.
+//
+// The connection is always encrypted: implicit TLS, or STARTTLS which is
+// required (a server that does not offer it is an error, never a fallback to
+// plaintext). Login is only ever sent after this returns, so PLAIN/LOGIN
+// credentials never cross an unencrypted connection.
 func dialTimeout(a Account, total time.Duration) (*imapclient.Client, error) {
-	d := net.Dialer{Timeout: connectTimeout}
-	conn, err := d.Dial("tcp", a.Host)
+	conn, err := dialTCP(a.Host, connectTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -64,11 +86,16 @@ func dialTimeout(a Account, total time.Duration) (*imapclient.Client, error) {
 		c, err := imapclient.NewStartTLS(conn, opts)
 		if err != nil {
 			conn.Close()
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", errTLSSetup, err)
 		}
 		return c, nil
 	}
-	return imapclient.New(tls.Client(conn, opts.TLSConfig), opts), nil
+	tc := tls.Client(conn, opts.TLSConfig)
+	if err := tc.Handshake(); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("%w: %w", errTLSSetup, err)
+	}
+	return imapclient.New(tc, opts), nil
 }
 
 // hardDeadlineConn never lets a deadline be later than hard (or cleared).
@@ -101,6 +128,17 @@ func Inbox(a Account, n uint32, days int) ([]Summary, error) {
 }
 
 func inbox(a Account, n uint32, days int, total time.Duration) ([]Summary, error) {
+	return listIn(a, "INBOX", n, days, total)
+}
+
+// ListFolder returns the newest n messages of one folder (days > 0 limits it
+// to that many days back, days <= 0 means no date limit). It never changes
+// anything on the server.
+func ListFolder(a Account, folder string, n uint32, days int) ([]Summary, error) {
+	return listIn(a, folder, n, days, callTimeout)
+}
+
+func listIn(a Account, folder string, n uint32, days int, total time.Duration) ([]Summary, error) {
 	c, err := dialTimeout(a, total)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
@@ -114,22 +152,27 @@ func inbox(a Account, n uint32, days int, total time.Duration) ([]Summary, error
 		c.Logout().Wait()
 	}()
 
-	box, err := c.Select("INBOX", nil).Wait()
+	box, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {
-		return nil, fmt.Errorf("select inbox: %w", err)
+		return nil, fmt.Errorf("select: %w", err)
 	}
 	if box.NumMessages == 0 {
 		return nil, nil
 	}
 
-	criteria := &imap.SearchCriteria{
-		Since: time.Now().AddDate(0, 0, -days),
+	criteria := &imap.SearchCriteria{}
+	if days > 0 {
+		criteria.Since = time.Now().AddDate(0, 0, -days)
 	}
 	found, err := c.Search(criteria, nil).Wait()
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
-	return summaries(c, found.AllSeqNums(), n)
+	out, err := summaries(c, found.AllSeqNums(), n)
+	for i := range out {
+		out[i].UIDValidity = box.UIDValidity
+	}
+	return out, err
 }
 
 func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error) {
@@ -160,7 +203,8 @@ func summaries(c *imapclient.Client, nums []uint32, n uint32) ([]Summary, error)
 			Subject: m.Envelope.Subject,
 			Date:    m.Envelope.Date,
 			// slices.Contains reports whether the flag list has \Seen.
-			Unread: !slices.Contains(m.Flags, imap.FlagSeen),
+			Unread:  !slices.Contains(m.Flags, imap.FlagSeen),
+			Flagged: slices.Contains(m.Flags, imap.FlagFlagged),
 		}
 		if len(m.Envelope.From) > 0 {
 			f := m.Envelope.From[0]
@@ -210,7 +254,11 @@ func Search(a Account, query string, n uint32) ([]Summary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
-	return summaries(c, found.AllSeqNums(), n)
+	out, err := summaries(c, found.AllSeqNums(), n)
+	for i := range out {
+		out[i].UIDValidity = box.UIDValidity
+	}
+	return out, err
 }
 
 // InboxAll fetches every account concurrently (at most 4 at a time), each

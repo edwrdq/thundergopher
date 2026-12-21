@@ -1,0 +1,30 @@
+{
+  "name": "solarized-light",
+  "title": "Solarized Light",
+  "author": "Ethan Schoonover",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#002B36",
+    "text-2": "#073642",
+    "text-3": "#586E75",
+    "text-4": "#657B83",
+    "text-5": "#657B83",
+    "bg-3": "#EEE8D5",
+    "bg-4": "#FDF6E3",
+    "hover": "#EEE8D5",
+    "active": "#93A1A159",
+    "backdrop": "rgba(0, 43, 54, 0.35)",
+    "border": "#657B83",
+    "border-hover": "#586E75",
+    "label-color": "#657B83",
+    "accent": "#268BD2",
+    "red": "#DC322F",
+    "acct-1": "#DC322F",
+    "acct-2": "#859900",
+    "acct-3": "#B58900",
+    "acct-4": "#268BD2",
+    "acct-5": "#D33682",
+    "acct-6": "#2AA198"
+  }
+}

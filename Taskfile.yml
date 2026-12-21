@@ -25,7 +25,7 @@ tasks:
   native:build:
     summary: Builds the native Gio app and the widget gallery into bin/
     cmds:
-      - go build -tags novulkan -trimpath -ldflags="-w -s" -o {{.BIN_DIR}}/thundergopher-native ./cmd/thundergopher-native
+      - go build -tags novulkan -trimpath -ldflags="-w -s" -o {{.BIN_DIR}}/thundergopher ./cmd/thundergopher
       - go build -tags novulkan -trimpath -ldflags="-w -s" -o {{.BIN_DIR}}/native-gallery ./cmd/native-gallery
 
   native:check:

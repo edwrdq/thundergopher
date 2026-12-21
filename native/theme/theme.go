@@ -8,6 +8,8 @@ import (
 	"embed"
 	"fmt"
 	"image/color"
+	"io/fs"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -92,67 +94,91 @@ func (t *Theme) clone() *Theme {
 // Info describes a theme available to Load.
 type Info struct {
 	Name    string // the name to pass to Load (file name without .json)
-	Title   string // the "name" field inside the file
+	Title   string // display title: the "title" field, else the "name" field
 	Author  string
 	Version string
 	Builtin bool
 	Path    string // empty for built-ins
 	Err     error  // non-nil if the file is invalid
+	// Dark is true when the resolved panel background (bg-4) is darker than
+	// mid grey (relative luminance below 0.18). False for invalid themes.
+	Dark bool
 }
 
 var (
 	builtinOnce  sync.Once
-	builtinFiles map[string]*file
-	builtinErr   error
-	builtinList  []string
+	builtinNames []string // sorted stems of themes/*.json; the files are not read
+	builtinDirE  error
+
+	builtinMu    sync.Mutex
+	builtinCache = map[string]*file{} // only themes that were asked for
 )
 
-func loadBuiltins() {
-	builtinFiles = map[string]*file{}
+func listBuiltinNames() {
 	ents, err := builtinFS.ReadDir("themes")
 	if err != nil {
-		builtinErr = err
+		builtinDirE = err
 		return
 	}
-	var errs []string
 	for _, e := range ents {
-		stem := strings.TrimSuffix(e.Name(), ".json")
-		data, err := builtinFS.ReadFile("themes/" + e.Name())
-		if err != nil {
-			errs = append(errs, err.Error())
-			continue
+		if strings.HasSuffix(e.Name(), ".json") {
+			builtinNames = append(builtinNames, strings.TrimSuffix(e.Name(), ".json"))
 		}
-		f, err := parseFile("builtin:"+stem, "", data)
-		if err != nil {
-			errs = append(errs, err.Error())
-			continue
-		}
-		if f.name != stem {
-			errs = append(errs, fmt.Sprintf("builtin %s: name %q must equal the file name", stem, f.name))
-		}
-		builtinFiles[stem] = f
-		builtinList = append(builtinList, stem)
 	}
-	sort.Strings(builtinList)
-	if len(errs) > 0 {
-		builtinErr = fmt.Errorf("theme: embedded built-ins are broken: %s", strings.Join(errs, "; "))
-	}
+	sort.Strings(builtinNames)
 }
 
-func builtins() map[string]*file {
-	builtinOnce.Do(loadBuiltins)
-	return builtinFiles
+func hasBuiltin(name string) bool {
+	builtinOnce.Do(listBuiltinNames)
+	i := sort.SearchStrings(builtinNames, name)
+	return i < len(builtinNames) && builtinNames[i] == name
 }
 
-// BuiltinNames returns the names of the embedded themes, sorted.
+// readBuiltin reads and parses one embedded file without caching it.
+func readBuiltin(name string) (*file, error) {
+	data, err := builtinFS.ReadFile("themes/" + name + ".json")
+	if err != nil {
+		return nil, err
+	}
+	f, err := parseFile("builtin:"+name, "", data)
+	if err != nil {
+		return f, err
+	}
+	if f.name != name {
+		return f, fmt.Errorf("builtin %s: name %q must equal the file name", name, f.name)
+	}
+	return f, nil
+}
+
+// builtinFile returns the parsed embedded theme, reading just that one file
+// the first time it is needed. Only themes that were used stay in memory.
+func builtinFile(name string) (*file, error) {
+	if !hasBuiltin(name) {
+		return nil, fs.ErrNotExist
+	}
+	builtinMu.Lock()
+	defer builtinMu.Unlock()
+	if f, ok := builtinCache[name]; ok {
+		return f, nil
+	}
+	f, err := readBuiltin(name)
+	if err != nil {
+		return f, err
+	}
+	builtinCache[name] = f
+	return f, nil
+}
+
+// BuiltinNames returns the names of the embedded themes, sorted. It reads the
+// directory listing only, no theme file.
 func BuiltinNames() []string {
-	builtins()
-	return append([]string(nil), builtinList...)
+	builtinOnce.Do(listBuiltinNames)
+	return append([]string(nil), builtinNames...)
 }
 
 // Builtin returns a copy of the named built-in theme.
 func Builtin(name string) (*Theme, bool) {
-	if _, ok := builtins()[name]; !ok {
+	if !hasBuiltin(name) {
 		return nil, false
 	}
 	t, _, err := (&loader{}).load(name)
@@ -172,10 +198,6 @@ var (
 // panics at first use, never silently. Each call returns a fresh copy.
 func Default() *Theme {
 	defaultOnce.Do(func() {
-		builtins()
-		if builtinErr != nil {
-			panic(builtinErr)
-		}
 		t, ok := Builtin(DefaultName)
 		if !ok {
 			panic("theme: built-in " + DefaultName + " missing")
@@ -183,4 +205,20 @@ func Default() *Theme {
 		defaultTheme = t
 	})
 	return defaultTheme.clone()
+}
+
+// darkLuminance is the relative luminance where white and black text have the
+// same WCAG contrast; backgrounds below it count as dark.
+const darkLuminance = 0.179
+
+// luminance is the WCAG 2.x relative luminance of c (alpha ignored).
+func luminance(c color.NRGBA) float64 {
+	lin := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.03928 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
 }

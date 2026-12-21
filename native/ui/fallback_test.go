@@ -23,7 +23,7 @@ import (
 func TestOwnStringsNeedNoSystemFont(t *testing.T) {
 	face := fonts.Collection()[0].Face.Face()
 	var files []string
-	for _, pat := range []string{"*.go", "../screens/*.go", "../../cmd/thundergopher-native/*.go"} {
+	for _, pat := range []string{"*.go", "../screens/*.go", "../../cmd/thundergopher/*.go"} {
 		m, err := filepath.Glob(pat)
 		if err != nil || len(m) == 0 {
 			t.Fatal(pat, err)

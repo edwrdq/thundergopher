@@ -1,0 +1,30 @@
+{
+  "name": "kanagawa-lotus",
+  "title": "Kanagawa Lotus",
+  "author": "rebelot (kanagawa.nvim)",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#43436C",
+    "text-2": "#545464",
+    "text-3": "#545464",
+    "text-4": "#716E61",
+    "text-5": "#766B90",
+    "bg-3": "#D5CEA3",
+    "bg-4": "#F2ECBC",
+    "hover": "#E5DDB0",
+    "active": "#E4D794",
+    "backdrop": "rgba(67, 67, 108, 0.35)",
+    "border": "#716E61",
+    "border-hover": "#545464",
+    "label-color": "#716E61",
+    "accent": "#4D699B",
+    "red": "#C84053",
+    "acct-1": "#C84053",
+    "acct-2": "#6F894E",
+    "acct-3": "#77713F",
+    "acct-4": "#4D699B",
+    "acct-5": "#624C83",
+    "acct-6": "#597B75"
+  }
+}

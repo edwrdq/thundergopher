@@ -38,6 +38,13 @@ type messageView struct {
 	// open-in-browser key, which sanitizes it; it goes when the message is
 	// closed. Backends without RawHTML (demo) give their HTML instead.
 	html string
+
+	// Where the message came from, for the actions that need it, and its
+	// attachments (names are already sanitized).
+	acct, folder string
+	uid          uint32
+	validity     uint32
+	atts         []attView
 }
 
 func newMessageView(m *mail.Message) *messageView {
@@ -52,6 +59,7 @@ func newMessageView(m *mail.Message) *messageView {
 	mv := &messageView{
 		Subject: m.Subject, From: m.From, FromAddr: m.FromAddr, Date: m.Date,
 		Body: body, FromHTML: fromHTML, html: source,
+		validity: m.UIDValidity, atts: attViews(m),
 	}
 	mv.parts, mv.blocks = buildBody(body)
 	return mv
@@ -100,6 +108,10 @@ type readerState struct {
 	rowW    layout.Constraints
 	// glyphs is scratch space for shaping one chunk at a time.
 	glyphs shapedText
+
+	// att is the chosen attachment; attClicks are its row click areas.
+	att       int
+	attClicks []gesture.Click
 }
 
 // visItem is one row of the body list: a quote toggle (chunk -1) or a chunk.
@@ -112,6 +124,7 @@ func (r *readerState) reset() {
 	r.expanded = nil
 	r.confirmURL = ""
 	r.links, r.toggles = nil, nil
+	r.att, r.attClicks = 0, nil
 }
 
 func colorMat(gtx layout.Context, c color.NRGBA) op.CallOp {
@@ -214,6 +227,14 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 		y += size.Y + gap
 	}
 
+	// Attachments: a labeled block under the header.
+	if len(m.atts) > 0 {
+		ag := gtx
+		off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
+		y += a.layoutAttachments(ag, W) + gap
+		off.Pop()
+	}
+
 	// Body: wrapping, scrollable, selectable text.
 	bh := max(0, H-y)
 	off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
@@ -226,7 +247,11 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 
 // askLink shows the confirm bar (layoutLinkBar) for a clicked link. It opens
 // nothing.
-func (a *App) askLink(u string) { a.reader.confirmURL = u }
+func (a *App) askLink(u string) {
+	if a.pending == nil {
+		a.reader.confirmURL = u
+	}
+}
 
 // cancelLink closes the confirm bar and reports whether one was open (the
 // key handler can use it for Escape).

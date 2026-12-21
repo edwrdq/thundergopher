@@ -67,12 +67,15 @@ type record struct {
 }
 
 type imapFake struct {
-	rec      *record
-	conns    atomic.Int32
-	user     *imapmemserver.User
-	addr     string
-	noDrafts bool
-	caps     imap.CapSet
+	rec         *record
+	conns       atomic.Int32
+	user        *imapmemserver.User
+	addr        string
+	noDrafts    bool
+	plainDrafts bool
+	gmail       bool
+	noAttr      bool
+	caps        imap.CapSet
 }
 
 type spy struct {
@@ -123,7 +126,26 @@ func (s spy) List(w *imapserver.ListWriter, ref string, patterns []string, o *im
 	s.f.rec.mu.Lock()
 	s.f.rec.specialUse = append(s.f.rec.specialUse, o.ReturnSpecialUse)
 	s.f.rec.mu.Unlock()
-	boxes := []imap.ListData{{Mailbox: "INBOX", Delim: '/'}, {Mailbox: "Drafts", Delim: '/'}}
+	if s.f.gmail {
+		var ga []imap.MailboxAttr
+		if !s.f.noAttr {
+			ga = []imap.MailboxAttr{imap.MailboxAttrDrafts}
+		}
+		boxes := []imap.ListData{{Mailbox: "INBOX", Delim: '/'}, {Mailbox: "Drafts", Delim: '/'},
+			{Mailbox: "[Gmail]/Drafts", Delim: '/', Attrs: ga}}
+		for i := range boxes {
+			if err := w.WriteList(&boxes[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	// "Old Drafts" is a decoy that is not exactly "Drafts"; the exact name is
+	// listed only when the test asks for the last-resort fallback.
+	boxes := []imap.ListData{{Mailbox: "INBOX", Delim: '/'}, {Mailbox: "Old Drafts", Delim: '/'}}
+	if s.f.plainDrafts {
+		boxes = append(boxes, imap.ListData{Mailbox: "Drafts", Delim: '/'})
+	}
 	attrs := []imap.MailboxAttr{imap.MailboxAttrDrafts}
 	if s.f.noDrafts {
 		attrs = nil
@@ -172,7 +194,12 @@ func (l literal) Size() int64 { return l.n }
 
 type imapSetup struct {
 	startTLS, plain, noDrafts bool
-	caps                      imap.CapSet
+	// plainDrafts lists a mailbox named exactly "Drafts" without the attribute.
+	plainDrafts bool
+	// gmail lists "[Gmail]/Drafts" (with the \Drafts attribute unless
+	// gmailNoAttr) instead of the usual boxes.
+	gmail, gmailNoAttr bool
+	caps               imap.CapSet
 }
 
 // startIMAP runs an in-process server whose INBOX holds raws, UIDs 1..n.
@@ -180,7 +207,7 @@ func startIMAP(t testing.TB, setup imapSetup, raws ...string) *imapFake {
 	t.Helper()
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser(testUser, testPass)
-	for _, box := range []string{"INBOX", "Drafts", draftsName} {
+	for _, box := range []string{"INBOX", "Drafts", "Old Drafts", draftsName, "[Gmail]/Drafts"} {
 		if err := u.Create(box, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +218,7 @@ func startIMAP(t testing.TB, setup imapSetup, raws ...string) *imapFake {
 		}
 	}
 	mem.AddUser(u)
-	f := &imapFake{rec: &record{}, user: u, noDrafts: setup.noDrafts, caps: setup.caps}
+	f := &imapFake{rec: &record{}, user: u, noDrafts: setup.noDrafts, plainDrafts: setup.plainDrafts, gmail: setup.gmail, noAttr: setup.gmailNoAttr, caps: setup.caps}
 	if f.caps == nil {
 		f.caps = imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}}
 	}
