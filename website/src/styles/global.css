@@ -347,9 +347,3 @@ a:hover {
 .btn--primary:hover {
   background: var(--hover);
 }
-
-/* phase 1 placeholder panels; delete when the last TODO section is filled */
-.todo {
-  min-height: 10rem;
-  color: var(--text-3);
-}

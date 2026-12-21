@@ -9,8 +9,9 @@
     "gen:themes": "python3 design/tools/build_themes.py",
     "gen:keys": "python3 design/tools/build_keymap.py",
     "gen": "bun run gen:themes && bun run gen:keys",
+    "contrast": "python3 design/tools/contrast.py --check",
     "dev": "bun run gen && astro dev",
-    "build": "bun run gen && astro build",
+    "build": "bun run gen && bun run contrast && astro build",
     "preview": "astro preview",
     "check": "bun run gen && astro check"
   },

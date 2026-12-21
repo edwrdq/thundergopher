@@ -18,3 +18,4 @@ website/dist/
 website/.astro/
 website/.review/
 website/src/data/*.generated.json
+website/design/tools/__pycache__/
