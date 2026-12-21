@@ -1,8 +1,8 @@
 ---
 /**
  * BenchPanel (bench-): PSS memory rows as a real table with static bars.
- * Data ONLY from docs/native-memory.md ("Real account, numbers only" and the
- * Wails sentence). All values are PSS in MB.
+ * Data ONLY from docs/native-memory.md ("Real account, numbers only").
+ * All values are PSS in MB.
  */
 import Panel from '../shell/Panel.astro';
 
@@ -10,7 +10,6 @@ const rows = [
   { name: 'thundergopher', ctx: 'real Proton Bridge account, inbox loaded', v: 122, range: '121-123', own: true },
   { name: 'thundergopher', ctx: 'after opening 20 small messages, back at the inbox', v: 194, range: '186-198', own: true },
   { name: 'thundergopher', ctx: 'back at the inbox after 40 s idle', v: 166, range: '156-166', own: true },
-  { name: 'earlier Wails app (WebKitGTK)', ctx: 'earlier baseline, not re-measured with this method', v: 345, range: '', own: false },
 ];
 const max = Math.max(...rows.map((r) => r.v));
 const SRC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/native-memory.md';
@@ -18,7 +17,7 @@ const SRC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/native-memor
 
 <Panel as="figure" label="memory · lower is better" labelAs="figcaption" id="bench" still>
   <table class="bench__table">
-    <caption class="sr-only">Memory (PSS, MB) of thundergopher in three states and of the earlier Wails app. Lower is better.</caption>
+    <caption class="sr-only">Memory (PSS, MB) of thundergopher in three states. Lower is better.</caption>
     <thead class="sr-only">
       <tr><th scope="col">case</th><th scope="col">bar</th><th scope="col">PSS in MB</th></tr>
     </thead>
@@ -53,7 +52,6 @@ const SRC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/native-memor
       <li>The numbers pre-date the newest features (title bar, compose and draft changes) and have not been re-measured.</li>
       <li>About 26 MB PSS of every native number on this laptop is NVIDIA EGL libraries that do not render; Intel/AMD-only machines never load them.</li>
       <li>Memory grows after opening messages (fallback fonts and text caches). A fix reduced it, but it stays above the first-inbox figure. That is why three rows are shown, not only the best one.</li>
-      <li>The Wails figure comes from an earlier baseline, so the comparison is indicative, not a controlled benchmark.</li>
       <li>No other email client was measured.</li>
     </ul>
     <p><a href={SRC}>source: docs/native-memory.md</a></p>
