@@ -4,7 +4,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [0.1.0] - 2026-12-20
 
-Unreleased until tagged. First release of the native app.
+First release of the native app.
 
 ### Added
 
@@ -18,6 +18,9 @@ Unreleased until tagged. First release of the native app.
 - **Per-account SMTP and TLS policy**: certificates verified for every non-loopback host (relaxed only for loopback, for Bridge), plaintext IMAP refused, stricter outgoing header checks.
 - **MCP server** (`thundergopher-mcp`): read and create-draft only, off by default; drafts land in the right folder across providers (SPECIAL-USE, Gmail names, a mailbox named `Drafts` as the last resort).
 - Open an email's HTML in the browser with `b` (sanitised page, remote content blocked).
+
+- `install.sh`: build from source and install to `~/.local` (or `PREFIX`), with `uninstall`.
+- A slim themed title bar (minimise, maximise, close, drag to move) is drawn when the window system draws none; `-undecorated` turns it off.
 
 ### Changed
 

@@ -2,7 +2,7 @@
 
 A light, native desktop email client for IMAP/SMTP, written in Go with [Gio](https://gioui.org). No Electron, no webview, no browser engine. It is driven from the keyboard and uses labeled panels in the style of system24.
 
-Status: **v0.1.0, first release** (unreleased until tagged). See [Known limits](#known-limits) before you rely on it.
+Status: **v0.1.0, first release**. See [Known limits](#known-limits) before you rely on it.
 
 ## Screenshots
 
@@ -10,7 +10,7 @@ Status: **v0.1.0, first release** (unreleased until tagged). See [Known limits](
 
 ## Install and build
 
-There are no prebuilt packages yet. Build from source.
+There are no prebuilt packages yet. Build from source: either run `./install.sh` (checks the tools and headers below, builds, and installs to `~/.local`; `PREFIX=/usr/local sudo ./install.sh` for system-wide, `./install.sh uninstall` to remove), or build by hand as shown below. An AUR package is planned.
 
 Requirements:
 
