@@ -40,15 +40,15 @@ func write(t *testing.T, dir, name, content string) string {
 
 func TestBuiltinsAreValid(t *testing.T) {
 	// Acts as the init-time check that the embedded JSON is intact.
-	builtins()
-	if builtinErr != nil {
-		t.Fatal(builtinErr)
-	}
 	names := BuiltinNames()
 	if len(names) < 2 {
 		t.Fatalf("names = %v", names)
 	}
 	for _, n := range names {
+		if _, err := readBuiltin(n); err != nil {
+			t.Errorf("%s: %v", n, err)
+			continue
+		}
 		th, ok := Builtin(n)
 		if !ok {
 			t.Errorf("Builtin(%q) failed", n)
@@ -75,11 +75,25 @@ func TestBuiltinsAreValid(t *testing.T) {
 }
 
 func TestBuiltinsDefineEveryToken(t *testing.T) {
-	for n, f := range builtins() {
+	for _, n := range BuiltinNames() {
+		f, err := readBuiltin(n)
+		if err != nil {
+			t.Errorf("%s: %v", n, err)
+			continue
+		}
 		for k := range tokenKinds {
-			if _, ok := f.tokens[k]; !ok {
-				t.Errorf("%s lacks token %s", n, k)
+			if _, ok := f.tokens[k]; ok {
+				continue
 			}
+			// Themes with a base only set colours; layout comes from the base.
+			if f.base != "" && kindOf(k) != kColor {
+				continue
+			}
+			// backdrop may come from the base (same dim layer for dark themes).
+			if k == "backdrop" && f.base != "" {
+				continue
+			}
+			t.Errorf("%s lacks token %s", n, k)
 		}
 	}
 }
@@ -95,7 +109,10 @@ func TestGruvboxDarkMatchesAppCSS(t *testing.T) {
 	if i := strings.Index(css, "html, body"); i > 0 {
 		css = css[:i] // only the :root block
 	}
-	dark := builtins()["gruvbox-dark"]
+	dark, err := builtinFile("gruvbox-dark")
+	if err != nil {
+		t.Fatal(err)
+	}
 	n := 0
 	for _, m := range cssVar.FindAllStringSubmatch(css, -1) {
 		key, val := m[1], strings.TrimSpace(m[2])
@@ -120,6 +137,11 @@ func TestGruvboxDarkMatchesAppCSS(t *testing.T) {
 	if dark.tokens["text-1"] != (color.NRGBA{0xFB, 0xF1, 0xC7, 255}) {
 		t.Error("text-1 is not #FBF1C7")
 	}
+}
+
+func kindOf(key string) kind {
+	k, _ := keyKind(key)
+	return k
 }
 
 func TestParseValues(t *testing.T) {
@@ -402,7 +424,7 @@ func TestListAndDir(t *testing.T) {
 			t.Errorf("zeta: %+v", i)
 		}
 	}
-	want := "gruvbox-dark,gruvbox-light,alpha,oops,zeta"
+	want := strings.Join(BuiltinNames(), ",") + ",alpha,oops,zeta"
 	if strings.Join(names, ",") != want {
 		t.Errorf("names = %v, want %s", names, want)
 	}

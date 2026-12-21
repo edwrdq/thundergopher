@@ -91,6 +91,7 @@ type file struct {
 	label   string // "builtin:name" or path
 	path    string // empty for built-ins
 	name    string
+	title   string
 	author  string
 	version string
 	base    string
@@ -99,6 +100,7 @@ type file struct {
 
 type rawFile struct {
 	Name    string                     `json:"name"`
+	Title   string                     `json:"title"`
 	Author  string                     `json:"author"`
 	Version string                     `json:"version"`
 	Base    string                     `json:"base"`
@@ -127,7 +129,7 @@ func parseFile(label, path string, data []byte) (*file, error) {
 			add("", "invalid JSON at byte %d: %v", se.Offset, err)
 		case strings.HasPrefix(err.Error(), "json: unknown field "):
 			name := strings.TrimPrefix(err.Error(), "json: unknown field ")
-			add(strings.Trim(name, `"`), "unknown top-level key (allowed: name, author, version, base, tokens)")
+			add(strings.Trim(name, `"`), "unknown top-level key (allowed: name, title, author, version, base, tokens)")
 		default:
 			add("", "invalid JSON: %v", err)
 		}
@@ -138,7 +140,7 @@ func parseFile(label, path string, data []byte) (*file, error) {
 		return f, errors.Join(errs...)
 	}
 
-	f.name, f.author, f.version, f.base = raw.Name, raw.Author, raw.Version, raw.Base
+	f.name, f.title, f.author, f.version, f.base = raw.Name, raw.Title, raw.Author, raw.Version, raw.Base
 	if strings.TrimSpace(f.name) == "" {
 		add("name", "required, must be a non-empty string")
 	}
