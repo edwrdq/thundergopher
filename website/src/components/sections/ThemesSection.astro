@@ -1,16 +1,14 @@
 ---
 /**
- * Section #themes. PHASE 1 PLACEHOLDER, owned by phase 2.
- * Replace the TODO panel with the section content; keep the <Section> props
- * id="themes". Copy may be refined within the honesty rules
- * (DESIGN.md). Spec: DESIGN.md "Page structure" > #themes.
+ * Section #themes: gallery of the 22 built-in themes (ThemeGallery), then how
+ * to write your own (ThemeJson). Spec: DESIGN.md "Page structure" > #themes.
  */
 import Section from '../shell/Section.astro';
-import Panel from '../shell/Panel.astro';
+import ThemeGallery from './ThemeGallery.astro';
+import ThemeJson from './ThemeJson.astro';
 ---
 
 <Section id="themes" title="22 themes." sub="Or write your own.">
-  <Panel label="themes" class="todo">
-    <p>TODO phase 2: themes gallery (ThemeGallery): live re-theming of the page.</p>
-  </Panel>
+  <ThemeGallery />
+  <ThemeJson />
 </Section>

@@ -1,0 +1,224 @@
+---
+/**
+ * ThemeGallery (`tg-gal-`): the 22 built-in themes as clickable previews.
+ * Contract: DESIGN.md "#themes". Each card is a button with data-set-theme;
+ * its preview sits in <span data-theme="<name>"> so it paints that theme's
+ * own colours. Click -> setTheme(); aria-pressed follows `tg-themechange`.
+ * Without JS every card is visible and the filter is hidden.
+ */
+import { THEMES } from '../../data/themes';
+import Keycap from '../shell/Keycap.astro';
+
+const dark = THEMES.filter((t) => t.kind === 'dark').length;
+const light = THEMES.filter((t) => t.kind === 'light').length;
+const filters = [
+  { id: 'all', k: `all ${THEMES.length}` },
+  { id: 'dark', k: `dark ${dark}` },
+  { id: 'light', k: `light ${light}` },
+];
+// fake demo mail (names are made up; nothing here is real mail)
+const rows = [
+  { from: 'Mira Chen', subj: 'Lunch on Friday?', cls: 'tg-gal-row--unread' },
+  { from: 'Sam Okafor', subj: 'Build notes', cls: 'tg-gal-row--active' },
+  { from: 'Ops digest', subj: 'Weekly summary', cls: '' },
+];
+---
+
+<div class="tg-gal" data-tg-gal>
+  <div class="tg-gal-filter" role="tablist" aria-label="filter themes" data-requires-js>
+    {
+      filters.map((f, i) => (
+        <Keycap
+          as="button"
+          k={f.k}
+          role="tab"
+          id={`tg-gal-tab-${f.id}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          aria-controls="tg-gal-grid"
+          tabindex={i === 0 ? 0 : -1}
+          data-filter={f.id}
+        />
+      ))
+    }
+  </div>
+
+  <ul class="grid tg-gal-grid" id="tg-gal-grid" role="list" style="--min: 170px">
+    {
+      THEMES.map((t) => (
+        <li data-kind={t.kind}>
+          <button
+            type="button"
+            class="tg-gal-card"
+            data-set-theme={t.name}
+            aria-pressed="false"
+            aria-label={`${t.label} (${t.kind})`}
+            title={t.label}
+          >
+            <span data-theme={t.name} class="tg-gal-prev" aria-hidden="true">
+              <span class="panel panel--labeled panel--still tg-gal-panel">
+                <span class="panel__label tg-gal-label">{t.label}</span>
+                {rows.map((r) => (
+                  <span class:list={['tg-gal-row', r.cls]}>
+                    <span class="tg-gal-from">{r.from}</span>
+                    <span class="tg-gal-subj">{r.subj}</span>
+                  </span>
+                ))}
+                <span class="tg-gal-accts">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <span class="swatch" style={`--swatch: var(--acct-${n})`} />
+                  ))}
+                </span>
+              </span>
+            </span>
+            <span class="tg-gal-meta">{t.kind}</span>
+          </button>
+        </li>
+      ))
+    }
+  </ul>
+</div>
+
+<style is:global>
+  .tg-gal-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  .tg-gal-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    gap: var(--space-3);
+  }
+  .tg-gal-card {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 6px;
+    border: var(--border-thickness) solid var(--border);
+    background: var(--bg-4);
+    color: var(--text-2);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--border-hover-transition);
+  }
+  .tg-gal-card:hover {
+    border-color: var(--border-hover);
+  }
+  .tg-gal-card[aria-pressed='true'] {
+    border-color: var(--border-hover);
+    box-shadow: inset 0 0 0 var(--border-thickness) var(--border-hover);
+  }
+  .tg-gal-prev {
+    display: block;
+    padding: 10px 8px 8px;
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+  .tg-gal-panel {
+    display: block;
+    padding: 10px 6px 6px;
+  }
+  .tg-gal-label {
+    font-size: 0.75rem;
+  }
+  .tg-gal-row {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    padding: 2px 4px 2px 6px;
+    border-left: 3px solid transparent;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .tg-gal-row--unread {
+    border-left-color: var(--accent);
+  }
+  .tg-gal-row--active {
+    background: var(--active);
+  }
+  .tg-gal-from {
+    flex: none;
+    color: var(--text-3);
+  }
+  .tg-gal-row--unread .tg-gal-from {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .tg-gal-subj {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-4);
+  }
+  .tg-gal-accts {
+    display: flex;
+    gap: 5px;
+    margin-top: 6px;
+    padding-left: 6px;
+  }
+  .tg-gal-meta {
+    display: block;
+    padding: 6px 4px 2px;
+    color: var(--label-ink);
+    font-size: var(--fs-small);
+  }
+  .tg-gal-card[aria-pressed='true'] .tg-gal-meta::after {
+    content: ' · selected';
+  }
+</style>
+
+<script>
+  import { setTheme, currentTheme, onThemeChange } from '../../scripts/theme';
+
+  const root = document.querySelector<HTMLElement>('[data-tg-gal]');
+  if (root) {
+    const cards = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-set-theme]'));
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const grid = root.querySelector<HTMLElement>('#tg-gal-grid');
+
+    const sync = (theme: string) => {
+      for (const c of cards) {
+        c.setAttribute('aria-pressed', String(c.dataset.setTheme === theme));
+      }
+    };
+    for (const c of cards) {
+      c.addEventListener('click', () => setTheme(c.dataset.setTheme ?? ''));
+    }
+    onThemeChange(sync);
+    sync(currentTheme());
+
+    const select = (tab: HTMLElement, focus: boolean) => {
+      const f = tab.dataset.filter ?? 'all';
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+      }
+      for (const c of cards) {
+        const li = c.closest('li');
+        if (li) li.hidden = f !== 'all' && li.dataset.kind !== f;
+      }
+      grid?.setAttribute('aria-labelledby', tab.id);
+      if (focus) tab.focus();
+    };
+    grid?.setAttribute('role', 'tabpanel');
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(tab, false));
+      tab.addEventListener('keydown', (e) => {
+        const n = tabs.length;
+        let j = -1;
+        if (e.key === 'ArrowRight') j = (i + 1) % n;
+        else if (e.key === 'ArrowLeft') j = (i - 1 + n) % n;
+        else if (e.key === 'Home') j = 0;
+        else if (e.key === 'End') j = n - 1;
+        if (j < 0) return;
+        e.preventDefault();
+        select(tabs[j]!, true);
+      });
+    });
+    if (tabs[0]) select(tabs[0], false);
+  }
+</script>
