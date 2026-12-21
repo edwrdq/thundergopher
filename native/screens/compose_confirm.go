@@ -139,7 +139,7 @@ func (a *App) sendDone(c *composeState, to, cc []string, nBcc int, ok bool) {
 		c.confirmAt = a.Now().Add(confirmDelay)
 		return
 	}
-	c.done = true
+	c.done, c.sent = true, true
 	a.draftAfterSend(c)
 	var sent []string
 	for _, r := range append(append([]string{}, to...), cc...) {

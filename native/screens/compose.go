@@ -81,6 +81,11 @@ type composeState struct {
 	inReplyTo  string
 	references []string
 	draft      *draftRef
+
+	// sent is set when the message was delivered, before its stored draft is
+	// deleted. From then on autosave and draft saves for this compose do
+	// nothing, and a save that was still in flight removes its own result.
+	sent bool
 }
 
 // composeInit is the prefill of a reply.
