@@ -10,7 +10,7 @@ Status: **v0.1.0, first release**. See [Known limits](#known-limits) before you 
 
 ## Install and build
 
-There are no prebuilt packages yet. Build from source: either run `./install.sh` (checks the tools and headers below, builds, and installs to `~/.local`; `PREFIX=/usr/local sudo ./install.sh` for system-wide, `./install.sh uninstall` to remove), or build by hand as shown below. An AUR package is planned.
+There are no prebuilt packages yet. Build from source. One line: `curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash` fetches the newest tagged release, builds it on your machine and installs it to `~/.local` (on Arch it offers to install the build tools with pacman; elsewhere it tells you what is missing). Read the script first if you like. Or run `./install.sh` in a checkout (`PREFIX=/usr/local sudo ./install.sh` for system-wide, `./install.sh uninstall` to remove), or build by hand as shown below. An AUR package is planned.
 
 Requirements:
 
