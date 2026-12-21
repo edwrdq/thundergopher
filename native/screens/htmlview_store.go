@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -91,16 +90,6 @@ func newPageStore(r pageRoots) *PageStore {
 // keeps users apart in a shared /tmp.
 func (s *PageStore) runtimeSub() string { return "thundergopher-html-" + strconv.Itoa(s.uid) }
 
-// ownedBy says whether fi belongs to user uid. Unknown ownership is "no".
-func ownedBy(fi fs.FileInfo, uid int) bool {
-	v := reflect.ValueOf(fi.Sys())
-	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
-		return false
-	}
-	f := v.Elem().FieldByName("Uid")
-	return f.IsValid() && f.CanUint() && f.Uint() == uint64(uid)
-}
-
 // checkPrivate refuses anything but a real directory (not a symlink) that is
 // ours and mode 0700. Nothing is ever repaired.
 func (s *PageStore) checkPrivate(dir string) error {
@@ -108,7 +97,7 @@ func (s *PageStore) checkPrivate(dir string) error {
 	if err != nil {
 		return err
 	}
-	if !fi.IsDir() || fi.Mode().Perm() != 0o700 || !ownedBy(fi, s.uid) {
+	if !privateDir(fi, s.uid) {
 		return errPageDir
 	}
 	return nil
@@ -116,7 +105,7 @@ func (s *PageStore) checkPrivate(dir string) error {
 
 // ours reports a directory of ours that nobody else can write to.
 func (s *PageStore) ours(fi fs.FileInfo) bool {
-	return fi.IsDir() && fi.Mode().Perm()&0o022 == 0 && ownedBy(fi, s.uid)
+	return ourDir(fi, s.uid)
 }
 
 // mkdirPrivate makes dir with mode 0700 if it does not exist.

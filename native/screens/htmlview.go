@@ -6,8 +6,8 @@ package screens
 
 import (
 	"errors"
-	"os/exec"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -44,8 +44,8 @@ type PageOpener interface {
 	OpenFile(path string) error
 }
 
-// XDGPageOpener runs `xdg-open <path>` with the path as one argument (no
-// shell). It is called off the frame goroutine and may block.
+// XDGPageOpener hands the path to the system opener (xdg-open, open or
+// rundll32) as one argument (no shell). It is called off the frame goroutine and may block.
 type XDGPageOpener struct{}
 
 // OpenFile implements PageOpener.
@@ -53,7 +53,7 @@ func (XDGPageOpener) OpenFile(path string) error {
 	if !filepath.IsAbs(path) { // never readable as an option
 		return errPageDir
 	}
-	return exec.Command("xdg-open", path).Run()
+	return openCmd(runtime.GOOS, path).Run()
 }
 
 // htmlBrowser is the app's side of the action.

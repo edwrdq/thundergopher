@@ -3,8 +3,8 @@ package screens
 import (
 	"errors"
 	"net/url"
-	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -143,7 +143,8 @@ type URLOpener interface {
 	Open(url string) error
 }
 
-// xdgOpener runs `xdg-open <url>` with the address as one argument (no shell).
+// xdgOpener hands the address to the system opener (xdg-open, open or
+// rundll32) as one argument (no shell).
 type xdgOpener struct{}
 
 func (xdgOpener) Open(u string) error {
@@ -151,7 +152,7 @@ func (xdgOpener) Open(u string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("xdg-open", v)
+	cmd := openCmd(runtime.GOOS, v)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
