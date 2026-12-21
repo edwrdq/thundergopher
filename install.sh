@@ -11,17 +11,24 @@
 #
 # Environment:
 #   PREFIX=/usr/local   install system-wide (run as root); default ~/.local
-#   THUNDERGOPHER_REF   git tag or branch to build; default is the newest v* tag
+#   THUNDERGOPHER_REF   git tag or branch to build from source; default is the newest v* tag
 #   THUNDERGOPHER_YES=1 do not ask before installing build tools with sudo
 #
 # It installs bin/thundergopher, bin/thundergopher-mcp, a desktop entry and the
-# licence files. It never touches your config or keyring. There are no prebuilt
-# binaries: it compiles on your machine (the first build takes a minute or two).
+# licence files. It never touches your config or keyring.
+#
+# Piped from curl on x86_64 it first tries the prebuilt tarball from the latest
+# GitHub release (no Go or compiler needed) and checks its sha256. If there is
+# none, or it will not run here, it builds from source (a minute or two).
+# Run from a checkout it always builds that checkout.
+#   THUNDERGOPHER_FROM_SOURCE=1   skip the prebuilt tarball
 # Everything is inside main(), which runs only on the last line, so a download
 # cut short cannot run half a script.
 set -euo pipefail
 
 SELF="${BASH_SOURCE[0]:-}" # empty when piped from curl
+RELEASE_URL="${THUNDERGOPHER_RELEASE_URL:-https://github.com/edwrdq/thundergopher/releases/latest/download}"
+ASSET="thundergopher-linux-x86_64.tar.gz"
 REPO="${THUNDERGOPHER_REPO:-https://github.com/edwrdq/thundergopher.git}"
 
 say() { printf '%s\n' "$*"; }
@@ -83,6 +90,60 @@ newest_tag() {
 	git ls-remote --tags --refs "$REPO" 'v*' 2>/dev/null | awk '{sub("refs/tags/","",$2); print $2}' | sort -V | tail -n1
 }
 
+# try_release installs the prebuilt tarball. Returns non-zero (after saying why)
+# when it cannot, and the caller then builds from source.
+try_release() {
+	local dir="$1" bin="$2" apps="$3" lic="$4"
+	[[ "$(uname -m)" == "x86_64" ]] || { say "No prebuilt binary for $(uname -m); building from source."; return 1; }
+	command -v curl >/dev/null 2>&1 || { say "curl not found; building from source."; return 1; }
+	command -v sha256sum >/dev/null 2>&1 || { say "sha256sum not found; building from source."; return 1; }
+
+	say "Downloading the latest release ..."
+	curl -fsSL -o "$dir/$ASSET" "$RELEASE_URL/$ASSET" 2>/dev/null \
+		&& curl -fsSL -o "$dir/$ASSET.sha256" "$RELEASE_URL/$ASSET.sha256" 2>/dev/null \
+		|| { say "No prebuilt release found; building from source."; return 1; }
+	# The checksum comes from the same place as the file: it catches a damaged
+	# download, not a compromised release.
+	( cd "$dir" && sha256sum --quiet -c "$ASSET.sha256" ) 2>/dev/null \
+		|| { say "Checksum did not match; building from source."; return 1; }
+
+	mkdir "$dir/rel" && tar -xzf "$dir/$ASSET" -C "$dir/rel" --no-same-owner \
+		|| { say "Could not unpack the release; building from source."; return 1; }
+	local f
+	for f in bin/thundergopher bin/thundergopher-mcp thundergopher.desktop LICENSE THIRD_PARTY_LICENSES; do
+		[[ -f "$dir/rel/$f" ]] || { say "Release tarball is missing $f; building from source."; return 1; }
+	done
+	# A prebuilt binary needs the system libraries it was linked against.
+	if command -v ldd >/dev/null 2>&1 && ldd "$dir/rel/bin/thundergopher" 2>&1 | grep -q "not found"; then
+		say "The prebuilt binary needs libraries this system lacks:"
+		ldd "$dir/rel/bin/thundergopher" 2>&1 | grep "not found" | sed 's/^/  /'
+		say "Building from source instead."
+		return 1
+	fi
+	chmod +x "$dir/rel/bin/thundergopher" "$dir/rel/bin/thundergopher-mcp"
+	install -Dm755 "$dir/rel/bin/thundergopher" "$bin/thundergopher"
+	install -Dm755 "$dir/rel/bin/thundergopher-mcp" "$bin/thundergopher-mcp"
+	install -Dm644 "$dir/rel/thundergopher.desktop" "$apps/thundergopher.desktop"
+	install -Dm644 "$dir/rel/LICENSE" "$lic/LICENSE"
+	install -Dm644 "$dir/rel/THIRD_PARTY_LICENSES" "$lic/THIRD_PARTY_LICENSES"
+	return 0
+}
+
+# report prints where things went.
+report() {
+	local prefix="$1" bin="$2"
+	say
+	say "Installed to $DESTDIR$prefix:"
+	say "  $bin/thundergopher"
+	say "  $bin/thundergopher-mcp   (optional MCP server, off until you enable it)"
+	case ":$PATH:" in
+	*":$prefix/bin:"*) ;;
+	*) say "Note: $prefix/bin is not on your PATH." ;;
+	esac
+	say "Run: thundergopher   (or thundergopher -demo to try it with fake mail)"
+	say "Remove: curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash -s -- uninstall"
+}
+
 main() {
 	local PREFIX="${PREFIX:-$HOME/.local}" DESTDIR="${DESTDIR:-}"
 	local bin="$DESTDIR$PREFIX/bin"
@@ -102,14 +163,23 @@ main() {
 	[[ "$(uname -s)" == "Linux" ]] || die "Linux only."
 	[[ "$EUID" -ne 0 || "$PREFIX" != "$HOME/.local" ]] || say "Note: running as root installs into $PREFIX."
 
-	ensure_deps
-
 	local tmp src here=""
 	tmp="$(mktemp -d)"
 	trap "rm -rf '$tmp'" EXIT
 
+	local checkout=0
+	[[ -f "$SELF" && -f "$(dirname "$SELF")/go.mod" ]] && checkout=1
+	if ((checkout == 0)) && [[ "${THUNDERGOPHER_FROM_SOURCE:-}" != "1" ]]; then
+		if try_release "$tmp" "$bin" "$apps" "$lic"; then
+			report "$PREFIX" "$bin"
+			return 0
+		fi
+	fi
+
+	ensure_deps
+
 	# Run from a checkout (go.mod next to this file) or fetch the source.
-	if [[ -f "$SELF" && -f "$(dirname "$SELF")/go.mod" ]]; then
+	if ((checkout)); then
 		here="$(cd "$(dirname "$SELF")" && pwd)"
 		src="$here"
 		say "Building from this checkout: $src"
@@ -142,16 +212,7 @@ main() {
 	install -Dm644 "$src/LICENSE" "$lic/LICENSE"
 	install -Dm644 "$src/THIRD_PARTY_LICENSES" "$lic/THIRD_PARTY_LICENSES"
 
-	say
-	say "Installed to $DESTDIR$PREFIX:"
-	say "  $bin/thundergopher"
-	say "  $bin/thundergopher-mcp   (optional MCP server, off until you enable it)"
-	case ":$PATH:" in
-	*":$PREFIX/bin:"*) ;;
-	*) say "Note: $PREFIX/bin is not on your PATH." ;;
-	esac
-	say "Run: thundergopher   (or thundergopher -demo to try it with fake mail)"
-	say "Remove: curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash -s -- uninstall"
+	report "$PREFIX" "$bin"
 }
 
 main "$@"
