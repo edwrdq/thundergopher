@@ -1,0 +1,134 @@
+---
+/**
+ * ScreenshotTabs (shots-): one labeled Panel per screenshot, keycap tabs to
+ * switch. Without JS every panel is visible; JS hides all but the first.
+ * Images: public/shots/<name>-640.webp and -1280.webp (1280x800 / 640x400).
+ */
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+
+const shots = [
+  { name: 'inbox', label: 'inbox', alt: 'Inbox list with folders on the left and a message preview area with the key list on the right, Gruvbox dark theme, demo mail.' },
+  { name: 'message', label: 'message', alt: 'An open message in the reader: sender, date, plain text body with links and quoted lines, inbox list and folders alongside, Gruvbox dark theme, demo mail.' },
+  { name: 'compose', label: 'compose', alt: 'The compose form with from, to, cc, bcc, subject and body fields and a send button, next to the inbox list, Gruvbox dark theme, demo mail.' },
+  { name: 'setup-provider', label: 'setup wizard', alt: 'First-run setup wizard, step 2 of 6: a list of providers (Proton Mail via Bridge, Gmail, iCloud, Fastmail, Yahoo, Custom, and Outlook marked not supported) with back and choose buttons, Gruvbox dark theme.' },
+  { name: 'settings', label: 'settings', alt: 'Settings panel listing three demo accounts with use, edit and delete buttons, and an add-account form, Gruvbox dark theme.' },
+  { name: 'help', label: 'keys overlay', alt: 'The keys overlay listing every key binding over the dimmed inbox, ending with the note that no key sends mail, Gruvbox dark theme.' },
+  { name: 'inbox-light', label: 'light theme: catppuccin latte', alt: 'Inbox with folders, message list and key list in the light Catppuccin Latte theme, demo mail.' },
+  { name: 'message-nord', label: 'nord theme', alt: 'An open message in the reader in the Nord theme, with folders and inbox list alongside, demo mail.' },
+];
+---
+
+<div class="shots" data-shots>
+  <div class="shots__tabs" role="tablist" aria-label="screenshots" data-requires-js>
+    {
+      shots.map((s, i) => (
+        <Keycap
+          as="button"
+          k={s.label}
+          size="sm"
+          role="tab"
+          id={`shots-tab-${s.name}`}
+          aria-controls={`shots-panel-${s.name}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? '0' : '-1'}
+        />
+      ))
+    }
+  </div>
+  <div class="shots__panels">
+    {
+      shots.map((s) => (
+        <Panel
+          label={s.label}
+          id={`shots-panel-${s.name}`}
+          role="tabpanel"
+          aria-labelledby={`shots-tab-${s.name}`}
+          class="shots__panel"
+          tabindex="-1"
+          still
+        >
+          <img
+            class="shots__img"
+            src={`/shots/${s.name}-1280.webp`}
+            srcset={`/shots/${s.name}-640.webp 640w, /shots/${s.name}-1280.webp 1280w`}
+            sizes="(min-width: 1264px) 1168px, calc(100vw - 2 * var(--wrap-pad) - 28px)"
+            width="1280"
+            height="800"
+            alt={s.alt}
+            loading="lazy"
+            decoding="async"
+          />
+        </Panel>
+      ))
+    }
+  </div>
+  <p class="shots__note">
+    Rendered by the app's demo mode with fake mail; the title bar is drawn by your window system or by the app when yours draws none.
+  </p>
+</div>
+
+<style>
+  .shots__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .shots__panels {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .shots__panel[hidden] {
+    display: none;
+  }
+  .shots__panel:focus-visible {
+    outline: 2px solid var(--border-hover);
+    outline-offset: 2px;
+  }
+  .shots__img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+  }
+  .shots__note {
+    max-width: var(--measure);
+    margin-top: var(--space-4);
+    color: var(--text-3);
+    font-size: var(--fs-small);
+    line-height: var(--lh-prose);
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-shots]').forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls') ?? ''));
+    if (!tabs.length) return;
+    const select = (i: number, focus = false) => {
+      tabs.forEach((t, j) => {
+        const on = i === j;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        const p = panels[j];
+        if (p) p.hidden = !on;
+      });
+      if (focus) tabs[i]?.focus();
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => select(i));
+      t.addEventListener('keydown', (e) => {
+        let n = -1;
+        if (e.key === 'ArrowRight') n = (i + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') n = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') n = 0;
+        else if (e.key === 'End') n = tabs.length - 1;
+        if (n < 0) return;
+        e.preventDefault();
+        select(n, true);
+      });
+    });
+    select(0);
+  });
+</script>
