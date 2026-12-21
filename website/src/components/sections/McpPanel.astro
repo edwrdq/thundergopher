@@ -1,0 +1,154 @@
+---
+/**
+ * McpPanel: what the MCP server can and cannot do, plus a small diagram.
+ * Facts from docs/mcp.md only. Colours via var(--...); decorative parts are
+ * aria-hidden and the meaning is repeated in text.
+ */
+import Panel from '../shell/Panel.astro';
+
+const CAN = [
+  ['list_accounts', 'lists the accounts the agent may use, by label and address'],
+  ['list_inbox', 'lists the newest messages in INBOX'],
+  ['search', 'searches the text of INBOX messages'],
+  ['read_message', 'reads one INBOX message as plain text'],
+  ['create_draft', 'saves a plain-text draft for you to review'],
+] as const;
+const NEVER = ['send', 'delete', 'move', 'flag'] as const;
+---
+
+<div class="stack mcp-panel">
+  <Panel label="thundergopher-mcp · stdio" id="mcp-tools" still>
+    <div class="mcp-diagram" aria-hidden="true">
+      <span class="mcp-node">agent</span>
+      <span class="mcp-link"><span class="mcp-link-text">read, draft</span></span>
+      <span class="mcp-node mcp-node--main">thundergopher-mcp</span>
+      <span class="mcp-link"><span class="mcp-link-text">draft</span></span>
+      <span class="mcp-node">drafts folder</span>
+    </div>
+    <p class="mcp-nosend" aria-hidden="true"><span class="mcp-cross"></span><span>send: no such tool</span></p>
+    <h3 class="mcp-h">can</h3>
+    <ul class="mcp-list" role="list">
+      {
+        CAN.map(([name, line]) => (
+          <li>
+            <code>{name}</code>
+            <span class="mcp-line">{line}</span>
+          </li>
+        ))
+      }
+    </ul>
+    <h3 class="mcp-h">never <span class="mcp-h-note">(these tools do not exist)</span></h3>
+    <ul class="mcp-list mcp-list--never" role="list">
+      {
+        NEVER.map((n) => (
+          <li>
+            <span class="mcp-never-name">{n} mail</span>
+          </li>
+        ))
+      }
+    </ul>
+  </Panel>
+  <Panel label="off by default" id="mcp-off" still>
+    <p class="mcp-small">
+      It reaches only the accounts you list under <code>mcp</code> in the config (the setup wizard can add one). Drafts
+      can go only to the account's own address plus an allowlist you set, and every draft subject starts with
+      <code>[AI draft]</code>.
+    </p>
+  </Panel>
+</div>
+
+<style>
+  .mcp-diagram {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  .mcp-node {
+    padding: var(--space-1) var(--space-2);
+    border: var(--border-thickness) solid var(--border);
+    color: var(--text-1);
+    font-size: var(--fs-sm);
+  }
+  .mcp-node--main {
+    border-color: var(--border-hover);
+  }
+  .mcp-link {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+  }
+  .mcp-link::after {
+    content: '';
+    display: block;
+    width: 2.5em;
+    height: 0;
+    border-top: var(--border-thickness) solid var(--text-4);
+  }
+  .mcp-nosend {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+  }
+  .mcp-cross {
+    position: relative;
+    width: 2.5em;
+    height: 0;
+    border-top: var(--border-thickness) dashed var(--text-4);
+  }
+  .mcp-cross::before,
+  .mcp-cross::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -0.6em;
+    width: var(--border-thickness);
+    height: 1.2em;
+    background: var(--red);
+    transform: rotate(45deg);
+  }
+  .mcp-cross::after {
+    transform: rotate(-45deg);
+  }
+  .mcp-h {
+    margin-top: var(--space-3);
+    color: var(--label-ink);
+    font-size: var(--fs-small);
+    font-weight: 500;
+  }
+  .mcp-h-note {
+    font-weight: 300;
+    color: var(--text-3);
+  }
+  .mcp-list {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mcp-list li {
+    display: flex;
+    flex-direction: column;
+    padding: var(--row-pad) 0;
+  }
+  .mcp-line {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+  .mcp-list--never li {
+    padding-left: var(--space-3);
+    border-left: calc(var(--border-thickness) * 2) solid var(--red);
+    margin-top: var(--space-1);
+    color: var(--text-2);
+  }
+  .mcp-small {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-prose);
+  }
+</style>

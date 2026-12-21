@@ -1,16 +1,79 @@
 ---
 /**
- * Section #mcp. PHASE 1 PLACEHOLDER, owned by phase 2.
- * Replace the TODO panel with the section content; keep the <Section> props
- * id="mcp" and band. Copy may be refined within the honesty rules
- * (DESIGN.md). Spec: DESIGN.md "Page structure" > #mcp.
+ * Section #mcp (DESIGN.md "#mcp"). Every claim below is from docs/mcp.md
+ * (and the repo's guard test for the SMTP import); keep it that way.
  */
 import Section from '../shell/Section.astro';
 import Panel from '../shell/Panel.astro';
+import McpPanel from './McpPanel.astro';
+
+const DOC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/mcp.md';
 ---
 
 <Section id="mcp" title="Agents can read and draft." sub="Designed never to send." band>
-  <Panel label="mcp" class="todo">
-    <p>TODO phase 2: MCP server, its five tools and its threat model (McpPanel).</p>
-  </Panel>
+  <div class="split">
+    <McpPanel />
+    <div class="stack">
+      <div class="prose">
+        <p>
+          <code>thundergopher-mcp</code> is an optional Model Context Protocol server. A local AI assistant can use it
+          to read your mail and to save drafts for you to review. It talks over stdio only and opens no network
+          listener. It is off by default.
+        </p>
+        <p>
+          Treat mail as untrusted input to the agent: other people write it. The server is designed with several
+          layers, so no single one has to hold:
+        </p>
+      </div>
+      <ul class="mcp-guards prose" role="list">
+        <li><strong>No send tool.</strong> There is nothing for an injected instruction to call, and a test in the repo checks that the server's code imports no SMTP library.</li>
+        <li><strong>Recipient policy.</strong> A draft may go only to the account's own address plus addresses you list. If one recipient is not allowed, nothing is saved.</li>
+        <li><strong>Rate limit.</strong> 30 calls a minute, with a burst of 10.</li>
+        <li><strong>Size limits.</strong> For example at most 20,000 characters of a message are returned and drafts are capped at 64 KiB.</li>
+        <li><strong>Fenced mail.</strong> Each result is wrapped in markers with a fresh random value, and invisible and bidirectional control characters are removed from bodies and headers.</li>
+      </ul>
+      <p class="prose">
+        The recipient policy, the hidden-text handling and the subject prefix have so far been tested only against an
+        in-memory mail server. <strong>No MCP client has been tested with it yet.</strong>
+      </p>
+      <Panel label="what it does NOT protect against" labelAs="h3" id="mcp-not" still>
+        <ul class="mcp-not" role="list">
+          <li>An agent with shell or file access can edit the config to grant itself access, read the keyring, and send mail by other means.</li>
+          <li>Anything the server returns goes to your client's model provider.</li>
+          <li>An injected agent can leak text it read through other tools it has, such as web access, or put it in a draft.</li>
+          <li>Some hidden HTML text is not removed (for example white or tiny text, or text hidden by style sheets).</li>
+          <li>When a message's plain and HTML parts differ, you only get a warning, not a block. Small changes can slip past it.</li>
+          <li>Look-alike characters and look-alike URLs are not detected.</li>
+          <li>A draft to an address on your own list is still possible. Check every draft before you send it.</li>
+        </ul>
+      </Panel>
+      <p class="prose">
+        <a href={`${DOC}#threat-model`}>Read the threat model</a> for the full list.
+      </p>
+    </div>
+  </div>
 </Section>
+
+<style>
+  .mcp-guards,
+  .mcp-not {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mcp-guards li,
+  .mcp-not li {
+    padding: var(--row-pad) 0 var(--row-pad) var(--space-3);
+    border-left: var(--border-thickness) solid var(--border);
+    color: var(--text-2);
+  }
+  .mcp-guards li + li,
+  .mcp-not li + li {
+    margin-top: var(--space-2);
+  }
+  .mcp-not li {
+    border-left-color: var(--red);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-prose);
+  }
+</style>
