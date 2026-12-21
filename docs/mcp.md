@@ -353,8 +353,9 @@ One Proton Bridge account was tested in read-only mode:
 - `create_draft` was refused in read-only mode.
 - Bridge marks one mailbox `\Drafts` in a plain `LIST` response.
 
-Creating a real draft has not been tested. The recipient policy, the
-hidden-text handling and the subject prefix have only been tested against
-an in-memory IMAP server.
+With opencode, `create_draft` made a real draft. The maintainer then
+deleted it, and which mailbox it landed in was not recorded. The recipient
+policy, the hidden-text handling and the subject prefix have only been
+tested against an in-memory IMAP server.
 
 The two-part reading has only been tested against an in-memory IMAP server.
