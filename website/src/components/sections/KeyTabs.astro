@@ -1,0 +1,189 @@
+---
+/**
+ * KeyTabs: key groups as ARIA tabs made of keycap buttons, one panel per group
+ * with a key -> description list. Without JS every panel is visible and the tab
+ * row is hidden. Roving tabindex; Left/Right/Home/End move and activate.
+ * Broadcasts `keytabs:change` (detail.group) on document for KeyStrip.
+ */
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+
+interface Bind {
+  id: string;
+  keys: string;
+  display: string[];
+  desc: string;
+}
+interface Group {
+  id: string;
+  glyph: string;
+  binds: Bind[];
+}
+interface Props {
+  groups: Group[];
+}
+const { groups } = Astro.props;
+
+/** "g g" -> [["g"],["g"]]; "C-d" -> [["ctrl","d"]]: a chord is a list of steps, a combo joins caps with "+". */
+const steps = (keys: string) =>
+  keys.split(' ').map((k) => (k.startsWith('C-') && k.length > 2 ? ['ctrl', k.slice(2)] : [k === 'Escape' ? 'Esc' : k]));
+const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
+---
+
+<div class="keytabs" data-keytabs>
+  <div class="keytabs-list" role="tablist" aria-label="key groups" data-requires-js>
+    {
+      groups.map((g, i) => (
+        <div class="keytabs-item">
+          <Keycap
+            as="button"
+            k={g.glyph}
+            label={spoken(g.id)}
+            role="tab"
+            id={`keytab-${g.id}`}
+            aria-selected={i === 0 ? 'true' : 'false'}
+            aria-controls={`keypanel-${g.id}`}
+            tabindex={i === 0 ? 0 : -1}
+            data-group={g.id}
+          />
+          <span class="keytabs-caption" aria-hidden="true">{g.id}</span>
+        </div>
+      ))
+    }
+  </div>
+  {
+    groups.map((g) => (
+      <Panel
+        label={g.id}
+        labelAs="h3"
+        id={`keypanel-${g.id}`}
+        role="tabpanel"
+        aria-labelledby={`keytab-${g.id}`}
+        class="keytabs-panel"
+        data-panel={g.id}
+        still
+      >
+        <dl class="keytabs-dl">
+          {g.binds.map((b) => (
+            <div class="keytabs-row">
+              <dt class="keytabs-keys">
+                {steps(b.keys).map((step, si) => (
+                  <>
+                    {si > 0 && <span class="keytabs-then" aria-hidden="true"></span>}
+                    <span class="keytabs-step">
+                      {step.map((cap, ci) => (
+                        <>
+                          {ci > 0 && <span class="keytabs-plus" aria-hidden="true">+</span>}
+                          <Keycap size="sm" k={cap} />
+                        </>
+                      ))}
+                    </span>
+                  </>
+                ))}
+              </dt>
+              <dd class="keytabs-desc">{b.desc}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+    ))
+  }
+</div>
+
+<style>
+  .keytabs-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-3);
+  }
+  .keytabs-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .keytabs-caption {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .keytabs-panel[hidden] {
+    display: none;
+  }
+  .keytabs-panel + .keytabs-panel {
+    margin-top: var(--space-4);
+  }
+  .keytabs-dl {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .keytabs-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
+    align-items: center;
+  }
+  @media (min-width: 560px) {
+    .keytabs-row {
+      grid-template-columns: 11em minmax(0, 1fr);
+    }
+  }
+  .keytabs-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .keytabs-step {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .keytabs-plus {
+    color: var(--text-3);
+  }
+  /* a chord ("g g"): a small gap between the steps, drawn in CSS */
+  .keytabs-then {
+    width: var(--space-2);
+  }
+  .keytabs-desc {
+    color: var(--text-2);
+    line-height: var(--lh-prose);
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-keytabs]');
+  if (root) {
+    const tabs = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const panels = Array.from(root.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+
+    const select = (tab: HTMLElement, focus: boolean): void => {
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+      }
+      for (const p of panels) p.hidden = p.dataset.panel !== tab.dataset.group;
+      if (focus) tab.focus();
+      document.dispatchEvent(new CustomEvent('keytabs:change', { detail: { group: tab.dataset.group } }));
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(tab, false));
+      tab.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        let next = -1;
+        if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = tabs.length - 1;
+        if (next < 0) return;
+        e.preventDefault();
+        select(tabs[next]!, true);
+      });
+    });
+
+    if (tabs[0]) select(tabs[0], false);
+  }
+</script>

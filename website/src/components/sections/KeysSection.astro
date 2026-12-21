@@ -1,16 +1,65 @@
 ---
 /**
- * Section #keys. PHASE 1 PLACEHOLDER, owned by phase 2.
- * Replace the TODO panel with the section content; keep the <Section> props
- * id="keys". Copy may be refined within the honesty rules
- * (DESIGN.md). Spec: DESIGN.md "Page structure" > #keys.
+ * Section #keys (DESIGN.md "#keys"). Every key and description comes from
+ * src/data/keymap.generated.json (generated from native/screens/keymap.go by
+ * design/tools/build_keymap.py). Only the grouping lives here. A group entry
+ * that is not in the JSON throws, so a renamed key breaks the build instead of
+ * lying; a JSON key that is in no group lands in the "other" group.
  */
 import Section from '../shell/Section.astro';
-import Panel from '../shell/Panel.astro';
+import KeyTabs from './KeyTabs.astro';
+import KeyStrip from './KeyStrip.astro';
+import ValueCards from './ValueCards.astro';
+import keymap from '../../data/keymap.generated.json';
+
+interface Bind {
+  id: string;
+  keys: string;
+  display: string[];
+  action: string;
+  desc: string;
+  native: boolean;
+}
+
+// ids are the JSON `id`s: the bind's keys, with "#2" for a repeated key
+// string ("C-s" is bound twice: setup wizard first, compose second).
+const SPEC = [
+  { id: 'move', glyph: 'j', ids: ['j', 'k', 'g g', 'G', 'C-d', 'C-u'] },
+  { id: 'read', glyph: 'Enter', ids: ['Enter', 'o', 'b', 'i', 'n', 'N', 'S'] },
+  { id: 'act', glyph: 'u', ids: ['u', 's', 'e', 'd', 'm', 'v', 't', 'A', 'y'] },
+  { id: 'write', glyph: 'c', ids: ['c', 'r', 'R', 'F', 'E', 'C-s#2'] },
+  { id: 'go', glyph: 'g', ids: ['g t', 'g T', 'g s', 'g n', 'g p', 'g i', '/', '?'] },
+] as const;
+
+const all = keymap as Bind[];
+const byId = new Map(all.map((b) => [b.id, b]));
+const used = new Set<string>();
+
+const groups = SPEC.map((g) => ({
+  id: g.id as string,
+  glyph: g.glyph as string,
+  binds: g.ids.map((id) => {
+    const b = byId.get(id);
+    if (!b) throw new Error(`KeysSection: key "${id}" (group ${g.id}) is not in keymap.generated.json`);
+    used.add(id);
+    return b;
+  }),
+}));
+
+const rest = all.filter((b) => !used.has(b.id));
+if (rest.length) groups.push({ id: 'other', glyph: '~', binds: rest });
 ---
 
 <Section id="keys" title="Driven from the keyboard." sub="No key sends mail.">
-  <Panel label="keys" class="todo">
-    <p>TODO phase 2: keycap tabs and keyboard values (KeyTabs, ValueCards).</p>
-  </Panel>
+  <div class="stack keys-body">
+    <KeyTabs groups={groups} />
+    <KeyStrip groups={groups} />
+    <ValueCards />
+  </div>
 </Section>
+
+<style>
+  .keys-body {
+    --gap: var(--space-4);
+  }
+</style>
