@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build thundergopher from source and install it. Linux only.
+# Install thundergopher. Linux is the supported platform; macOS is experimental
+# and untested (see below). Windows has its own script, install.ps1.
 #
 # One line, no checkout needed:
 #   curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash
@@ -17,9 +18,13 @@
 # It installs bin/thundergopher, bin/thundergopher-mcp, a desktop entry and the
 # licence files. It never touches your config or keyring.
 #
-# Piped from curl on x86_64 it first tries the prebuilt tarball from the latest
-# GitHub release (no Go or compiler needed) and checks its sha256. If there is
-# none, or it will not run here, it builds from source (a minute or two).
+# Piped from curl it first tries the prebuilt tarball for your machine
+# (linux x86_64, macOS arm64 or x86_64) from the latest GitHub release (no Go or
+# compiler needed) and checks its sha256. If there is none, or it will not run
+# here, it builds from source (a minute or two).
+# macOS: nobody has run this there yet. Building needs Go and the Xcode command
+# line tools (xcode-select --install). The app opens links and HTML with
+# xdg-open, which macOS lacks, so those keys do not work there yet.
 # Run from a checkout it always builds that checkout.
 #   THUNDERGOPHER_FROM_SOURCE=1   skip the prebuilt tarball
 # Everything is inside main(), which runs only on the last line, so a download
@@ -28,11 +33,26 @@ set -euo pipefail
 
 SELF="${BASH_SOURCE[0]:-}" # empty when piped from curl
 RELEASE_URL="${THUNDERGOPHER_RELEASE_URL:-https://github.com/edwrdq/thundergopher/releases/latest/download}"
-ASSET="thundergopher-linux-x86_64.tar.gz"
+OS="$(uname -s)"
+case "$OS-$(uname -m)" in
+Linux-x86_64) ASSET="thundergopher-linux-x86_64.tar.gz" ;;
+Darwin-arm64) ASSET="thundergopher-darwin-arm64.tar.gz" ;;
+Darwin-x86_64) ASSET="thundergopher-darwin-x86_64.tar.gz" ;;
+*) ASSET="" ;;
+esac
 REPO="${THUNDERGOPHER_REPO:-https://github.com/edwrdq/thundergopher.git}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# inst MODE SRC DST: like install -Dm (macOS install has no -D).
+inst() { mkdir -p "$(dirname "$3")" && install -m "$1" "$2" "$3"; }
+
+# sha_check FILE.sha256: verify, inside the file's own directory.
+sha_check() {
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum --quiet -c "$1"
+	else shasum -a 256 -c "$1" >/dev/null; fi
+}
 
 # ask "question": yes/no on the terminal, even when the script comes from a pipe.
 ask() {
@@ -62,6 +82,13 @@ missing_headers() {
 
 # ensure_deps checks tools and headers. On Arch it offers to install them.
 ensure_deps() {
+	if [[ "$OS" == "Darwin" ]]; then
+		local m
+		m="$(missing_tools git go)"
+		[[ -z "$m" ]] || die "missing: $(tr '\n' ' ' <<<"$m"). Install Go (https://go.dev/dl) and git, then run this again."
+		xcode-select -p >/dev/null 2>&1 || die "the Xcode command line tools are needed: run xcode-select --install, then this again."
+		return 0
+	fi
 	local tools headers
 	tools="$(missing_tools git go gcc pkg-config)"
 	headers="$(missing_headers)"
@@ -94,9 +121,9 @@ newest_tag() {
 # when it cannot, and the caller then builds from source.
 try_release() {
 	local dir="$1" bin="$2" apps="$3" lic="$4"
-	[[ "$(uname -m)" == "x86_64" ]] || { say "No prebuilt binary for $(uname -m); building from source."; return 1; }
+	[[ -n "$ASSET" ]] || { say "No prebuilt binary for $OS $(uname -m); building from source."; return 1; }
 	command -v curl >/dev/null 2>&1 || { say "curl not found; building from source."; return 1; }
-	command -v sha256sum >/dev/null 2>&1 || { say "sha256sum not found; building from source."; return 1; }
+	command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || { say "no sha256 tool found; building from source."; return 1; }
 
 	say "Downloading the latest release ..."
 	curl -fsSL -o "$dir/$ASSET" "$RELEASE_URL/$ASSET" 2>/dev/null \
@@ -104,28 +131,28 @@ try_release() {
 		|| { say "No prebuilt release found; building from source."; return 1; }
 	# The checksum comes from the same place as the file: it catches a damaged
 	# download, not a compromised release.
-	( cd "$dir" && sha256sum --quiet -c "$ASSET.sha256" ) 2>/dev/null \
+	( cd "$dir" && sha_check "$ASSET.sha256" ) 2>/dev/null \
 		|| { say "Checksum did not match; building from source."; return 1; }
 
 	mkdir "$dir/rel" && tar -xzf "$dir/$ASSET" -C "$dir/rel" --no-same-owner \
 		|| { say "Could not unpack the release; building from source."; return 1; }
 	local f
-	for f in bin/thundergopher bin/thundergopher-mcp thundergopher.desktop LICENSE THIRD_PARTY_LICENSES; do
+	for f in bin/thundergopher bin/thundergopher-mcp LICENSE THIRD_PARTY_LICENSES; do
 		[[ -f "$dir/rel/$f" ]] || { say "Release tarball is missing $f; building from source."; return 1; }
 	done
 	# A prebuilt binary needs the system libraries it was linked against.
-	if command -v ldd >/dev/null 2>&1 && ldd "$dir/rel/bin/thundergopher" 2>&1 | grep -q "not found"; then
+	if [[ "$OS" == "Linux" ]] && command -v ldd >/dev/null 2>&1 && ldd "$dir/rel/bin/thundergopher" 2>&1 | grep -q "not found"; then
 		say "The prebuilt binary needs libraries this system lacks:"
 		ldd "$dir/rel/bin/thundergopher" 2>&1 | grep "not found" | sed 's/^/  /'
 		say "Building from source instead."
 		return 1
 	fi
 	chmod +x "$dir/rel/bin/thundergopher" "$dir/rel/bin/thundergopher-mcp"
-	install -Dm755 "$dir/rel/bin/thundergopher" "$bin/thundergopher"
-	install -Dm755 "$dir/rel/bin/thundergopher-mcp" "$bin/thundergopher-mcp"
-	install -Dm644 "$dir/rel/thundergopher.desktop" "$apps/thundergopher.desktop"
-	install -Dm644 "$dir/rel/LICENSE" "$lic/LICENSE"
-	install -Dm644 "$dir/rel/THIRD_PARTY_LICENSES" "$lic/THIRD_PARTY_LICENSES"
+	inst 755 "$dir/rel/bin/thundergopher" "$bin/thundergopher"
+	inst 755 "$dir/rel/bin/thundergopher-mcp" "$bin/thundergopher-mcp"
+	[[ "$OS" != "Linux" ]] || inst 644 "$dir/rel/thundergopher.desktop" "$apps/thundergopher.desktop"
+	inst 644 "$dir/rel/LICENSE" "$lic/LICENSE"
+	inst 644 "$dir/rel/THIRD_PARTY_LICENSES" "$lic/THIRD_PARTY_LICENSES"
 	return 0
 }
 
@@ -160,7 +187,7 @@ main() {
 		say "usage: install.sh [uninstall]" >&2
 		return 2
 	fi
-	[[ "$(uname -s)" == "Linux" ]] || die "Linux only."
+	[[ "$OS" == "Linux" || "$OS" == "Darwin" ]] || die "Linux and macOS only here; on Windows use install.ps1."
 	[[ "$EUID" -ne 0 || "$PREFIX" != "$HOME/.local" ]] || say "Note: running as root installs into $PREFIX."
 
 	local tmp src here=""
@@ -206,11 +233,11 @@ main() {
 	  go build -tags novulkan -trimpath -o "$tmp/thundergopher" ./cmd/thundergopher
 	  go build -trimpath -o "$tmp/thundergopher-mcp" ./cmd/thundergopher-mcp )
 
-	install -Dm755 "$tmp/thundergopher" "$bin/thundergopher"
-	install -Dm755 "$tmp/thundergopher-mcp" "$bin/thundergopher-mcp"
-	install -Dm644 "$src/packaging/aur/thundergopher.desktop" "$apps/thundergopher.desktop"
-	install -Dm644 "$src/LICENSE" "$lic/LICENSE"
-	install -Dm644 "$src/THIRD_PARTY_LICENSES" "$lic/THIRD_PARTY_LICENSES"
+	inst 755 "$tmp/thundergopher" "$bin/thundergopher"
+	inst 755 "$tmp/thundergopher-mcp" "$bin/thundergopher-mcp"
+	[[ "$OS" != "Linux" ]] || inst 644 "$src/packaging/aur/thundergopher.desktop" "$apps/thundergopher.desktop"
+	inst 644 "$src/LICENSE" "$lic/LICENSE"
+	inst 644 "$src/THIRD_PARTY_LICENSES" "$lic/THIRD_PARTY_LICENSES"
 
 	report "$PREFIX" "$bin"
 }
