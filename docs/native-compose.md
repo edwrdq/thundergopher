@@ -122,7 +122,7 @@ Confirm flow, as in `Compose.tsx`:
 The brief said Gio cannot veto it. In v0.10.3 it can: `app.ClosingEvent` is
 delivered on the window event loop and `Abort()` keeps the window open
 (`app/system.go`, `os_wayland.go` `requestClose`, `os_x11.go` WM_DELETE_WINDOW).
-`cmd/thundergopher-native/main.go` handles it: with a dirty draft or a send in
+`cmd/thundergopher/main.go` handles it: with a dirty draft or a send in
 flight it calls `Abort()`; "discard" then closes the window with
 `Perform(system.ActionClose)`. Logic is **auto** (`CloseRequested`); the real
 close button is **human** (not tried here). `DestroyEvent` itself cannot be
@@ -202,7 +202,7 @@ a headless context (layout and event handling, no GPU painting).
 
 ## Renders
 
-Headless, demo mode, `thundergopher-native -demo -png out.png -screen <scene>`
+Headless, demo mode, `thundergopher -demo -png out.png -screen <scene>`
 with scenes `compose`, `compose-suggest`, `compose-confirm`, `compose-reply`,
 `compose-discard`, `compose-unicode`.
 

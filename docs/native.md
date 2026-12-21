@@ -27,7 +27,7 @@ at about 345 MB PSS.
 | `native/fonts/` | Embedded OFL monospace font. |
 | `native/ui/` | Widgets: Panel, StatusLine, Keycap, Row, Picker, Input, List. |
 | `native/screens/` | Inbox, message, search, settings. |
-| `cmd/thundergopher-native/` | The app. |
+| `cmd/thundergopher/` | The app. |
 | `cmd/native-gallery/` | Widget gallery. |
 | `cmd/native-blank/` | Phase 0 baseline: one empty Gio window. |
 
@@ -50,7 +50,7 @@ go vet   -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
 go test  -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
 ```
 
-Or `task native:check`; `task native:build` writes `bin/thundergopher-native`
+Or `task native:check`; `task native:build` writes `bin/thundergopher`
 and `bin/native-gallery`. Never `./...` (it would pull in frontend tooling).
 
 ## Setup wizard (first run and "add account")
@@ -538,7 +538,7 @@ Medians of 2-3 runs.
 
 ## Full app (phase 3, demo mode)
 
-`thundergopher-native -demo`: all screens, embedded DM Mono, 3 fake accounts
+`thundergopher -demo`: all screens, embedded DM Mono, 3 fake accounts
 and 40 fake mails loaded, inbox shown. Stripped binary 13.5 MB
 (`-tags novulkan`). Idle 8 s on Wayland, 3 runs each, measured.
 

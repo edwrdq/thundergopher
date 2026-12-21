@@ -1,7 +1,7 @@
 # Native app: manual test checklist
 
 A checklist for a person to run by hand in a real window. It covers the
-Gio app in `cmd/thundergopher-native`. Automated tests cannot see a real
+Gio app in `cmd/thundergopher`. Automated tests cannot see a real
 window, a real clipboard, a real input method or a real display, so most of
 these steps need a person.
 
@@ -17,7 +17,7 @@ Each item is marked with one of two labels:
 1. Build the app from the repo root:
 
    ```
-   go build -tags novulkan ./cmd/thundergopher-native
+   go build -tags novulkan ./cmd/thundergopher
    ```
 
    The `novulkan` tag is required. See `docs/native.md`.
@@ -25,7 +25,7 @@ Each item is marked with one of two labels:
 2. Start in demo mode for safe testing:
 
    ```
-   ./thundergopher-native -demo
+   ./thundergopher -demo
    ```
 
    Demo mode has 3 fake accounts and 40 fake mails. Sending in demo mode
@@ -456,7 +456,7 @@ image.
   is gone. Marker: **not verifiable automatically** (a real window close).
   `TestPageCleanup` in `native/screens/htmlview_test.go` covers the cleanup
   logic.
-- [ ] Start the app and press `b`. Find its pid (`pgrep -f thundergopher-native`)
+- [ ] Start the app and press `b`. Find its pid (`pgrep -f thundergopher`)
   and run `kill <pid>` (SIGTERM). Expected: the process exits and its page file
   is gone. Marker: **has automated test (check feel only)**:
   `TestPageRemovedOnSignal` in `native/screens/htmlview_signal_test.go`.
@@ -726,7 +726,7 @@ They were not run for this checklist.
   `TestComposeEntryKeepsADirtyDraft`
 - `native/fonts/mapped_fault_test.go`: `TestReplacingByRenameKeepsTheMapping`, `TestOverwritingInPlaceChangesMappedBytes`,
   `TestTruncatingAMappedFont`
-- `cmd/thundergopher-native/memdrive_test.go`: `TestDriveReportsNoFrame`
+- `cmd/thundergopher/memdrive_test.go`: `TestDriveReportsNoFrame`
 - `native/screens/selectkeys_test.go`: `TestShiftArrowsByClusterAndWord`, `TestShiftUpDownKeepsTheColumn`,
   `TestHomeEnd`, `TestHomeEndOnWrappedLines`, `TestShiftKeysCrossChunks`, `TestShiftKeysNeedBodyFocus`
 

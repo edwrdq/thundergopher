@@ -1,6 +1,6 @@
 # Native app: memory breakdown
 
-Where the memory of one `thundergopher-native` process goes. Measured
+Where the memory of one `thundergopher` process goes. Measured
 2026-12-19 at commit 1d0ad76 plus measurement hooks in the `memdrive` build.
 MB means 1,000,000 bytes (smaps kB x 1000). Every figure is the median of 3
 runs, range in brackets where it matters.
@@ -289,5 +289,5 @@ samples the heap more finely. Thread arenas of the C allocator are inside the
 Build with `-tags novulkan,memdrive` and set `THUNDERGOPHER_MEMDRIVE=<file>`.
 The options used here are `THUNDERGOPHER_MEMDRIVE_PAUSE`, `_PROF`,
 `_FULLSCREEN` and `_LIST`, described in
-`cmd/thundergopher-native/memdrive.go`. The scripts that read smaps and build
+`cmd/thundergopher/memdrive.go`. The scripts that read smaps and build
 these tables were run from a temporary directory and are not in the repo.

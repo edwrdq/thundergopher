@@ -737,7 +737,7 @@ func TestNoSendPath(t *testing.T) {
 		"smtp" + ".SendMail",
 		"net/" + "smtp",
 	}
-	for _, dir := range []string{".", "../ui", "../../cmd/thundergopher-native"} {
+	for _, dir := range []string{".", "../ui", "../../cmd/thundergopher"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(files) == 0 {
 			t.Fatalf("no sources in %s: %v", dir, err)

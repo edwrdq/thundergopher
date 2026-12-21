@@ -2,7 +2,7 @@
 
 package screens
 
-// Exports for the memory measurement driver (cmd/thundergopher-native,
+// Exports for the memory measurement driver (cmd/thundergopher,
 // -tags memdrive). Read-only by construction: they open, scroll and close
 // messages and report counts. No message content leaves this file.
 

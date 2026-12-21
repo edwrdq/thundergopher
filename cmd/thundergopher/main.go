@@ -1,8 +1,8 @@
-// Command thundergopher-native is the native (Gio) thundergopher UI.
+// Command thundergopher is the native (Gio) thundergopher UI.
 //
-//	thundergopher-native                       real accounts (config + keyring)
-//	thundergopher-native -demo                 fake accounts and mail, nothing real is touched
-//	thundergopher-native -demo -png out.png [-size 1280x800] [-theme name] [-screen inbox]
+//	thundergopher                       real accounts (config + keyring)
+//	thundergopher -demo                 fake accounts and mail, nothing real is touched
+//	thundergopher -demo -png out.png [-size 1280x800] [-theme name] [-screen inbox]
 //
 // -screen is one of the screens.Scenes, or "all" to write one PNG per scene
 // (out-<scene>.png). -png needs -demo: a headless render never reads the real
