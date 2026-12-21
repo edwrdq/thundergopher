@@ -1,0 +1,89 @@
+---
+/**
+ * Base layout: <head>, theme pre-paint, skip link, header, main, footer,
+ * status line. Every page uses it. Exactly one <h1> must come from the page.
+ */
+import '../styles/themes.css';
+import '../styles/global.css';
+import '../styles/components.css';
+import SkipLink from '../components/shell/SkipLink.astro';
+import Nav from '../components/shell/Nav.astro';
+import Footer from '../components/shell/Footer.astro';
+import StatusLine from '../components/shell/StatusLine.astro';
+import { SITE } from '../data/site';
+
+interface Props {
+  /** page title; the site name is appended unless it is the home page */
+  title?: string;
+  description?: string;
+  /** absolute or root-relative OG image path, 1200x630 */
+  ogImage?: string;
+  ogImageAlt?: string;
+  noindex?: boolean;
+}
+
+const {
+  title,
+  description = SITE.description,
+  ogImage = '/og.png',
+  ogImageAlt = `${SITE.name}: ${SITE.tagline}`,
+  noindex = false,
+} = Astro.props;
+
+const fullTitle = title ? `${title} · ${SITE.name}` : `${SITE.name}: ${SITE.tagline}`;
+const canonical = new URL(Astro.url.pathname, Astro.site ?? SITE.url).href;
+const ogImageUrl = new URL(ogImage, Astro.site ?? SITE.url).href;
+---
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Theme pre-paint: runs before any CSS so there is no flash. Same key and
+         fallback as src/scripts/theme.ts. -->
+    <script is:inline>
+      (function () {
+        var d = document.documentElement, t = null;
+        d.classList.remove('no-js');
+        try { t = localStorage.getItem('tg-theme'); } catch (e) {}
+        if (!t || !/^[a-z0-9-]+$/.test(t)) {
+          t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches
+            ? 'gruvbox-light' : 'gruvbox-dark';
+        }
+        d.setAttribute('data-theme', t);
+      })();
+    </script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/DMMono-Light.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
+  </head>
+  <body>
+    <SkipLink />
+    <Nav />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
+    <StatusLine />
+  </body>
+</html>

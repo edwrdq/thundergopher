@@ -1,0 +1,113 @@
+/*
+ * components.css: styles of the shared shell components, global so the
+ * class names work on raw markup too (e.g. inside the hero mock or a
+ * <details> menu). Contracts: website/DESIGN.md "Components".
+ */
+
+/* ---- Panel ---- */
+.panel {
+  --_bc: var(--border);
+  --_lc: var(--label-ink);
+  position: relative;
+  min-width: 0;
+  background: var(--panel-bg, var(--bg-4));
+  border: var(--border-thickness) solid var(--_bc);
+  padding: var(--panel-pad);
+  color: var(--text-2);
+  transition: border-color var(--border-hover-transition);
+}
+.panel--labeled {
+  /* room under the label: half the label's line box sits inside */
+  padding-top: calc(var(--panel-pad) + 0.15em);
+  margin-top: 0.5em;
+}
+.panel--flush {
+  padding: 0;
+}
+.panel--flush.panel--labeled {
+  padding-top: 0.6em;
+}
+.panel:not(.panel--still):hover,
+.panel:not(.panel--still):focus-within,
+.panel--active {
+  --_bc: var(--border-hover);
+  --_lc: var(--border-hover);
+}
+.panel__label {
+  position: absolute;
+  top: calc(var(--border-thickness) / -2);
+  left: var(--label-inset);
+  max-width: calc(100% - 2 * var(--label-inset));
+  transform: translateY(-50%);
+  padding: 0 var(--label-pad);
+  background: var(--panel-bg, var(--bg-4));
+  color: var(--_lc);
+  font-size: 1em;
+  font-weight: var(--label-font-weight);
+  line-height: 1.2; /* not 1: overflow:hidden would clip descenders */
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--border-hover-transition);
+}
+
+/* ---- Keycap ---- */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2em;
+  height: 2em;
+  padding: 0 0.5em;
+  border: var(--border-thickness) solid var(--border);
+  border-bottom-width: calc(var(--border-thickness) * 2.5);
+  border-radius: var(--radius-key);
+  background: var(--bg-4);
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 1em;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  text-decoration: none;
+  transition:
+    border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.keycap--sm {
+  font-size: var(--fs-sm);
+}
+.keycap--lg {
+  font-size: 1.25em;
+  min-width: 2.4em;
+  height: 2.4em;
+}
+button.keycap:hover {
+  border-color: var(--border-hover);
+  background: var(--hover);
+}
+.keycap.is-pressed,
+.keycap[aria-selected='true'],
+.keycap[aria-pressed='true'] {
+  border-color: var(--border-hover);
+  border-bottom-width: var(--border-thickness);
+  background: var(--active);
+  transform: translateY(calc(var(--border-thickness) * 1.5));
+}
+
+/* ---- Wordmark ---- */
+.wordmark {
+  display: block;
+  width: auto;
+  height: 1em;
+  overflow: visible;
+}
+.wordmark__word {
+  fill: currentColor;
+}
+.wordmark__bolt {
+  fill: var(--accent);
+}

@@ -1,0 +1,98 @@
+/*
+ * themes.css: colour tokens, one block per theme.
+ *
+ * PHASE 2 REPLACES THE CONTENTS OF THIS FILE with output generated from all
+ * 22 files in native/theme/themes/*.json. Keep the selector scheme exactly:
+ *
+ *   :root, [data-theme="gruvbox-dark"]   default theme (dark)
+ *   [data-theme="<theme-file-name>"]     every theme, file name without .json
+ *   @media (prefers-color-scheme: light) { :root:not([data-theme]) { ... } }
+ *                                         gruvbox-light values, used only when
+ *                                         no script ran (the pre-paint script
+ *                                         in Base.astro always sets data-theme)
+ *
+ * Each block sets exactly the app's colour tokens (same names as the JSON
+ * "tokens" keys, prefixed with --) plus `color-scheme: dark|light`, taken
+ * from the theme's kind (the list in README "Themes"). Layout tokens (--gap,
+ * --panel-pad, ...) are NOT here: they live in global.css and are the same
+ * for every theme. Resolve "base" inheritance before emitting.
+ * Values below are copied from gruvbox-dark.json and gruvbox-light.json.
+ */
+
+:root,
+[data-theme="gruvbox-dark"] {
+  color-scheme: dark;
+  --text-1: #FBF1C7;
+  --text-2: #EBDBB2;
+  --text-3: #DDC7A1;
+  --text-4: #928374;
+  --text-5: #7C6F64;
+  --bg-3: #5A524C;
+  --bg-4: #32302F;
+  --hover: #3C3836;
+  --active: #45403D;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --border: #928374;
+  --border-hover: #DDC7A1;
+  --label-color: #928374;
+  --accent: #D8A657;
+  --red: #ea6962;
+  --acct-1: #EA6962;
+  --acct-2: #A9B665;
+  --acct-3: #D8A657;
+  --acct-4: #7DAEA3;
+  --acct-5: #D3869B;
+  --acct-6: #89B482;
+}
+
+[data-theme="gruvbox-light"] {
+  color-scheme: light;
+  --text-1: #3C3836;
+  --text-2: #4F3829;
+  --text-3: #654735;
+  --text-4: #7C6F64;
+  --text-5: #A89984;
+  --bg-3: #DBCBA1;
+  --bg-4: #FBF1C7;
+  --hover: #F4E8BE;
+  --active: #EADBB1;
+  --backdrop: rgba(60, 56, 54, 0.35);
+  --border: #A89984;
+  --border-hover: #654735;
+  --label-color: #7C6F64;
+  --accent: #B47109;
+  --red: #C14A4A;
+  --acct-1: #C14A4A;
+  --acct-2: #6C782E;
+  --acct-3: #B47109;
+  --acct-4: #45707A;
+  --acct-5: #945E80;
+  --acct-6: #4C7A5D;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --text-1: #3C3836;
+    --text-2: #4F3829;
+    --text-3: #654735;
+    --text-4: #7C6F64;
+    --text-5: #A89984;
+    --bg-3: #DBCBA1;
+    --bg-4: #FBF1C7;
+    --hover: #F4E8BE;
+    --active: #EADBB1;
+    --backdrop: rgba(60, 56, 54, 0.35);
+    --border: #A89984;
+    --border-hover: #654735;
+    --label-color: #7C6F64;
+    --accent: #B47109;
+    --red: #C14A4A;
+    --acct-1: #C14A4A;
+    --acct-2: #6C782E;
+    --acct-3: #B47109;
+    --acct-4: #45707A;
+    --acct-5: #945E80;
+    --acct-6: #4C7A5D;
+  }
+}
