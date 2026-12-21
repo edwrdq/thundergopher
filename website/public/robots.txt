@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://thundergopher.edwrdq.com/sitemap-index.xml
