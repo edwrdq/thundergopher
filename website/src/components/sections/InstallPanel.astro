@@ -55,15 +55,15 @@ const tabs = [
     <div class="install-pane" role="tabpanel" id="install-pane-script" aria-labelledby="install-tab-script">
       <h3 class="install-h">install.sh</h3>
       <div class="install-code">
-        <pre tabindex="0"><code><span aria-hidden="true">$ </span>git clone https://github.com/edwrdq/thundergopher.git
-<span aria-hidden="true">$ </span>cd thundergopher
-<span aria-hidden="true">$ </span>./install.sh</code></pre>
+        <pre tabindex="0"><code><span aria-hidden="true">$ </span>curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash</code></pre>
         <CopyButton />
       </div>
       <p class="install-note">
-        It checks the tools and headers, builds, and installs to <code>~/.local</code>. For a system-wide
-        install use <code>PREFIX=/usr/local sudo ./install.sh</code>. To remove it, run
-        <code>./install.sh uninstall</code>.
+        It fetches the newest tagged release, builds it on your machine (there are no prebuilt binaries),
+        and installs to <code>~/.local</code>. On Arch it offers to install the build tools with pacman; elsewhere
+        it lists what is missing. Read the script first if you like. In a checkout, run <code>./install.sh</code>
+        (system-wide: <code>PREFIX=/usr/local sudo ./install.sh</code>). To remove it, add
+        <code>-s -- uninstall</code> after <code>bash</code>, or run <code>./install.sh uninstall</code>.
       </p>
     </div>
 
