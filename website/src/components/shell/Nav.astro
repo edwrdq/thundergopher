@@ -1,0 +1,201 @@
+---
+/**
+ * Nav: sticky site header. Wordmark (home link), section links, theme
+ * toggle, source link. >= 1024px the links are inline; below, they sit in a
+ * <details> menu that works without JavaScript.
+ *
+ * Hooks for scripts: links carry [data-nav-link="<section id>"]; the status
+ * line script sets aria-current="true" on the link of the section in view.
+ */
+import Wordmark from './Wordmark.astro';
+import ThemeToggle from './ThemeToggle.astro';
+import { SECTIONS, SITE } from '../../data/site';
+
+const links = SECTIONS.filter((s) => s.id !== 'top');
+// On other pages (404) the anchors must point at the home page.
+const base = Astro.url.pathname === '/' ? '' : '/';
+---
+
+<header class="site-header">
+  <div class="wrap site-header__bar">
+    <a class="site-header__brand" href={`${base}#top`} aria-label="thundergopher, home">
+      <Wordmark decorative />
+    </a>
+
+    <nav class="site-nav site-nav--inline" aria-label="Sections">
+      <ul role="list">
+        {links.map((s) => <li><a href={`${base}#${s.id}`} data-nav-link={s.id}>{s.nav}</a></li>)}
+      </ul>
+    </nav>
+
+    <div class="site-header__tools">
+      <ThemeToggle />
+      <a class="site-header__src" href={SITE.repo} rel="noopener">source</a>
+      <details class="site-menu">
+        <summary>menu</summary>
+        <nav class="site-menu__panel panel panel--still panel--labeled" aria-label="Sections (menu)">
+          <span class="panel__label" aria-hidden="true">sections</span>
+          <ul role="list">
+            {links.map((s) => <li><a href={`${base}#${s.id}`} data-nav-link={s.id}>{s.nav}</a></li>)}
+            <li><a href={SITE.repo} rel="noopener">source on github</a></li>
+          </ul>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  // Close the menu after a link is chosen, and on Escape.
+  const menu = document.querySelector<HTMLDetailsElement>('.site-menu');
+  if (menu) {
+    menu.addEventListener('click', (e) => {
+      if ((e.target as Element).closest('a')) menu.open = false;
+    });
+    menu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menu.open) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+    });
+  }
+</script>
+
+<style is:global>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg-3);
+    border-bottom: var(--border-thickness) solid var(--border);
+  }
+  .site-header__bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 56px;
+  }
+  .site-header__brand {
+    display: inline-flex;
+    padding-block: var(--space-2);
+    color: var(--text-1);
+    text-decoration: none;
+  }
+  .site-header__brand .wordmark {
+    height: 20px;
+  }
+  .site-nav {
+    font-size: var(--fs-small);
+  }
+  .site-nav ul {
+    display: flex;
+    gap: 2px;
+  }
+  .site-nav a,
+  .site-menu a {
+    display: block;
+    padding: 0.5em 0.6em;
+    border-left: var(--border-thickness) solid transparent;
+    color: var(--text-2);
+    font-weight: 400;
+    text-decoration: none;
+    transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+      background-color var(--dur) var(--ease);
+  }
+  .site-nav a:hover,
+  .site-menu a:hover {
+    color: var(--text-1);
+    background: var(--hover);
+  }
+  .site-nav a[aria-current='true'],
+  .site-menu a[aria-current='true'] {
+    color: var(--text-1);
+    border-left-color: var(--accent);
+    background: var(--active);
+  }
+  .site-header__tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+  }
+  .site-header__src {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 0.7em;
+    border: var(--border-thickness) solid var(--border);
+    color: var(--text-1);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    text-decoration: none;
+  }
+  .site-header__src:hover {
+    border-color: var(--border-hover);
+  }
+
+  /* menu (below 1024px) */
+  .site-menu {
+    position: relative;
+  }
+  .site-menu > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 0.7em;
+    border: var(--border-thickness) solid var(--border);
+    background: var(--bg-4);
+    color: var(--text-1);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    list-style: none;
+    cursor: pointer;
+  }
+  .site-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+  .site-menu[open] > summary {
+    border-color: var(--border-hover);
+    background: var(--active);
+  }
+  .site-menu__panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--space-3));
+    min-width: 14rem;
+    font-size: var(--fs-small);
+  }
+
+  .site-nav--inline {
+    display: none;
+  }
+  @media (min-width: 1024px) {
+    .site-nav--inline {
+      display: block;
+    }
+    .site-menu {
+      display: none;
+    }
+  }
+  @media (max-width: 719.98px) {
+    .site-header__src {
+      display: none;
+    }
+  }
+  @media (max-width: 559.98px) {
+    .site-header__bar {
+      gap: var(--space-2);
+    }
+    .site-header__brand .wordmark {
+      height: 17px;
+    }
+    .theme-toggle__text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+  }
+</style>

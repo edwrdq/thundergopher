@@ -1,0 +1,38 @@
+---
+/**
+ * Keycap: one key, drawn like a physical keycap (thicker bottom edge).
+ *
+ * Contract (DESIGN.md "Keycap"):
+ *   props  k (the key text, e.g. "j", "Enter", "C-s", "g g"), label? (spoken
+ *          name when the glyph is unclear, e.g. "question mark"), size?
+ *          ('sm' | 'md' | 'lg'), as? ('kbd' | 'button' | 'span'), pressed?,
+ *          class?, ...attrs (passed to the element: id, aria-*, data-*,
+ *          role, type...)
+ *   class  .keycap .keycap--sm/.keycap--lg .is-pressed
+ *          [aria-selected="true"] and [aria-pressed="true"] look pressed too,
+ *          so a keycap button can be a tab or a toggle.
+ *   Key sequences ("g g") render as separate caps: use one Keycap per key
+ *   and put the gap in the parent, or pass the whole string for a combo.
+ */
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends Omit<HTMLAttributes<'kbd'>, 'class'> {
+  k: string;
+  label?: string;
+  size?: 'sm' | 'md' | 'lg';
+  as?: 'kbd' | 'button' | 'span';
+  pressed?: boolean;
+  class?: string;
+  type?: 'button';
+}
+
+const { k, label, size = 'md', as = 'kbd', pressed = false, class: className, ...attrs } = Astro.props;
+const Tag = as;
+const extra = as === 'button' ? { type: 'button' as const } : {};
+---
+
+<Tag
+  class:list={['keycap', `keycap--${size}`, { 'is-pressed': pressed }, className]}
+  {...extra}
+  {...attrs}
+>{label ? <><span aria-hidden="true">{k}</span><span class="sr-only">{label}</span></> : k}<slot /></Tag>

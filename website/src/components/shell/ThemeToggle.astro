@@ -1,0 +1,78 @@
+---
+/**
+ * ThemeToggle: minimal dark/light switch (island). Flips between
+ * gruvbox-dark and gruvbox-light through src/scripts/theme.ts, which stores
+ * the choice in localStorage 'tg-theme' and fires 'tg-themechange'.
+ * Hidden when JavaScript is off (the page then follows the OS scheme).
+ *
+ *   props  class?
+ *   hooks  [data-theme-toggle] (every instance is wired), .theme-toggle
+ */
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+---
+
+<button type="button" class:list={['theme-toggle', className]} data-theme-toggle data-requires-js>
+  <span class="theme-toggle__chip" aria-hidden="true"><span></span><span></span></span>
+  <span class="theme-toggle__text">theme <span class="theme-toggle__value" data-theme-kind>dark</span></span>
+  <span class="sr-only" data-theme-next>, switch to light</span>
+</button>
+
+<script>
+  import { currentTheme, onThemeChange, themeInfo, toggleTheme } from '../../scripts/theme';
+
+  function paint(theme: string) {
+    const kind = themeInfo(theme)?.kind ?? 'dark';
+    const next = kind === 'dark' ? 'light' : 'dark';
+    document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((b) => {
+      const v = b.querySelector('[data-theme-kind]');
+      if (v) v.textContent = kind;
+      const n = b.querySelector('[data-theme-next]');
+      if (n) n.textContent = `, switch to ${next}`;
+    });
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((b) => {
+    b.addEventListener('click', () => toggleTheme());
+  });
+  onThemeChange(paint);
+  paint(currentTheme());
+</script>
+
+<style is:global>
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    min-height: 36px;
+    padding: 0 0.7em;
+    border: var(--border-thickness) solid var(--border);
+    background: var(--bg-4);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    line-height: 1;
+    transition: border-color var(--dur) var(--ease);
+  }
+  .theme-toggle:hover {
+    border-color: var(--border-hover);
+  }
+  .theme-toggle__value {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .theme-toggle__chip {
+    display: inline-flex;
+    border: 1px solid var(--border);
+  }
+  .theme-toggle__chip > span {
+    width: 0.55em;
+    height: 0.9em;
+    background: var(--text-1);
+  }
+  .theme-toggle__chip > span + span {
+    background: var(--accent);
+  }
+</style>

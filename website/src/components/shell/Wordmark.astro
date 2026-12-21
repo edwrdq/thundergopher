@@ -1,0 +1,36 @@
+---
+/**
+ * Wordmark: the default "thundergopher" wordmark (option C, bolt ligature)
+ * as inline SVG. The word is currentColor, the bolt is --accent.
+ * Size it with CSS width or height on .wordmark (it keeps its ratio).
+ *
+ *   props  class?, decorative? (true: aria-hidden, for use next to real text)
+ */
+import {
+  WORDMARK_BOLT_PATH,
+  WORDMARK_HEIGHT,
+  WORDMARK_VIEWBOX,
+  WORDMARK_WIDTH,
+  WORDMARK_WORD_PATH,
+} from './wordmark-path';
+
+interface Props {
+  class?: string;
+  decorative?: boolean;
+}
+const { class: className, decorative = false } = Astro.props;
+---
+
+<svg
+  class:list={['wordmark', className]}
+  viewBox={WORDMARK_VIEWBOX}
+  xmlns="http://www.w3.org/2000/svg"
+  role={decorative ? undefined : 'img'}
+  aria-label={decorative ? undefined : 'thundergopher'}
+  aria-hidden={decorative ? 'true' : undefined}
+  focusable="false"
+  style={`aspect-ratio: ${WORDMARK_WIDTH} / ${WORDMARK_HEIGHT}`}
+>
+  <path class="wordmark__word" d={WORDMARK_WORD_PATH}></path>
+  <path class="wordmark__bolt" d={WORDMARK_BOLT_PATH}></path>
+</svg>
