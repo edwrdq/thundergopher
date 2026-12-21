@@ -17,3 +17,4 @@ website/node_modules/
 website/dist/
 website/.astro/
 website/.review/
+website/src/data/*.generated.json

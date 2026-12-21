@@ -21,6 +21,7 @@ export const SITE = {
  */
 export const SECTIONS = [
   { id: 'top', nav: 'home', title: 'hero' },
+  { id: 'screens', nav: 'screens', title: 'screenshots' },
   { id: 'lightness', nav: 'lightness', title: 'lightness and memory' },
   { id: 'themes', nav: 'themes', title: 'themes gallery' },
   { id: 'keys', nav: 'keys', title: 'keyboard' },

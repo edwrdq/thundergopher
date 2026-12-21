@@ -6,10 +6,13 @@
   "description": "Marketing site for thundergopher. Static Astro build.",
   "license": "MIT",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "gen:themes": "python3 design/tools/build_themes.py",
+    "gen:keys": "python3 design/tools/build_keymap.py",
+    "gen": "bun run gen:themes && bun run gen:keys",
+    "dev": "bun run gen && astro dev",
+    "build": "bun run gen && astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "bun run gen && astro check"
   },
   "dependencies": {
     "astro": "7.5.2",
