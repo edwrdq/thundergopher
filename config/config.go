@@ -22,6 +22,11 @@ type Account struct {
 	SMTPHost     string `json:"smtp_host"`
 	SMTPPort     int    `json:"smtp_port"`
 	SMTPStartTLS bool   `json:"smtp_starttls"`
+
+	// ProviderID names the preset the account was set up from, such as
+	// "gmail". It is informational: connection settings above are what is
+	// used. Empty for accounts that predate presets (such as Proton Bridge).
+	ProviderID string `json:"provider,omitempty"`
 }
 
 type Config struct {
