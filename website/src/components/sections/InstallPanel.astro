@@ -2,7 +2,7 @@
 /**
  * InstallPanel (#install): keycap-style ARIA tabs. All panes are visible
  * without JS; the script hides the unselected ones on load.
- * Flip src/data/install.json to change the aur / release panes.
+ * Flip src/data/install.json (aurPublished) to show the aur command.
  */
 import Panel from '../shell/Panel.astro';
 import Keycap from '../shell/Keycap.astro';
@@ -11,9 +11,9 @@ import install from '../../data/install.json';
 
 const tabs = [
   { id: 'aur', label: 'aur' },
-  { id: 'script', label: 'install.sh' },
+  { id: 'script', label: 'linux / macos' },
+  { id: 'windows', label: 'windows' },
   { id: 'hand', label: 'by hand' },
-  { id: 'release', label: 'release binary' },
 ];
 ---
 
@@ -53,17 +53,46 @@ const tabs = [
     </div>
 
     <div class="install-pane" role="tabpanel" id="install-pane-script" aria-labelledby="install-tab-script">
-      <h3 class="install-h">install.sh</h3>
+      <h3 class="install-h">linux <span class="dim">(and macOS, experimental)</span></h3>
       <div class="install-code">
         <pre tabindex="0"><code><span aria-hidden="true">$ </span>curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash</code></pre>
         <CopyButton />
       </div>
       <p class="install-note">
-        It fetches the newest tagged release, builds it on your machine (there are no prebuilt binaries),
-        and installs to <code>~/.local</code>. On Arch it offers to install the build tools with pacman; elsewhere
-        it lists what is missing. Read the script first if you like. In a checkout, run <code>./install.sh</code>
-        (system-wide: <code>PREFIX=/usr/local sudo ./install.sh</code>). To remove it, add
-        <code>-s -- uninstall</code> after <code>bash</code>, or run <code>./install.sh uninstall</code>.
+        It downloads the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to
+        <code>~/.local</code>; no Go or compiler needed. If there is no release for your machine, the binary
+        will not run there, or the checksum is off, it builds from source instead (a minute or two; it needs Go,
+        gcc and the headers, and on Arch it offers to install them with pacman). The binary is built on Arch,
+        so older distributions may not run it.
+      </p>
+      <p class="install-note">
+        <strong>macOS is untested:</strong> nobody has run this on a Mac. It uses a prebuilt Mac binary if the
+        release has one, otherwise it builds from source and needs Go, git and the Xcode command line tools.
+        On macOS the <code>b</code> key and links do not open yet (the app calls <code>xdg-open</code>).
+      </p>
+      <p class="install-note">
+        The checksum catches a bad download, not a tampered release. Read
+        <a href="https://github.com/edwrdq/thundergopher/blob/main/install.sh" rel="noopener">the script</a> first
+        if you do not want to pipe it into a shell. To force a source build put
+        <code>THUNDERGOPHER_FROM_SOURCE=1</code> before <code>bash</code>. To remove it, add
+        <code>-s -- uninstall</code> after <code>bash</code>, or run <code>./install.sh uninstall</code> in a checkout.
+      </p>
+    </div>
+
+    <div class="install-pane" role="tabpanel" id="install-pane-windows" aria-labelledby="install-tab-windows">
+      <h3 class="install-h">windows <span class="dim">(experimental)</span></h3>
+      <div class="install-code">
+        <pre tabindex="0"><code><span aria-hidden="true">PS&gt; </span>irm https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.ps1 | iex</code></pre>
+        <CopyButton />
+      </div>
+      <p class="install-note">
+        <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to
+        <code>%LOCALAPPDATA%\Programs\thundergopher</code>, adds that folder to your user PATH and makes a Start
+        menu shortcut. No admin rights needed. With no release it builds from source if you have Go and git.
+        The <code>b</code> key and links do not open yet. To remove it, set
+        <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read
+        <a href="https://github.com/edwrdq/thundergopher/blob/main/install.ps1" rel="noopener">the script</a> first
+        if you like.
       </p>
     </div>
 
@@ -82,19 +111,6 @@ const tabs = [
         <strong>Never run <code>go build ./...</code>.</strong> The repository root still holds the legacy
         Wails app, which <code>./...</code> would include. Build the two <code>./cmd/...</code> packages above.
       </p>
-    </div>
-
-    <div class="install-pane" role="tabpanel" id="install-pane-release" aria-labelledby="install-tab-release">
-      <h3 class="install-h">release binary</h3>
-      {
-        install.releaseBinaries ? (
-          <p>
-            Prebuilt binaries: see <a href="https://github.com/edwrdq/thundergopher/releases" rel="noopener">the releases page</a>.
-          </p>
-        ) : (
-          <p>None yet: no prebuilt packages. Build from source.</p>
-        )
-      }
     </div>
 
     <div class="install-demo">
