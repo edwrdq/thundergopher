@@ -1,6 +1,6 @@
-# Maintainer: TODO your name <your-email>  (replace before submitting to the AUR)
+# Maintainer: Edward Quintero (edwrdq)
 pkgname=thundergopher
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Keyboard-driven desktop email client (native Gio UI) with a draft-only MCP server'
 arch=('x86_64' 'aarch64')
