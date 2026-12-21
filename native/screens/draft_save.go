@@ -135,7 +135,7 @@ func (a *App) draftTick(gtx layout.Context) {
 	if fp := c.fingerprint(); fp != ds.cur {
 		ds.cur, ds.changedAt = fp, now
 	}
-	if ds.cur == ds.saved || ds.off || ds.inflight || c.sending || c.done {
+	if ds.cur == ds.saved || ds.off || ds.inflight || c.sending || c.done || c.sent {
 		return
 	}
 	due := ds.changedAt.Add(autosaveDelay)
@@ -159,7 +159,7 @@ func (a *App) saveDraftKey() {
 	}
 	c := a.compose
 	ds := a.syncDraftState()
-	if c.sending || c.done {
+	if c.sending || c.done || c.sent {
 		return
 	}
 	if ds.inflight {
@@ -183,7 +183,7 @@ func (a *App) saveDraftKey() {
 func (a *App) startDraftSave(manual bool) {
 	c := a.compose
 	ds := a.dx()
-	if c == nil || ds.inflight {
+	if c == nil || ds.inflight || c.sent {
 		return
 	}
 	from := c.from.Value
@@ -211,6 +211,12 @@ func (a *App) startDraftSave(manual bool) {
 
 // draftSaved applies a save's result on the frame goroutine.
 func (a *App) draftSaved(c *composeState, gen int, fp uint64, snap draftSnap, from string, ref core.DraftRef, err error, skipped int) {
+	if c.sent {
+		// The message was sent while this save was running: the draft it just
+		// stored is stale, remove it (only that UID).
+		a.removeStaleDraft(from, ref, err)
+		return
+	}
 	ds := a.dx()
 	if gen != ds.saveGen || a.compose != c {
 		return // the draft was closed or replaced meanwhile
