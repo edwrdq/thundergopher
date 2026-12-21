@@ -1,5 +1,7 @@
 # thundergopher
 
+[![AUR version](https://img.shields.io/aur/version/thundergopher?logo=archlinux)](https://aur.archlinux.org/packages/thundergopher)
+
 a light, native desktop email client for IMAP/SMTP, written in Go with Gio, no electron nor webview YET
 
 ## screenshots
