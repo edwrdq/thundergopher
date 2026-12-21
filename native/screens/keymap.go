@@ -36,6 +36,22 @@ const (
 	ActSetupToggle     Action = "setupToggle"
 	ActSetupRetry      Action = "setupRetry"
 	ActSetupSaveAnyway Action = "setupSaveAnyway"
+	// Mail actions and folders (native only). None of them sends mail.
+	ActToggleRead Action = "toggleRead"
+	ActStar       Action = "star"
+	ActArchive    Action = "archive"
+	ActDelete     Action = "delete"
+	ActMove       Action = "move"
+	ActSelectMode Action = "selectMode"
+	ActTickRow    Action = "tickRow"
+	ActTickAll    Action = "tickAll"
+	ActConfirm    Action = "confirm"
+	ActNextAtt    Action = "nextAttachment"
+	ActPrevAtt    Action = "prevAttachment"
+	ActSaveAtt    Action = "saveAttachment"
+	ActNextFolder Action = "nextFolder"
+	ActPrevFolder Action = "prevFolder"
+	ActInbox      Action = "goInbox"
 )
 
 // Bind is one key (or key sequence) bound to an action.
@@ -52,8 +68,8 @@ type Bind struct {
 // Keymap is the one key -> action table. Without the Native entries it mirrors
 // keys.ts's keymap entry by entry (same order, same text). The key dispatcher
 // reads it through binds(), the help overlay through allHelpRows() and the idle
-// cheat sheet through allIdleRows(), so they cannot drift apart. There is no
-// mark or unmark bind: keys.ts has none.
+// cheat sheet through allIdleRows(), so they cannot drift apart. No action is
+// named "mark...": keys.ts has none, and a test keeps it so.
 var Keymap = []Bind{
 	{Keys: "j", Action: ActDown, Desc: "next email"},
 	{Keys: "k", Action: ActUp, Desc: "previous email"},
@@ -75,6 +91,21 @@ var Keymap = []Bind{
 	{Keys: "x", Action: ActSetupToggle, Desc: "setup wizard: turn the highlighted option on or off (MCP access)", Native: true},
 	{Keys: "C-r", Action: ActSetupRetry, Desc: "setup wizard: test the connection again, or retry saving", Native: true},
 	{Keys: "C-s", Action: ActSetupSaveAnyway, Desc: "setup wizard: after a failed test, continue without a working connection (the account may not work)", Native: true},
+	{Keys: "u", Action: ActToggleRead, Desc: "mark the email (or the ticked ones) read or unread", Native: true},
+	{Keys: "s", Action: ActStar, Desc: "star or unstar the email (or the ticked ones)", Native: true},
+	{Keys: "e", Action: ActArchive, Desc: "archive the email (or the ticked ones)", Native: true},
+	{Keys: "d", Action: ActDelete, Desc: "delete: move to Trash; inside Trash it deletes for good, after asking", Native: true},
+	{Keys: "m", Action: ActMove, Desc: "move the email (or the ticked ones) to a folder", Native: true},
+	{Keys: "v", Action: ActSelectMode, Desc: "multi-select mode on or off (actions on ticked emails always ask first)", Native: true},
+	{Keys: "t", Action: ActTickRow, Desc: "select mode: tick or untick the email under the cursor", Native: true},
+	{Keys: "A", Action: ActTickAll, Desc: "select mode: tick every email in the list, or none", Native: true},
+	{Keys: "y", Action: ActConfirm, Desc: "answer yes to the question above the status line (esc says no)", Native: true},
+	{Keys: "n", Action: ActNextAtt, Desc: "reader: next attachment", Native: true},
+	{Keys: "N", Action: ActPrevAtt, Desc: "reader: previous attachment", Native: true},
+	{Keys: "S", Action: ActSaveAtt, Desc: "reader: save the chosen attachment (asks first, never opens it)", Native: true},
+	{Keys: "g n", Action: ActNextFolder, Desc: "next folder (g then n)", Native: true},
+	{Keys: "g p", Action: ActPrevFolder, Desc: "previous folder (g then p)", Native: true},
+	{Keys: "g i", Action: ActInbox, Desc: "go to the inbox (g then i)", Native: true},
 	{Keys: "?", Action: ActHelp, Desc: "toggle this help"},
 	{Keys: "Escape", Action: ActClose, Desc: "leave a field; close help, settings or compose (asks before discarding a draft)"},
 }
@@ -126,6 +157,12 @@ var idleShown = []idleKey{
 	{ActReply, "reply"},
 	{ActCompose, "compose"},
 	{ActSearch, "search"},
+	{ActToggleRead, "read / unread"},
+	{ActStar, "star"},
+	{ActArchive, "archive"},
+	{ActDelete, "delete"},
+	{ActMove, "move to folder"},
+	{ActSelectMode, "select several"},
 	{ActNextAccount, "next account"},
 	{ActSettings, "settings"},
 	{ActOpenHTML, "HTML in browser"},

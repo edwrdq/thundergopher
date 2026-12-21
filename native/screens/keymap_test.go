@@ -321,10 +321,10 @@ func TestMatcherTimeout(t *testing.T) {
 	if b, r := m.feed("t", t0.Add(SequenceTimeout+time.Millisecond), Keymap); r != matchDone || b.Action != ActNextAccount {
 		t.Fatalf("g t: %v %q", r, b.Action)
 	}
-	// After the timeout "t" alone is nothing (not gt).
+	// After the timeout "t" alone is not gt (it is the tick key).
 	m.feed("g", t0, Keymap)
-	if _, r := m.feed("t", t0.Add(2*time.Second), Keymap); r != matchNone {
-		t.Fatalf("late t: %v", r)
+	if b, r := m.feed("t", t0.Add(2*time.Second), Keymap); r == matchDone && b.Action == ActNextAccount {
+		t.Fatalf("late t: %v %q", r, b.Action)
 	}
 }
 
@@ -373,7 +373,8 @@ func TestIdleRowsComeFromTheKeymap(t *testing.T) {
 func TestCheatSheetOrder(t *testing.T) {
 	want := [][2]string{
 		{"j", "next"}, {"k", "previous"}, {"Enter / o", "open"}, {"r", "reply"}, {"c", "compose"},
-		{"/", "search"}, {"gt", "next account"}, {"gs", "settings"}, {"b", "HTML in browser"}, {"?", "all keys"},
+		{"/", "search"}, {"u", "read / unread"}, {"s", "star"}, {"e", "archive"}, {"d", "delete"},
+		{"m", "move to folder"}, {"v", "select several"}, {"gt", "next account"}, {"gs", "settings"}, {"b", "HTML in browser"}, {"?", "all keys"},
 	}
 	if got := allIdleRows(); !slices.Equal(got, want) {
 		t.Errorf("idle rows %v, want %v", got, want)
@@ -382,7 +383,7 @@ func TestCheatSheetOrder(t *testing.T) {
 	for _, r := range allHelpRows() {
 		help = append(help, r[0])
 	}
-	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s ? Escape"; got != want {
+	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s u s e d m v t A y n N S gn gp gi ? Escape"; got != want {
 		t.Errorf("help keys %q, want %q", got, want)
 	}
 }

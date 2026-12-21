@@ -131,9 +131,36 @@ type App struct {
 	reader                            readerState
 	set                               settingsState
 
+	// Folders of the active account and their unread counts (folderlist.go).
+	// Both belong to one account at a time and are dropped when it changes.
+	folder         string // folder the list shows; "" means INBOX
+	folders        []mail.FolderInfo
+	foldersOf      string // normalized account the folders belong to
+	foldersGen     int
+	foldersLoading bool
+	counts         map[string]mail.FolderCount
+	countsGen      int
+	countsLoading  bool
+	navFolders     []navItem
+	foldersList    layout.List
+
+	// Message actions (actions.go): multi-select, the one question bar, the
+	// move picker, and the UI's copy of the settings.
+	selecting      bool
+	marks          map[markKey]struct{}
+	acting         bool
+	pending        *pendingBar
+	move           *moveState
+	hitMoveScrim   ui.Hit
+	pAtt           ui.Panel
+	settings       core.Settings
+	settingsLoaded bool
+
 	// Keys and focus (keys.go, help.go).
 	km   matcher
 	help bool
+	// helpList scrolls the help rows when they do not fit.
+	helpList layout.List
 	// focus is the panel the keyboard drives (.panel.focused); a click on a
 	// panel sets it. It changes how panels are drawn, not what keys do.
 	focus    area
@@ -158,6 +185,7 @@ func New(be Backend) *App {
 	a.list.Cursor = -1
 	a.openSettingsBtn.Label = "open settings"
 	a.set.init(a)
+	a.folder = inboxName
 	return a
 }
 
@@ -219,7 +247,10 @@ func (a *App) drain() {
 }
 
 // Start kicks off the first accounts load.
-func (a *App) Start() { a.loadAccounts() }
+func (a *App) Start() {
+	a.loadSettings()
+	a.loadAccounts()
+}
 
 func (a *App) say(text string, isErr bool) {
 	a.status, a.statusErr = text, isErr
@@ -261,6 +292,7 @@ func (a *App) applyAccounts(gen int, accts []config.Account, err error) {
 		if len(a.accounts) > 0 {
 			a.active = a.accounts[0].Email
 		}
+		a.folder = inboxName
 		if old != "" {
 			a.closeMessage()
 			a.mails, a.items, a.unread = nil, nil, 0
@@ -269,6 +301,7 @@ func (a *App) applyAccounts(gen int, accts []config.Account, err error) {
 	if len(a.accounts) == 0 {
 		a.all = false
 	}
+	a.ensureFolders()
 	a.reloadList()
 }
 
@@ -283,8 +316,9 @@ func (a *App) switchAccount(email string) {
 	if !a.all && config.Normalize(email) == config.Normalize(a.active) {
 		return
 	}
-	a.active, a.all = email, false
+	a.active, a.all, a.folder = email, false, inboxName
 	a.closeMessage()
+	a.ensureFolders()
 	a.reloadList()
 	a.say(fmt.Sprintf("switched to %s [%d/%d]", email, a.activeIndex()+1, len(a.accounts)), false)
 }
@@ -301,6 +335,7 @@ func (a *App) selectAll() {
 	a.all = true
 	a.setQuery("")
 	a.closeMessage()
+	a.ensureFolders()
 	a.reloadList()
 }
 
@@ -317,7 +352,7 @@ func (a *App) ownerKey() string {
 	if a.all {
 		return "*all"
 	}
-	return "acct:" + config.Normalize(a.active)
+	return "acct:" + config.Normalize(a.active) + "\x00" + a.listFolder()
 }
 
 // reloadList fetches the inbox, the search results or the combined inbox, on
@@ -329,6 +364,7 @@ func (a *App) reloadList() {
 	if own := a.ownerKey(); a.listOwn != own {
 		a.listOwn = own
 		a.mails, a.items, a.unread = nil, nil, 0
+		a.clearMarks()
 		a.list.SetCursor(-1)
 	}
 	if !a.all && a.active == "" {
@@ -337,7 +373,7 @@ func (a *App) reloadList() {
 		return
 	}
 	a.loading = true
-	all, email, q := a.all, a.active, a.query
+	all, email, q, folder := a.all, a.active, a.query, a.listFolder()
 	go func() {
 		var m []mail.Summary
 		var err error
@@ -346,6 +382,8 @@ func (a *App) reloadList() {
 			m, err = a.be.InboxAll()
 		case q != "":
 			m, err = a.be.Search(email, q)
+		case folder != inboxName:
+			m, err = a.be.FolderMessages(email, folder)
 		default:
 			m, err = a.be.Inbox(email)
 		}
@@ -418,6 +456,7 @@ func (a *App) trimLater() {
 func (a *App) closeMessage() {
 	a.openGen++
 	a.cancelLink()
+	a.cancelPending()
 	if a.msg != nil {
 		a.trimLater()
 	}
@@ -449,12 +488,13 @@ func (a *App) openItem(idx int) {
 	a.msg, a.msgErr, a.opening = nil, "", true
 	a.openGen++
 	gen := a.openGen
-	uid := m.UID
+	uid, folder := m.UID, a.listFolder()
 	go func() {
-		msg, err := a.be.Open(acct, uid)
+		msg, err := a.be.OpenIn(acct, folder, uid)
 		var mv *messageView
 		if err == nil && msg != nil {
 			mv = newMessageView(msg)
+			mv.acct, mv.folder, mv.uid = acct, folder, uid
 		}
 		a.post(func() { a.applyOpen(gen, mv, err) })
 	}()
@@ -472,6 +512,7 @@ func (a *App) applyOpen(gen int, mv *messageView, err error) {
 	a.msg = mv
 	a.reader.reset()
 	a.trimLater()
+	a.afterOpen(mv)
 }
 
 func (a *App) isSelected(m mail.Summary) bool {
@@ -520,6 +561,9 @@ func (a *App) typing(gtx layout.Context) bool {
 	if a.composeActive() && a.compose.typing(gtx) {
 		return true
 	}
+	if a.pending != nil && a.pending.input != nil && a.pending.input.Focused(gtx) {
+		return true
+	}
 	if a.view == viewSetup && a.setup != nil {
 		return a.setup.inputFocused(gtx)
 	}
@@ -530,6 +574,12 @@ func (a *App) typing(gtx layout.Context) bool {
 // theme picker, a checkbox) has focus.
 func (a *App) otherFocus(gtx layout.Context) bool {
 	if a.openSettingsBtn.Focused(gtx) {
+		return true
+	}
+	if p := a.pending; p != nil && (p.yesBtn.Focused(gtx) || p.noBtn.Focused(gtx)) {
+		return true
+	}
+	if a.move != nil && a.move.picker.Focused(gtx) {
 		return true
 	}
 	if a.composeActive() && a.compose.widgetFocused(gtx) {
@@ -624,16 +674,21 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 
 	areaW := max(0, ws.X-left-right)
 	searchH := a.searchHeight(gtx)
-	// The link confirm bar sits on top of the status line. The panels shrink
-	// for it, so it covers nothing.
+	// The question bar (an action to confirm, or an open-link question) sits
+	// on top of the status line. The panels shrink for it, so it covers
+	// nothing.
 	var linkBar op.CallOp
 	linkH := 0
-	if a.reader.confirmURL != "" {
+	if a.pending != nil || a.reader.confirmURL != "" {
 		lg := gtx
 		lg.Constraints = layout.Constraints{Min: image.Pt(areaW, 0), Max: image.Pt(areaW,
 			max(0, ws.Y-bottom-statusH-top-searchH-rowGap-gap/2))}
 		rec := op.Record(gtx.Ops)
-		linkH = a.layoutLinkBar(lg).Size.Y
+		if a.pending != nil {
+			linkH = a.layoutActionBar(lg).Size.Y
+		} else {
+			linkH = a.layoutLinkBar(lg).Size.Y
+		}
 		linkBar = rec.Stop()
 	}
 
@@ -706,6 +761,9 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	if a.hitReader.Pressed() {
 		a.focus = areaReader
+	}
+	if a.move != nil {
+		a.layoutMove(gtx)
 	}
 	if a.help {
 		a.layoutHelp(gtx)

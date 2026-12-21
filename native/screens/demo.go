@@ -111,6 +111,29 @@ func NewDemo(now time.Time) *Demo {
 		{"Alan Turing", "alan@lists.example.org", "Draft: morphogenesis notes", 4, 21*60 + 15, false},
 		{"Maintainers", "maintainers@lists.example.org", "Re: patch review queue", 12, 10*60 + 20, false},
 	})
+	// A few starred messages, and some mail in other folders of the first
+	// account, so the folder panel and the flag marker have something to show.
+	for _, i := range []int{2, 4, 9} {
+		d.mails["ada@example.org"][i].Flagged = true
+	}
+	d.other = map[string][]mail.Summary{
+		"ada@example.org\x00Sent": demoMails(now, 5000, []demoSpec{
+			{"Ada Lovelace", "ada@example.org", "Re: nanosecond cable lengths for the new rack", 0, 9*60 + 50, false},
+			{"Ada Lovelace", "ada@example.org", "Thursday works", 1, 16*60 + 5, false},
+			{"Ada Lovelace", "ada@example.org", "Lunch on Friday?", 3, 11*60 + 30, false},
+		}),
+		"ada@example.org\x00Drafts": demoMails(now, 6000, []demoSpec{
+			{"Ada Lovelace", "ada@example.org", "Draft: notes on the engine", 2, 21*60 + 0, false},
+		}),
+		"ada@example.org\x00Archive": demoMails(now, 7000, []demoSpec{
+			{"Charles Babbage", "charles@example.org", "Difference engine invoice (paid)", 20, 10*60 + 0, false},
+			{"Mary Shelley", "mary@example.org", "Draft chapter two", 30, 14*60 + 0, true},
+		}),
+		"ada@example.org\x00Projects": demoMails(now, 8000, []demoSpec{
+			{"Alan Turing", "alan@lists.example.org", "Morphogenesis plots", 4, 9*60 + 20, true},
+			{"Grace Hopper", "grace@work.example.org", "Compiler notes", 6, 15*60 + 10, true},
+		}),
+	}
 	return d
 }
 

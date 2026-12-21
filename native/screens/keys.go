@@ -55,6 +55,21 @@ func (a *App) actionActive(act Action) bool {
 	case ActSetupToggle, ActSetupRetry, ActSetupSaveAnyway:
 		return false // wizard keys
 	}
+	// A question or the move picker on screen: only yes (a question only),
+	// no and help work, so nothing moves behind it.
+	switch {
+	case a.pending != nil:
+		return act == ActHelp || act == ActClose || act == ActConfirm
+	case a.move != nil:
+		return act == ActHelp || act == ActClose
+	case act == ActConfirm:
+		return false
+	}
+	// The mail actions work on the mail view only: not under settings or a
+	// draft.
+	if isMailKey(act) && (a.view != viewMail || a.composeActive()) {
+		return false
+	}
 	if a.composeActive() {
 		switch act {
 		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp, ActOpenHTML:
@@ -123,7 +138,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 			}
 		}
 	}
-	pickerOpen := a.view == viewSettings && a.set.picker.Open() && !a.help
+	pickerOpen := (a.view == viewSettings && a.set.picker.Open() || a.move != nil && a.move.picker.Focused(gtx)) && !a.help
 	if !pickerOpen && !(a.composeActive() && a.compose.ownsEscape() && !a.help) {
 		filters = append(filters, key.Filter{Name: key.NameEscape})
 	}
@@ -236,6 +251,8 @@ func (a *App) run(gtx layout.Context, act Action) {
 		a.openHTML()
 	case ActAddAccount:
 		a.guarded(func() { a.startSetup(SetupAdd) })
+	default:
+		a.runMailAction(gtx, act)
 	}
 }
 
@@ -247,6 +264,9 @@ func (a *App) closeKey(gtx layout.Context) {
 	switch {
 	case a.help:
 		a.help = false
+	case a.pending != nil || a.move != nil:
+		gtx.Execute(key.FocusCmd{Tag: nil})
+		a.cancelPending()
 	case a.view == viewSetup:
 		a.setupEvent(gtx, EvBack)
 	case a.typing(gtx):

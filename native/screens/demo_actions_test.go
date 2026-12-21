@@ -63,7 +63,7 @@ func TestDemoActions(t *testing.T) {
 	if err := d.PermanentDelete(acct, "Trash", v, []uint32{uid}); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ = d.FolderStatus(acct, []string{"INBOX", "Trash", "Archive"}); st[0].Total != n-1 || st[1].Total != 0 || st[2].Total != 0 {
+	if st, _ = d.FolderStatus(acct, []string{"INBOX", "Trash", "Archive"}); st[0].Total != n-1 || st[1].Total != 0 || st[2].Total != 2 { // Archive holds two demo messages already
 		t.Fatalf("%+v", st)
 	}
 	// Default open keeps unread; MarkReadOnOpen reads.

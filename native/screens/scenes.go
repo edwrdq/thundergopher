@@ -12,6 +12,7 @@ import (
 // Scenes are the named states a headless render can show (see Prepare).
 var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-link", "settings", "settings-form",
 	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle",
+	"folders", "attachments", "batch-confirm", "move",
 	"setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-mcp"}
 
 // settle runs queued results until nothing is in flight or the timeout hits.
@@ -19,7 +20,7 @@ func (a *App) settle(timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		a.drain()
-		if a.accountsLoaded && !a.loading && !a.opening && (a.view != viewSettings || a.set.themesLoaded) {
+		if a.accountsLoaded && !a.loading && !a.opening && !a.foldersLoading && !a.countsLoading && !a.acting && (a.view != viewSettings || a.set.themesLoaded) {
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -50,6 +51,10 @@ func (a *App) settle(timeout time.Duration) error {
 //	setup-welcome, setup-provider, setup-account, setup-failed,
 //	              setup-theme, setup-mcp: the setup wizard at that step
 //	              (setup-failed is a failed connection test)
+//	folders       the folder panel with unread counts and a folder open
+//	attachments   a message with attachments and the "save?" bar
+//	batch-confirm several ticked messages and the "archive 3 messages?" bar
+//	move          the move-to-folder picker
 //	help          the keys overlay (?) over the inbox
 //	idle          the idle reader (account, counts, key cheat sheet), cursor on the first mail
 func (a *App) Prepare(scene string) error {
@@ -74,6 +79,36 @@ func (a *App) Prepare(scene string) error {
 		}
 	case "idle":
 		a.list.SetCursor(a.firstRow())
+	case "folders":
+		a.setFolder("Projects")
+		if err := a.settle(5 * time.Second); err != nil {
+			return err
+		}
+		a.list.SetCursor(a.firstRow())
+	case "attachments":
+		for i, m := range a.mails {
+			if m.UID%5 == 2 {
+				if err := open(i); err != nil {
+					return err
+				}
+				a.reader.att = 1
+				a.openSaveBar(a.msg, a.msg.atts[1], "/home/you/Downloads")
+				return nil
+			}
+		}
+		return fmt.Errorf("no demo message with attachments")
+	case "batch-confirm":
+		a.list.SetCursor(a.firstRow())
+		a.tickRow()
+		a.list.HandleKey("J", len(a.items))
+		a.list.HandleKey("J", len(a.items))
+		a.tickRow()
+		a.list.HandleKey("J", len(a.items))
+		a.tickRow()
+		a.act(actArchive)
+	case "move":
+		a.list.SetCursor(a.firstRow())
+		a.askMove()
 	case "help":
 		a.run(layout.Context{}, ActHelp)
 	case "accounts":

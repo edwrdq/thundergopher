@@ -15,11 +15,8 @@ func (a *App) layoutIdle(gtx layout.Context) layout.Dimensions {
 	gap := gtx.Dp(th.Gap)
 	W := gtx.Constraints.Max.X
 
-	scope := "inbox"
-	switch {
-	case a.all:
-		scope = "all accounts"
-	case a.query != "":
+	scope := a.folderTitle()
+	if a.query != "" && !a.all {
 		scope = "results: " + a.query
 	}
 	var kids []layout.FlexChild

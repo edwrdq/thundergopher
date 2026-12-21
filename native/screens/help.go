@@ -42,34 +42,38 @@ func (a *App) layoutHelp(gtx layout.Context) {
 	margin := gtx.Dp(th.Gap) * 2
 	inner = max(0, min(inner, ws.X-2*margin-2*(padX+bw)))
 
+	// The rows scroll (mouse wheel) when the window is too short for them.
+	titleH := env.Measure(gtx, "keys", th.FontSize, th.LabelFontWeight).Y + gtx.Dp(8)
+	noteH := env.Measure(gtx, helpNote, th.FsSM, ui.BodyWeight).Y + gtx.Sp(th.FontSize)
+	listMax := max(gtx.Dp(60), ws.Y-2*margin-2*(padY+bw)-titleH-noteH)
+	a.helpList.Axis = layout.Vertical
 	rows := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return env.Text(gtx, "keys", th.FontSize, th.LabelFontWeight, th.Text3)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return vgap(gtx, gtx.Dp(8)) }),
-	}
-	for _, r := range table {
-		r := r
-		rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: dp(gtx, rowPad), Bottom: dp(gtx, rowPad)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints = layout.Constraints{Min: image.Pt(keyW+colGap, 0), Max: image.Pt(keyW+colGap, 1<<20)}
-						return env.Body(gtx, r[0], th.Text4)
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return env.TextWrap(gtx, r[1], th.FontSize, ui.BodyWeight, th.Text3)
-					}),
-				)
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Max.Y = listMax
+			return a.helpList.Layout(gtx, len(table), func(gtx layout.Context, i int) layout.Dimensions {
+				r := table[i]
+				return layout.Inset{Top: dp(gtx, rowPad), Bottom: dp(gtx, rowPad)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints = layout.Constraints{Min: image.Pt(keyW+colGap, 0), Max: image.Pt(keyW+colGap, 1<<20)}
+							return env.Body(gtx, r[0], th.Text4)
+						}),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							return env.TextWrap(gtx, r[1], th.FontSize, ui.BodyWeight, th.Text3)
+						}),
+					)
+				})
 			})
-		}))
-	}
-	rows = append(rows,
+		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return vgap(gtx, gtx.Sp(th.FontSize)) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return env.TextWrap(gtx, helpNote, th.FsSM, ui.BodyWeight, th.Text4)
 		}),
-	)
+	}
 
 	cg := gtx
 	cg.Constraints = layout.Constraints{Min: image.Pt(inner, 0), Max: image.Pt(inner, 1<<20)}
