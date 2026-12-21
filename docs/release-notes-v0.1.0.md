@@ -21,12 +21,12 @@ go build -tags novulkan -trimpath -o thundergopher ./cmd/thundergopher
 go build -trimpath -o thundergopher-mcp ./cmd/thundergopher-mcp
 ```
 
-Never use `go build ./...`: it includes the legacy Wails app.
+Never use `go build ./...`: it includes the legacy Wails app. Note that `task native:build` and the legacy Wails `task build` both write `bin/thundergopher`; the last one run wins.
 
 ## Known limits
 
 - HTML mail is not rendered in the app; press `b` to open it in your browser.
-- No attachments when composing (you can save them from the reader).
+- No attachments when composing yet (you can save them from the reader).
 - No OAuth: Outlook.com and Microsoft 365 are not supported. Proton works only through Proton Mail Bridge.
 - Windows and macOS are untested. No input method on X11.
 - Plain text only when composing.
@@ -46,7 +46,9 @@ Verified by hand on one real account: Proton Bridge, MCP in read-only mode (list
 
 Not verified:
 
-- The Gmail, iCloud, Fastmail and Yahoo presets against live accounts.
+- The Gmail, iCloud, Fastmail and Yahoo presets (including SMTP ports and security modes) against live accounts.
+- Memory use after the latest features (not re-measured; see `docs/native-memory.md` for earlier numbers).
+- The Debian/Ubuntu and Fedora development-package names in the README.
 - Drafts and Sent-copy behaviour against any real provider; creating a real MCP draft.
 - Any MCP client.
 - Windows, macOS, Snap/Flatpak browsers, X11 input methods, a real Wayland input method.

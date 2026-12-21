@@ -16,9 +16,9 @@ Requirements:
 
 - Go 1.26 or newer (`go 1.26.0` in `go.mod`).
 - `gcc` and `pkg-config` (Gio uses cgo on Linux).
-- Development headers for EGL, Wayland and X11. Package names, from `docs/native.md` (Debian and Fedora names there are from memory and not verified):
+- Development headers for EGL, Wayland and X11. Package names, from `docs/native.md`. **Only the Arch names have been checked. The Debian/Ubuntu and Fedora names are from memory and unverified;** if a build fails on a missing header, search your distribution for the pkg-config module in the first column.
 
-| pkg-config module | Arch | Debian/Ubuntu | Fedora |
+| pkg-config module | Arch | Debian/Ubuntu (unverified) | Fedora (unverified) |
 | --- | --- | --- | --- |
 | `egl` | libglvnd | libegl1-mesa-dev (or libglvnd-dev) | libglvnd-devel |
 | `wayland-egl`, `wayland-client`, `wayland-cursor` | wayland | libwayland-dev | wayland-devel |
@@ -64,7 +64,7 @@ The account is saved after a passing test. After a failed test, `ctrl-s` continu
 
 ## Providers and app passwords
 
-All presets use an app password. Presets only fill in hosts and ports; there is no autodiscovery.
+All presets use an app password. Presets only fill in hosts and ports; there is no autodiscovery. **Only the Proton Bridge preset has been tried by the maintainer against a real account.** The Gmail, iCloud, Fastmail and Yahoo rows, including their SMTP ports and security modes, come from each provider's published settings and are untested; check them against your provider's current help page if a connection test fails.
 
 | Provider | IMAP | SMTP | App password / setup help |
 | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ All presets use an app password. Presets only fill in hosts and ports; there is 
 
 - **Proton does not work directly.** It goes through Proton Mail Bridge, a local program that must be running and signed in. Use the password Bridge generates, not your Proton password. Bridge needs a paid Proton plan, and its ports may differ from the defaults.
 - **Outlook.com and Microsoft 365 are unsupported** because they require OAuth, which this app does not implement.
-- **Not yet verified against a live account:** the Gmail, iCloud, Fastmail and Yahoo presets. They are taken from each provider's published settings and tested only against local test servers. The only real account the project's docs record testing is one Proton Bridge account (the MCP read-only smoke test).
+- **Not yet verified against a live account:** the Gmail, iCloud, Fastmail and Yahoo presets (hosts, ports and SMTP security modes). They are tested only against local test servers. The only real account the project's docs record testing is one Proton Bridge account.
 
 ## Themes
 
@@ -116,6 +116,7 @@ Press `?` in the app for the full key list; it is generated from the one key tab
 - **No OAuth**, so no Outlook.com or Microsoft 365.
 - **Windows and macOS are untested.** Only Linux is documented.
 - **No input method on X11** (no XIM); CJK input there is likely unusable. Wayland text-input is untested with a real input method.
+- **Memory use** has not been re-measured since the latest features. Earlier measurements (one machine, with caveats) are in `docs/native-memory.md`; treat them as indicative only.
 - **Drafts and Sent-copy behaviour** (saving, replacing, filing a Sent copy) has only been tested against in-memory servers, not real providers.
 - The window close veto, clipboard with other apps, and several layouts need a person in a real window; see `docs/native-manual-test.md`.
 
@@ -126,6 +127,8 @@ Not promises, in rough order: in-app HTML rendering, attachments when composing,
 ## Legacy Wails app
 
 The repository root still contains the earlier Wails v3 + web-frontend app (`main.go`, `frontend/`, `*service.go`). It is legacy, is not maintained for this release, and is not built by the instructions above. The native app in `cmd/thundergopher` is the main app.
+
+**Output path clash:** the repository's `Taskfile.yml` builds the native app (`task native:build`) and the legacy Wails build (`task build` on Linux) to the same file, `bin/thundergopher`. Whichever runs last overwrites the other. If you use both, build the native app with `go build ... -o` to a different path (as in the build command above), or copy `bin/thundergopher` away before running the other task.
 
 ## Licence
 

@@ -9,7 +9,7 @@ Unreleased until tagged. First release of the native app.
 ### Added
 
 - **Native app** (`cmd/thundergopher`, binary `thundergopher`): Gio UI, no webview, keyboard driven, labeled panels. Demo mode (`-demo`) with fake accounts and mail.
-- **Accounts and providers**: provider presets (Proton Bridge, Gmail, iCloud, Fastmail, Yahoo, Custom; Outlook listed as unsupported), provider id stored per account, app-password help text and links, special-use folder discovery per account.
+- **Accounts and providers**: provider presets (Proton Bridge, Gmail, iCloud, Fastmail, Yahoo, Custom; Outlook listed as unsupported; only Proton Bridge has been tried by the maintainer on a real account, the other presets and their SMTP ports are untested), provider id stored per account, app-password help text and links, special-use folder discovery per account.
 - **Setup wizard**: first-run and "add account" flow with provider choice, masked app password, a connection test that never sends, live theme preview, optional MCP access, and a save that rolls back keyring and config together if either fails.
 - **Themes**: 22 built-in themes grouped dark and light (official palettes with contrast tests), loaded lazily; Gruvbox dark stays the default; user JSON themes.
 - **Folders and actions**: folder panel with lazy unread counts, read/unread, star, archive, delete (to Trash; permanent delete only in Trash and after asking), move, multi-select, confirm bars, UIDVALIDITY checks.
@@ -26,4 +26,4 @@ Unreleased until tagged. First release of the native app.
 
 ### Known limits
 
-See the README: no attachments when composing, HTML opens in the browser, no OAuth, Windows and macOS untested, and drafts/sent copies only tested against in-memory servers.
+See the README: no attachments when composing (you can only save them from the reader), memory not re-measured, HTML opens in the browser, no OAuth, Windows and macOS untested, and drafts/sent copies only tested against in-memory servers.
