@@ -3,6 +3,7 @@ package screens
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +36,13 @@ type Demo struct {
 
 	// NoKeyring makes SaveAccount fail like a machine without a keyring.
 	NoKeyring bool
+
+	// DownloadTo is the folder DownloadDir returns and SaveAttachment uses
+	// when given none. Empty means attachment saving needs an explicit folder.
+	// The demo only ever writes where the caller says (a test's temp dir).
+	DownloadTo string
+
+	other map[string][]mail.Summary // folders besides INBOX, by account\x00folder
 }
 
 // NewDemo builds the fake mailboxes relative to now.
@@ -120,7 +128,7 @@ func demoMails(now time.Time, uid0 uint32, specs []demoSpec) []mail.Summary {
 		t := day.Add(time.Duration(s.minutes) * time.Minute)
 		out = append(out, mail.Summary{
 			UID: uid0 + uint32(i), From: s.from, FromAddr: s.addr,
-			Subject: s.subject, Date: t, Unread: s.unread,
+			Subject: s.subject, Date: t, Unread: s.unread, UIDValidity: demoValidity,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Date.After(out[j].Date) })
@@ -191,20 +199,30 @@ func (d *Demo) InboxAll() ([]mail.Summary, error) {
 
 // Open returns a fake message. Every fourth one has only an HTML part.
 func (d *Demo) Open(email string, uid uint32) (*mail.Message, error) {
+	return d.OpenIn(email, "INBOX", uid)
+}
+
+// OpenIn is Open for any demo folder. It never marks the message read unless
+// the MarkReadOnOpen setting is on, like the real backend.
+func (d *Demo) OpenIn(email, folder string, uid uint32) (*mail.Message, error) {
 	d.wait()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for _, m := range d.mails[config.Normalize(email)] {
+	for _, m := range d.boxLocked(email, folder) {
 		if m.UID != uid {
 			continue
 		}
-		msg := &mail.Message{From: m.From, FromAddr: m.FromAddr, Subject: m.Subject, Date: m.Date}
+		msg := &mail.Message{From: m.From, FromAddr: m.FromAddr, Subject: m.Subject, Date: m.Date,
+			UIDValidity: demoValidity, Attachments: demoAttachments(uid)}
 		if uid == demoThreadUID {
 			msg.Text = demoThread()
 		} else if uid%4 == 0 {
 			msg.HTML = demoHTML(m.From)
 		} else {
 			msg.Text = demoText(m.From)
+		}
+		if d.settings.MarkReadOnOpen {
+			d.setBoxLocked(email, folder, mapSummaries(d.boxLocked(email, folder), []uint32{uid}, func(m *mail.Summary) { m.Unread = false }))
 		}
 		return msg, nil
 	}
@@ -432,4 +450,258 @@ func (d *Demo) MCPEnabled(email string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.mcp[config.Normalize(email)]
+}
+
+// demoValidity is the UIDVALIDITY of every demo folder.
+const demoValidity = 4242
+
+// demoFolders are the demo's folders, in picker order.
+var demoFolders = []mail.FolderInfo{
+	{Name: "INBOX", Role: mail.RoleInbox},
+	{Name: "Drafts", Role: mail.RoleDrafts},
+	{Name: "Sent", Role: mail.RoleSent},
+	{Name: "Archive", Role: mail.RoleArchive},
+	{Name: "Junk", Role: mail.RoleJunk},
+	{Name: "Trash", Role: mail.RoleTrash},
+	{Name: "Projects"},
+}
+
+func demoHasFolder(name string) bool {
+	for _, f := range demoFolders {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Demo) boxLocked(email, folder string) []mail.Summary {
+	key := config.Normalize(email)
+	if folder == "INBOX" {
+		return d.mails[key]
+	}
+	return d.other[key+"\x00"+folder]
+}
+
+func (d *Demo) setBoxLocked(email, folder string, v []mail.Summary) {
+	key := config.Normalize(email)
+	if folder == "INBOX" {
+		d.mails[key] = v
+		return
+	}
+	if d.other == nil {
+		d.other = map[string][]mail.Summary{}
+	}
+	d.other[key+"\x00"+folder] = v
+}
+
+// mapSummaries returns a copy of in with f applied to the messages in uids.
+func mapSummaries(in []mail.Summary, uids []uint32, f func(*mail.Summary)) []mail.Summary {
+	out := append([]mail.Summary{}, in...)
+	for i := range out {
+		for _, u := range uids {
+			if out[i].UID == u {
+				f(&out[i])
+			}
+		}
+	}
+	return out
+}
+
+// check validates account, folder and validity under d.mu.
+func (d *Demo) checkLocked(email, folder string, validity uint32) error {
+	if !d.hasAccount(email) {
+		return fmt.Errorf("account %q: %w", email, config.ErrAccountNotFound)
+	}
+	if !demoHasFolder(folder) {
+		return fmt.Errorf("folder %q: %w", folder, mail.ErrNoFolder)
+	}
+	if validity != demoValidity {
+		return mail.ErrUIDValidity
+	}
+	return nil
+}
+
+// ListFolders returns the fixed demo folders.
+func (d *Demo) ListFolders(email string) ([]mail.FolderInfo, error) {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.hasAccount(email) {
+		return nil, fmt.Errorf("account %q: %w", email, config.ErrAccountNotFound)
+	}
+	return append([]mail.FolderInfo{}, demoFolders...), nil
+}
+
+// FolderStatus counts the demo folders.
+func (d *Demo) FolderStatus(email string, names []string) ([]mail.FolderCount, error) {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.hasAccount(email) {
+		return nil, fmt.Errorf("account %q: %w", email, config.ErrAccountNotFound)
+	}
+	out := make([]mail.FolderCount, 0, len(names))
+	for _, n := range names {
+		c := mail.FolderCount{Name: n}
+		if !demoHasFolder(n) {
+			c.Err = errors.New("no such folder")
+			out = append(out, c)
+			continue
+		}
+		box := d.boxLocked(email, n)
+		c.Total, c.UIDValidity = uint32(len(box)), demoValidity
+		for _, m := range box {
+			if m.Unread {
+				c.Unread++
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// FolderMessages lists one demo folder, newest first.
+func (d *Demo) FolderMessages(email, folder string) ([]mail.Summary, error) {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.checkLocked(email, folder, demoValidity); err != nil {
+		return nil, err
+	}
+	return append([]mail.Summary{}, d.boxLocked(email, folder)...), nil
+}
+
+// SetSeen marks demo messages read or unread.
+func (d *Demo) SetSeen(email, folder string, validity uint32, uids []uint32, seen bool) error {
+	return d.edit(email, folder, validity, uids, func(m *mail.Summary) { m.Unread = !seen })
+}
+
+// SetFlagged stars or unstars demo messages.
+func (d *Demo) SetFlagged(email, folder string, validity uint32, uids []uint32, flagged bool) error {
+	return d.edit(email, folder, validity, uids, func(m *mail.Summary) { m.Flagged = flagged })
+}
+
+func (d *Demo) edit(email, folder string, validity uint32, uids []uint32, f func(*mail.Summary)) error {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.checkLocked(email, folder, validity); err != nil {
+		return err
+	}
+	d.setBoxLocked(email, folder, mapSummaries(d.boxLocked(email, folder), uids, f))
+	return nil
+}
+
+// Move moves demo messages between folders.
+func (d *Demo) Move(email, from, to string, validity uint32, uids []uint32) error {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.moveLocked(email, from, to, validity, uids)
+}
+
+func (d *Demo) moveLocked(email, from, to string, validity uint32, uids []uint32) error {
+	if err := d.checkLocked(email, from, validity); err != nil {
+		return err
+	}
+	if !demoHasFolder(to) {
+		return fmt.Errorf("folder %q: %w", to, mail.ErrNoFolder)
+	}
+	if from == to {
+		return mail.ErrSameFolder
+	}
+	var keep, moved []mail.Summary
+	for _, m := range d.boxLocked(email, from) {
+		if slices.Contains(uids, m.UID) {
+			moved = append(moved, m)
+		} else {
+			keep = append(keep, m)
+		}
+	}
+	dst := append(append([]mail.Summary{}, d.boxLocked(email, to)...), moved...)
+	sort.SliceStable(dst, func(i, j int) bool { return dst[i].Date.After(dst[j].Date) })
+	d.setBoxLocked(email, from, keep)
+	d.setBoxLocked(email, to, dst)
+	return nil
+}
+
+// Archive moves demo messages to Archive.
+func (d *Demo) Archive(email, from string, validity uint32, uids []uint32) error {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.moveLocked(email, from, "Archive", validity, uids)
+}
+
+// Delete moves demo messages to Trash; from Trash it returns mail.ErrInTrash.
+func (d *Demo) Delete(email, from string, validity uint32, uids []uint32) error {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if from == "Trash" {
+		return mail.ErrInTrash
+	}
+	return d.moveLocked(email, from, "Trash", validity, uids)
+}
+
+// PermanentDelete erases demo messages, only from Trash.
+func (d *Demo) PermanentDelete(email, folder string, validity uint32, uids []uint32) error {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if folder != "Trash" {
+		return mail.ErrNotTrash
+	}
+	if err := d.checkLocked(email, folder, validity); err != nil {
+		return err
+	}
+	var keep []mail.Summary
+	for _, m := range d.boxLocked(email, folder) {
+		if !slices.Contains(uids, m.UID) {
+			keep = append(keep, m)
+		}
+	}
+	d.setBoxLocked(email, folder, keep)
+	return nil
+}
+
+// demoAttachments gives every fifth demo message two attachments (one with a
+// hostile name, shown sanitized like the real backend does).
+func demoAttachments(uid uint32) []mail.Attachment {
+	if uid%5 != 2 {
+		return nil
+	}
+	return []mail.Attachment{
+		{Index: 0, Filename: mail.SanitizeFilename("quarterly report.pdf"), ContentType: "application/pdf", Size: 182_400},
+		{Index: 1, Filename: mail.SanitizeFilename("../../etc/cron.d/notes.txt"), ContentType: "text/plain", Size: 1_200},
+	}
+}
+
+// DownloadDir returns DownloadTo, or an error when it is not set.
+func (d *Demo) DownloadDir() (string, error) {
+	if d.DownloadTo == "" {
+		return "", errors.New("no download folder")
+	}
+	return d.DownloadTo, nil
+}
+
+// SaveAttachment writes a small fake file with the real safe writer, into
+// destDir (or DownloadTo) only. Nothing else on disk is touched.
+func (d *Demo) SaveAttachment(email, folder string, validity, uid uint32, index int, destDir string, overwrite bool) (string, error) {
+	d.wait()
+	d.mu.Lock()
+	err := d.checkLocked(email, folder, validity)
+	d.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	atts := demoAttachments(uid)
+	if index < 0 || index >= len(atts) {
+		return "", mail.ErrNoAttachment
+	}
+	if destDir == "" {
+		destDir = d.DownloadTo
+	}
+	return mail.WriteFileSafe(destDir, atts[index].Filename, strings.NewReader("demo attachment "+atts[index].Filename+"\n"), overwrite)
 }

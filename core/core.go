@@ -178,13 +178,10 @@ func (s *Service) Folders(email string) (mail.Folders, error) {
 	return mail.DiscoverFolders(a)
 }
 
-// Open fetches one message without marking it read (mail.Open peeks).
+// Open fetches one message of INBOX. It does not mark it read (mail.Open
+// peeks) unless the MarkReadOnOpen setting is on.
 func (s *Service) Open(email string, uid uint32) (*mail.Message, error) {
-	a, err := s.resolve(email)
-	if err != nil {
-		return nil, err
-	}
-	return mail.Open(a, uid)
+	return s.OpenIn(email, "INBOX", uid)
 }
 
 func (s *Service) HasPassword(email string) (bool, error) {

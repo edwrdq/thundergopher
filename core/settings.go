@@ -12,6 +12,12 @@ import (
 // app is unaffected.
 type Settings struct {
 	Theme string `json:"theme"`
+	// MarkReadOnOpen makes Open set \Seen after a message was read. Default
+	// false: opening a message leaves it unread.
+	MarkReadOnOpen bool `json:"mark_read_on_open,omitempty"`
+	// DownloadDir is where attachments are saved. Empty means the default
+	// (see DefaultDownloadDir). It must be an absolute path.
+	DownloadDir string `json:"download_dir,omitempty"`
 }
 
 func settingsPath() (string, error) {
