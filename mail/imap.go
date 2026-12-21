@@ -44,12 +44,28 @@ func dial(a Account) (*imapclient.Client, error) {
 	return dialTimeout(a, 0)
 }
 
+// dialTCP opens the TCP connection of every IMAP dial. Tests replace it to
+// map a made-up host name to a local server; it never changes TLS checks.
+var dialTCP = func(addr string, timeout time.Duration) (net.Conn, error) {
+	d := net.Dialer{Timeout: timeout}
+	return d.Dial("tcp", addr)
+}
+
+// errTLSSetup marks a failure to secure the connection (implicit TLS
+// handshake, or STARTTLS refused, unavailable or failed). The connection is
+// closed before any credential is sent.
+var errTLSSetup = errors.New("tls setup failed")
+
 // dialTimeout connects with a TCP connect timeout. If total > 0 it also sets
 // a deadline on the connection, so every later read and write fails once
 // total has elapsed, even when the server accepts TCP and then goes silent.
+//
+// The connection is always encrypted: implicit TLS, or STARTTLS which is
+// required (a server that does not offer it is an error, never a fallback to
+// plaintext). Login is only ever sent after this returns, so PLAIN/LOGIN
+// credentials never cross an unencrypted connection.
 func dialTimeout(a Account, total time.Duration) (*imapclient.Client, error) {
-	d := net.Dialer{Timeout: connectTimeout}
-	conn, err := d.Dial("tcp", a.Host)
+	conn, err := dialTCP(a.Host, connectTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -64,11 +80,16 @@ func dialTimeout(a Account, total time.Duration) (*imapclient.Client, error) {
 		c, err := imapclient.NewStartTLS(conn, opts)
 		if err != nil {
 			conn.Close()
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", errTLSSetup, err)
 		}
 		return c, nil
 	}
-	return imapclient.New(tls.Client(conn, opts.TLSConfig), opts), nil
+	tc := tls.Client(conn, opts.TLSConfig)
+	if err := tc.Handshake(); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("%w: %w", errTLSSetup, err)
+	}
+	return imapclient.New(tc, opts), nil
 }
 
 // hardDeadlineConn never lets a deadline be later than hard (or cleared).
