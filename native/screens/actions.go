@@ -637,6 +637,8 @@ func (a *App) runMailAction(gtx layout.Context, act Action) bool {
 		a.cycleFolder(-1)
 	case ActInbox:
 		a.setFolder(inboxName)
+	case ActEditDraft:
+		a.editDraft()
 	default:
 		return false
 	}
@@ -647,7 +649,7 @@ func (a *App) runMailAction(gtx layout.Context, act Action) bool {
 func isMailKey(act Action) bool {
 	switch act {
 	case ActToggleRead, ActStar, ActArchive, ActDelete, ActMove, ActSelectMode, ActTickRow, ActTickAll,
-		ActNextAtt, ActPrevAtt, ActSaveAtt, ActNextFolder, ActPrevFolder, ActInbox:
+		ActNextAtt, ActPrevAtt, ActSaveAtt, ActNextFolder, ActPrevFolder, ActInbox, ActEditDraft:
 		return true
 	}
 	return false

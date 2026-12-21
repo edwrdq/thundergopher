@@ -20,7 +20,7 @@ func (a *App) settle(timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		a.drain()
-		if a.accountsLoaded && !a.loading && !a.opening && !a.foldersLoading && !a.countsLoading && !a.acting && (a.view != viewSettings || a.set.themesLoaded) {
+		if a.accountsLoaded && !a.loading && !a.opening && !a.foldersLoading && !a.countsLoading && !a.acting && a.draftIdle() && (a.view != viewSettings || a.set.themesLoaded) {
 			return nil
 		}
 		if time.Now().After(deadline) {

@@ -43,6 +43,12 @@ type Demo struct {
 	DownloadTo string
 
 	other map[string][]mail.Summary // folders besides INBOX, by account\x00folder
+
+	// Drafts saved with SaveDraft, by account\x00uid, and the clock they are
+	// dated with. Memory only.
+	drafts    map[string]mail.DraftMessage
+	nextDraft uint32
+	now       time.Time
 }
 
 // NewDemo builds the fake mailboxes relative to now.
@@ -52,6 +58,7 @@ func NewDemo(now time.Time) *Demo {
 		SendDelay: 400 * time.Millisecond,
 		hasPW:     map[string]bool{},
 		mails:     map[string][]mail.Summary{},
+		now:       now,
 	}
 	for _, a := range []struct{ name, email string }{
 		{"personal", "ada@example.org"},
@@ -237,7 +244,11 @@ func (d *Demo) OpenIn(email, folder string, uid uint32) (*mail.Message, error) {
 		}
 		msg := &mail.Message{From: m.From, FromAddr: m.FromAddr, Subject: m.Subject, Date: m.Date,
 			UIDValidity: demoValidity, Attachments: demoAttachments(uid)}
-		if uid == demoThreadUID {
+		d.fillHeadersLocked(msg, email, uid)
+		if dr, ok := d.drafts[draftKey(email, uid)]; ok && folder == "Drafts" {
+			msg.Text, msg.Attachments = dr.Body, nil
+			msg.To, msg.Cc = dr.To, dr.Cc
+		} else if uid == demoThreadUID {
 			msg.Text = demoThread()
 		} else if uid%4 == 0 {
 			msg.HTML = demoHTML(m.From)

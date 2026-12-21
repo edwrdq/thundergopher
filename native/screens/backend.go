@@ -76,6 +76,16 @@ type Backend interface {
 	// file exists and overwrite is false (ask the person, then retry with
 	// overwrite true); mail.ErrSymlink is final.
 	SaveAttachment(email, folder string, validity, uid uint32, index int, destDir string, overwrite bool) (string, error)
+
+	// SaveDraft stores d in the Drafts folder of the account email. With old
+	// set, the new version replaces that stored draft (the new one is stored
+	// first; only the old UID is removed). When the new version was stored
+	// but the old copy could not be removed, the new ref is returned together
+	// with an error wrapping mail.ErrOldDraftKept. It never sends mail.
+	SaveDraft(email string, d mail.DraftMessage, old *core.DraftRef) (core.DraftRef, error)
+	// OpenDraft reads a stored draft back for editing. A stale validity gives
+	// mail.ErrUIDValidity.
+	OpenDraft(email, folder string, uid, validity uint32) (mail.DraftMessage, error)
 }
 
 var _ Backend = (*core.Service)(nil)

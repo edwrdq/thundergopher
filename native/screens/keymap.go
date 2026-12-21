@@ -52,6 +52,12 @@ const (
 	ActNextFolder Action = "nextFolder"
 	ActPrevFolder Action = "prevFolder"
 	ActInbox      Action = "goInbox"
+	// Reply-all, forward and drafts (native only). They only fill or store a
+	// draft; none of them sends mail.
+	ActReplyAll  Action = "replyAll"
+	ActForward   Action = "forward"
+	ActEditDraft Action = "editDraft"
+	ActSaveDraft Action = "saveDraft"
 )
 
 // Bind is one key (or key sequence) bound to an action.
@@ -106,6 +112,10 @@ var Keymap = []Bind{
 	{Keys: "g n", Action: ActNextFolder, Desc: "next folder (g then n)", Native: true},
 	{Keys: "g p", Action: ActPrevFolder, Desc: "previous folder (g then p)", Native: true},
 	{Keys: "g i", Action: ActInbox, Desc: "go to the inbox (g then i)", Native: true},
+	{Keys: "R", Action: ActReplyAll, Desc: "reply to all: the sender and everyone else on the email (only fills compose; nothing is sent)", Native: true},
+	{Keys: "F", Action: ActForward, Desc: "forward the open email (only fills compose; nothing is sent)", Native: true},
+	{Keys: "E", Action: ActEditDraft, Desc: "in a Drafts folder: edit the draft under the cursor (or the open one) in compose", Native: true},
+	{Keys: "C-s", Action: ActSaveDraft, Desc: "compose: save the draft now (it is also saved a few seconds after you stop typing; nothing is sent)", Native: true},
 	{Keys: "?", Action: ActHelp, Desc: "toggle this help"},
 	{Keys: "Escape", Action: ActClose, Desc: "leave a field; close help, settings or compose (asks before discarding a draft)"},
 }

@@ -80,6 +80,9 @@ func TestKeymapKeysAreUniqueAndTypable(t *testing.T) {
 		for j, o := range Keymap {
 			switch {
 			case i == j:
+			case o.Keys == b.Keys && sharedKey(b, o):
+				// ctrl-s: "save anyway" exists only in the setup wizard, "save
+				// draft" only while composing; actionActive keeps them apart.
 			case o.Keys == b.Keys:
 				t.Errorf("%q is bound twice (%q and %q)", b.Keys, b.Action, o.Action)
 			case strings.HasPrefix(o.Keys, b.Keys+" "):
@@ -87,6 +90,13 @@ func TestKeymapKeysAreUniqueAndTypable(t *testing.T) {
 			}
 		}
 	}
+}
+
+// sharedKey lists the one key that is bound twice, for actions that are never
+// live at the same time.
+func sharedKey(a, b Bind) bool {
+	pair := func(x, y Action) bool { return a.Action == x && b.Action == y || a.Action == y && b.Action == x }
+	return a.Keys == "C-s" && pair(ActSetupSaveAnyway, ActSaveDraft)
 }
 
 // keyEffects says, per action, how to get into a state where the action shows
@@ -180,6 +190,30 @@ var keyEffects = map[Action]func(h *composeHarness) (done func() bool){
 	ActReply: func(h *composeHarness) func() bool {
 		openMessage(h, 1)
 		return func() bool { return h.a.composeActive() && h.a.compose.reply }
+	},
+	ActReplyAll: func(h *composeHarness) func() bool {
+		openMessage(h, 1)
+		return func() bool { h.settleAll(); return h.a.composeActive() && h.a.compose.reply }
+	},
+	ActForward: func(h *composeHarness) func() bool {
+		openMessage(h, 1)
+		return func() bool {
+			h.settleAll()
+			return h.a.composeActive() && strings.HasPrefix(h.a.compose.subject.Text(), "Fwd: ")
+		}
+	},
+	ActEditDraft: func(h *composeHarness) func() bool {
+		h.a.setFolder("Drafts")
+		h.settleAll()
+		h.frame()
+		return func() bool { h.settleAll(); return h.a.composeActive() && h.a.compose.draft != nil }
+	},
+	ActSaveDraft: func(h *composeHarness) func() bool {
+		h.a.openCompose(nil)
+		h.a.compose.to.SetTextEnd("grace@work.example.org")
+		h.a.compose.subject.SetText("saved by ctrl-s")
+		h.frame()
+		return func() bool { h.settleAll(); return h.a.compose != nil && h.a.compose.draft != nil }
 	},
 }
 
@@ -383,7 +417,7 @@ func TestCheatSheetOrder(t *testing.T) {
 	for _, r := range allHelpRows() {
 		help = append(help, r[0])
 	}
-	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s u s e d m v t A y n N S gn gp gi ? Escape"; got != want {
+	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s u s e d m v t A y n N S gn gp gi R F E ctrl-s ? Escape"; got != want {
 		t.Errorf("help keys %q, want %q", got, want)
 	}
 }
