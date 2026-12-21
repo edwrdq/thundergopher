@@ -1,16 +1,19 @@
 ---
-/**
- * Section #lightness. PHASE 1 PLACEHOLDER, owned by phase 2.
- * Replace the TODO panel with the section content; keep the <Section> props
- * id="lightness" and band. Copy may be refined within the honesty rules
- * (DESIGN.md). Spec: DESIGN.md "Page structure" > #lightness.
- */
+/** Section #lightness: memory numbers with their caveats (BenchPanel). */
 import Section from '../shell/Section.astro';
-import Panel from '../shell/Panel.astro';
+import BenchPanel from './BenchPanel.astro';
 ---
 
 <Section id="lightness" title="How light is it?" sub="Measured, with the caveats." band>
-  <Panel label="benchmark" class="todo">
-    <p>TODO phase 2: lightness and memory panel (BenchPanel). Numbers only from docs/native-memory*.md, with their caveats.</p>
-  </Panel>
+  <div class="split">
+    <div class="prose">
+      <p>
+        thundergopher is plain Go with the Gio UI toolkit, drawn natively. There is no Electron, no webview and no browser engine in it, so there is no second runtime to keep in memory.
+      </p>
+      <p>
+        The numbers are indicative, from one machine, and they are shown with the conditions next to them. Memory goes up after you open messages, so all three states are listed.
+      </p>
+    </div>
+    <BenchPanel />
+  </div>
 </Section>

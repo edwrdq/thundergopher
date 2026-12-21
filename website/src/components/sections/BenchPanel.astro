@@ -1,0 +1,153 @@
+---
+/**
+ * BenchPanel (bench-): PSS memory rows as a real table with static bars.
+ * Data ONLY from docs/native-memory.md ("Real account, numbers only" and the
+ * Wails sentence). All values are PSS in MB.
+ */
+import Panel from '../shell/Panel.astro';
+
+const rows = [
+  { name: 'thundergopher', ctx: 'real Proton Bridge account, inbox loaded', v: 122, range: '121-123', own: true },
+  { name: 'thundergopher', ctx: 'after opening 20 small messages, back at the inbox', v: 194, range: '186-198', own: true },
+  { name: 'thundergopher', ctx: 'back at the inbox after 40 s idle', v: 166, range: '156-166', own: true },
+  { name: 'earlier Wails app (WebKitGTK)', ctx: 'earlier baseline, not re-measured with this method', v: 345, range: '', own: false },
+];
+const max = Math.max(...rows.map((r) => r.v));
+const SRC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/native-memory.md';
+---
+
+<Panel as="figure" label="memory · lower is better" labelAs="figcaption" id="bench" still>
+  <table class="bench__table">
+    <caption class="sr-only">Memory (PSS, MB) of thundergopher in three states and of the earlier Wails app. Lower is better.</caption>
+    <thead class="sr-only">
+      <tr><th scope="col">case</th><th scope="col">bar</th><th scope="col">PSS in MB</th></tr>
+    </thead>
+    <tbody>
+      {
+        rows.map((r) => (
+          <tr class="bench__row">
+            <th scope="row" class="bench__name">
+              <span class="bench__title">{r.name}</span>
+              <span class="bench__ctx">{r.ctx}</span>
+            </th>
+            <td class="bench__barcell" aria-hidden="true">
+              <span class="bench__track">
+                <span class:list={['bench__fill', { 'bench__fill--own': r.own }]} style={`--w:${((r.v / max) * 100).toFixed(2)}%`} />
+              </span>
+            </td>
+            <td class="bench__val">
+              <span class="bench__num">{r.v}</span> MB
+              {r.range && <span class="bench__range">range {r.range}</span>}
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <div class="bench__method">
+    <p>
+      PSS in MB, median of 3 runs, one machine: an Intel Raptor Lake-P UHD plus NVIDIA AD106M hybrid laptop, Wayland on KDE, Linux. thundergopher commit 3eb6478, measured 2026-12-19, real Proton Bridge account.
+    </p>
+    <ul class="bench__caveats">
+      <li>The numbers pre-date the newest features (title bar, compose and draft changes) and have not been re-measured.</li>
+      <li>About 26 MB PSS of every native number on this laptop is NVIDIA EGL libraries that do not render; Intel/AMD-only machines never load them.</li>
+      <li>Memory grows after opening messages (fallback fonts and text caches). A fix reduced it, but it stays above the first-inbox figure. That is why three rows are shown, not only the best one.</li>
+      <li>The Wails figure comes from an earlier baseline, so the comparison is indicative, not a controlled benchmark.</li>
+      <li>No other email client was measured.</li>
+    </ul>
+    <p><a href={SRC}>source: docs/native-memory.md</a></p>
+  </div>
+</Panel>
+
+<style>
+  .bench__table {
+    display: block;
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .bench__table tbody {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .bench__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name val'
+      'bar bar';
+    gap: var(--space-2) var(--space-3);
+    align-items: baseline;
+  }
+  .bench__name {
+    grid-area: name;
+    display: block;
+    text-align: left;
+    font-weight: 500;
+    color: var(--text-1);
+  }
+  .bench__title {
+    display: block;
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .bench__ctx {
+    display: block;
+    color: var(--label-ink);
+    font-size: var(--fs-sm);
+    font-weight: 300;
+  }
+  .bench__barcell {
+    grid-area: bar;
+    display: block;
+    padding: 0;
+  }
+  .bench__track {
+    display: block;
+    height: 0.9em;
+    background: var(--hover);
+  }
+  .bench__fill {
+    display: block;
+    height: 100%;
+    width: var(--w);
+    background: var(--text-4);
+  }
+  .bench__fill--own {
+    background: var(--accent);
+  }
+  .bench__val {
+    grid-area: val;
+    display: block;
+    text-align: right;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .bench__num {
+    font-weight: 500;
+  }
+  .bench__range {
+    display: block;
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+  }
+  .bench__method {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: var(--border-thickness) solid var(--border);
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-prose);
+  }
+  .bench__method > * + * {
+    margin-top: var(--space-2);
+  }
+  .bench__caveats {
+    padding-left: 1.2em;
+    list-style: disc;
+  }
+  .bench__caveats li + li {
+    margin-top: var(--space-1);
+  }
+</style>
