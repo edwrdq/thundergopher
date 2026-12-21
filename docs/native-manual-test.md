@@ -578,6 +578,50 @@ font.
   automated test (check feel only)**: `TestComposeEntryKeepsADirtyDraft` in
   `native/screens/keymap_test.go`.
 
+## 20. Folders, actions and attachments
+
+Use a throwaway account or the demo (`-demo`). Nothing here can send mail.
+
+- [ ] Folder panel: select an account. Expected: its folders appear with
+  unread counts a moment later (the list never freezes). Click `sent`: the
+  list shows that folder. `gn`/`gp`/`gi` walk the folders and go to the inbox.
+  Marker: **has automated test (check feel only)**:
+  `TestFolderPanelListsFoldersWithLazyCounts`, `TestSwitchingFoldersLoadsThatFolder`.
+- [ ] Switch accounts quickly several times. Expected: counts shown are always
+  the selected account's. Marker: **has automated test**:
+  `TestStaleFolderCountsAreDropped`.
+- [ ] Press `u`, `s` on a message: unread marker / `*` flips and the counts
+  follow. Marker: **has automated test (check feel only)**:
+  `TestEachActionCallsBackendWithValidityAndUIDs`.
+- [ ] Press `d`: `moved to Trash`, the cursor stays at the same place, no
+  question. Open `trash`, press `d`: a bar asks to delete permanently, naming
+  the count; esc cancels, `y` deletes. Marker: **has automated test**:
+  `TestPermanentDeleteInTrashNeedsConfirm`, `TestDeleteKeepsTheCursorOnTheNextMessage`.
+- [ ] `m` opens the folder picker; pick one; the message moves. Esc cancels.
+  Marker: **has automated test**: `TestMoveEscapeCancelsWithoutCalling`.
+- [ ] `v`, then `t` on three rows, then `e`: the bar says `archive 3
+  messages?`. Esc: nothing changes. Marker: **has automated test**:
+  `TestBatchActionsAskAndNameTheCount`.
+- [ ] On a real server, delete a message that another client already removed or
+  after the mailbox was recreated: expected a plain message about the folder
+  having changed, and a refreshed list. Marker: **needs a real server**
+  (automated with a fake: `TestUIDValidityErrorRefreshesAndExplains`).
+- [ ] Open an unread message. Expected: it stays unread. Settings, tick "mark
+  messages read when I open them": opening now marks it read. Marker: **has
+  automated test**: `TestMarkReadOnOpenDefaultOffAndOnlyBySetting`,
+  `TestSettingsToggleKeepsOtherSettings`.
+- [ ] Open a message with attachments. Expected: a labeled block with name,
+  type and size. `n`/`N` choose, `S` asks with the file name and the folder;
+  `y` saves and the status shows the path. Save the same one again: a second
+  question offers overwrite. Look in the folder: the file is there, mode 0600,
+  and was not opened. Marker: **has automated test (check feel and the file)**:
+  `TestAttachmentsSaveAndOverwriteFlow`, `TestAttachmentTypedFolderAndSymlinkError`.
+- [ ] Put a symbolic link with the attachment's name in the download folder and
+  save to it: expected an error, the link target untouched. Marker: **needs a
+  real file system check** (writer is tested in `mail`).
+- [ ] The help overlay (`?`) has many rows now: on a short window it scrolls
+  with the mouse wheel. Marker: **manual only**.
+
 ## Tests cited
 
 These test names were found by reading the `*_test.go` files in the repo.
@@ -617,6 +661,10 @@ They were not run for this checklist.
 - `native/screens/htmlview_hostile_test.go`: `TestHostileHTML`
 - `native/screens/htmlview_signal_test.go`: `TestPageRemovedOnSignal`, `TestPageSweptAfterKill`
 - `native/screens/readernav_test.go`: `TestArrowsAndPagesScroll`, `TestArrowsMoveTheCaret`, `TestScrollKeysNeedBodyFocus`
+- `native/screens/actions_test.go`: `TestFolderPanelListsFoldersWithLazyCounts`, `TestStaleFolderCountsAreDropped`,
+  `TestSwitchingFoldersLoadsThatFolder`, `TestEachActionCallsBackendWithValidityAndUIDs`,
+  `TestPermanentDeleteInTrashNeedsConfirm`, `TestBatchActionsAskAndNameTheCount`, `TestAttachmentsSaveAndOverwriteFlow`,
+  `TestMarkReadOnOpenDefaultOffAndOnlyBySetting`, `TestUIDValidityErrorRefreshesAndExplains`
 - `native/screens/keymap_test.go` (compose entry): `TestComposeEntryOnlyOpensCompose`, `TestComposeKeyAfterFoldersClick`,
   `TestComposeEntryKeepsADirtyDraft`
 - `native/fonts/mapped_fault_test.go`: `TestReplacingByRenameKeepsTheMapping`, `TestOverwritingInPlaceChangesMappedBytes`,

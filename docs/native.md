@@ -118,6 +118,82 @@ the wizard opens.
 Scenes (`screens.Scenes`): `setup-welcome`, `setup-provider`, `setup-account`,
 `setup-failed`, `setup-theme`, `setup-mcp`.
 
+## Folders, message actions and attachments (phase B)
+
+Code: `native/screens/folderlist.go` (folder list, lazy counts, switching),
+`actions.go` (actions, ticking, the question bar, the move picker, settings
+copy), `actionview.go` (bar and picker drawing), `attach.go` (attachments),
+the folder panel in `folders.go`, the row marks in `native/ui/row.go`.
+
+**Folder panel.** For the one selected account it lists the folders that
+`ListFolders` found: inbox, drafts, sent, archive, all mail, junk, trash, then
+the other folders. Unread counts (total, dimmed, when nothing is unread) come
+from `FolderStatus`, fetched on a goroutine when the account is selected and
+after every action, for the first 40 folders only (special folders sort
+first). Results carry a generation and the account; a late answer for another
+account or an older request is dropped. Folders and counts belong to one
+account and are dropped when it changes or when "all accounts" is shown (that
+view lists nothing per folder and asks for nothing). Clicking a folder, or
+`gn` / `gp` / `gi`, loads `FolderMessages` (newest 50) instead of the inbox;
+search still searches the inbox. The panel scrolls if there are many folders.
+
+**Keys** (all in the keymap table, so the help overlay and the idle cheat sheet
+show them; no key sends mail):
+
+| key | does |
+|---|---|
+| `u` | mark read / unread (read if any is unread) |
+| `s` | star / unstar (a `*` in the row, theme Accent) |
+| `e` | archive (Archive folder, or All Mail) |
+| `d` | delete: move to Trash, status `moved to Trash`, no question. Inside Trash it deletes for good and asks first, naming the count |
+| `m` | move to a folder (the themed picker in a small modal; enter picks, esc cancels) |
+| `v` | multi-select mode on/off (status mode `SELECT`) |
+| `t` / `A` | tick the row under the cursor / tick all or none |
+| `y` | yes to the question bar (esc, or the cancel button, says no) |
+| `n` / `N` / `S` | reader: next / previous attachment, save the chosen one |
+| `gn` / `gp` / `gi` | next folder, previous folder, inbox |
+
+They act on the ticked messages if any; else on the open message when the
+keyboard is on the reader panel (click it); else on the message under the
+list cursor. They are off in settings, the wizard and compose, and while a
+question or the picker is up only `y`, esc and `?` work.
+
+**Confirms.** Any action on ticked messages (even one) asks first ("archive 3
+messages?"). A permanent delete always asks ("delete 1 message permanently?",
+button "delete forever"). Esc cancels without calling the backend.
+
+**UIDVALIDITY and errors.** Each action sends the UIDVALIDITY of the list row
+(`Summary.UIDValidity`; the open message's own for a save). On
+`ErrUIDValidity` nothing was changed: the folder list and the message list are
+refreshed and the status line says so. The other mail errors have a plain
+sentence each (`actionErrText` in `actions.go`); anything else says
+"couldn't <verb>". Raw errors, addresses and message content are never shown.
+After a success the list is updated in place (read and star flags; removed
+rows are dropped) and the cursor stays on the message that took the removed
+one's place; the counts are refreshed. A batch across "all accounts" makes one
+call per account and UIDVALIDITY.
+
+**Reading never marks read** unless the setting is on. `OpenIn` is used for
+every open; the UI never calls `SetSeen` for it. Settings has a checkbox "mark
+messages read when I open them" (default off) and a "download folder" field
+(enter saves; empty = default; must be an absolute path). Both load, change
+and save through `LoadSettings`/`SaveSettings`, so other fields (theme)
+survive; choosing a theme now does the same (it used to overwrite the file).
+
+**Attachments.** The reader shows a labeled "attachments" block (name, type,
+size; names are `mail.SanitizeFilename`d, at most 6 rows shown, `n`/`N` or a
+click choose). `S` opens a bar with the file name, size and the destination
+folder in an editable field (default: the backend's download folder).
+Confirming calls `SaveAttachment(..., overwrite=false)` on a goroutine. If the
+file exists a second bar asks to overwrite; a symbolic link is a final error.
+The saved path goes to the status line. Nothing is opened or run.
+
+**Memory.** Per account: one folder list and at most 40 counts, replaced on
+every refresh and dropped on account change. Ticks are a map of at most the
+50 listed messages. No cache grows with the mailbox.
+
+Scenes for `-png -screen`: `folders`, `attachments`, `batch-confirm`, `move`.
+
 ## Open HTML in the browser (interim)
 
 The reader draws plain text only. Until HTML is rendered inside the app, `b`
