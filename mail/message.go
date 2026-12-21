@@ -41,9 +41,23 @@ type Message struct {
 	// It is hostile input. It is never serialized, so the Wails frontend
 	// cannot receive it.
 	RawHTML string `json:"-"`
+
+	// UIDValidity is the UIDVALIDITY of the folder the message was read from;
+	// pass it to the action functions (SetSeen, Move, SaveAttachment, ...).
+	UIDValidity uint32
+	// Attachments lists the attachment parts, taken from the body structure
+	// only: no attachment bytes were fetched to build it.
+	Attachments []Attachment
 }
 
+// Open reads one message of INBOX. It never sets \Seen.
 func Open(a Account, uid uint32) (*Message, error) {
+	return OpenIn(a, "INBOX", uid)
+}
+
+// OpenIn reads one message of the given folder. It never sets \Seen (every
+// fetch is a PEEK); marking it read is a separate, explicit SetSeen.
+func OpenIn(a Account, folder string, uid uint32) (*Message, error) {
 	c, err := dialTimeout(a, callTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
@@ -54,7 +68,8 @@ func Open(a Account, uid uint32) (*Message, error) {
 	}
 	defer func() { c.Logout().Wait() }()
 
-	if _, err := c.Select("INBOX", nil).Wait(); err != nil {
+	box, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
 		return nil, fmt.Errorf("select: %w", err)
 	}
 
@@ -73,7 +88,9 @@ func Open(a Account, uid uint32) (*Message, error) {
 	}
 	m := msgs[0]
 
-	out := &Message{}
+	out := &Message{UIDValidity: box.UIDValidity}
+	h0, p0 := findTextParts(m.BodyStructure)
+	out.Attachments = listAttachments(m.BodyStructure, h0, p0)
 	if m.Envelope != nil {
 		out.Subject, out.Date = m.Envelope.Subject, m.Envelope.Date
 		if len(m.Envelope.From) > 0 {
