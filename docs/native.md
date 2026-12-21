@@ -152,6 +152,9 @@ show them; no key sends mail):
 | `y` | yes to the question bar (esc, or the cancel button, says no) |
 | `n` / `N` / `S` | reader: next / previous attachment, save the chosen one |
 | `gn` / `gp` / `gi` | next folder, previous folder, inbox |
+| `E` | in a Drafts folder: edit the draft under the cursor (or the open one) in compose; saving replaces that draft. Nothing is sent. |
+| `R` / `F` | reply all / forward the open message (they only fill compose) |
+| `ctrl-s` | in compose: save the draft now (autosave runs a few seconds after you stop typing) |
 
 They act on the ticked messages if any; else on the open message when the
 keyboard is on the reader panel (click it); else on the message under the
