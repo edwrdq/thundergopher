@@ -43,7 +43,7 @@ source=("$pkgname-$pkgver.tar.gz::https://github.com/edwrdq/thundergopher/archiv
 # SKIP (tarball only) is a placeholder until the v0.1.0 tag exists. After tagging, run
 # `updpkgsums` in this directory (the .desktop hash is already set) (see README.md) and regenerate .SRCINFO.
 # Do not submit to the AUR with SKIP for the tarball.
-sha256sums=('SKIP'
+sha256sums=('375a699eaf9b5d0fe4de23a173fba21d9702247f1c9ac4d66e73bc40e7644a33'
             'f74baf1739225a8afd9046ed74e350e1d590a92c6f83b7051ce2e0c5bd0c18f8')
 
 prepare() {
