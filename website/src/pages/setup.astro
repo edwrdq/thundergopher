@@ -1,0 +1,207 @@
+---
+/**
+ * /setup: one guide for every provider the app has a preset for.
+ * Facts: README "first run" and "providers and app passwords"; hosts, ports and
+ * status come from src/data/providers.ts. Do not add claims that are not in the
+ * README or docs: only Proton Bridge has been tried on a real account.
+ */
+import Base from '../layouts/Base.astro';
+import Panel from '../components/shell/Panel.astro';
+import { PROVIDERS } from '../data/providers';
+
+const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(--text-4)', no: 'var(--red)' };
+const wizard = (name: string) => [
+  'Install thundergopher and start it. With no account the setup wizard opens by itself (or press a in settings).',
+  `Choose ${name} as the provider.`,
+  'Enter your address and the password from the section below. It is masked.',
+  'The connection test signs in to IMAP and SMTP. It never sends mail.',
+  'Pick a theme, decide about MCP (off by default), and save. The password goes to your OS keyring.',
+];
+---
+
+<Base
+  title="Set up your account"
+  description="Step by step account setup for Gmail, iCloud, Fastmail, Yahoo, Proton Mail via Bridge and custom IMAP/SMTP in thundergopher."
+>
+  <div class="wrap setup-page">
+    <header class="setup-head">
+      <p class="setup-kicker"><a href="/#setup">← home</a></p>
+      <h1 class="setup-title" tabindex="-1">Set up your account</h1>
+      <p class="setup-lead">
+        thundergopher signs in with an app password and talks IMAP and SMTP. These are the providers it has presets
+        for. <strong>Only Proton Bridge has been tried on a real account, by the maintainer.</strong> Gmail, iCloud,
+        Fastmail and Yahoo come from each provider's published settings and are untested, so check them against
+        the provider's own help page if a connection fails.
+      </p>
+    </header>
+
+    <Panel label="before you start" still>
+      <ul class="setup-list">
+        <li>An <strong>app password</strong> from your provider, never your normal password. Each section links the provider's help page for it.</li>
+        <li>A working OS keyring (for example gnome-keyring or KWallet). Passwords live only there. With no keyring nothing is saved, and the wizard tells you to start or unlock one.</li>
+        <li>Not installed yet? See <a href="/#install">install</a>. You can also try <code>thundergopher -demo</code> first: fake accounts and mail.</li>
+      </ul>
+    </Panel>
+
+    <nav class="setup-toc" aria-label="Providers">
+      <ul role="list">
+        {PROVIDERS.map((p) => <li><a href={`#${p.id}`}>{p.name}</a></li>)}
+      </ul>
+    </nav>
+
+    {
+      PROVIDERS.map((p) => (
+        <section id={p.id} class="setup-prov" aria-labelledby={`${p.id}-h`}>
+          <Panel as="div" label={p.kind === 'no' ? 'not supported' : p.status} still>
+            <h2 id={`${p.id}-h`} class="setup-h2" tabindex="-1">
+              <span class="swatch" aria-hidden="true" style={`--swatch: ${swatch[p.kind]}`} />
+              {p.name}
+            </h2>
+
+            {p.kind === 'no' ? (
+              <p class="setup-p">
+                Outlook.com and Microsoft 365 are not supported. They need OAuth, and thundergopher does not do
+                OAuth yet. It is on the roadmap.
+              </p>
+            ) : (
+              <>
+                <dl class="setup-hosts">
+                  <div><dt>IMAP</dt><dd>{p.imap}</dd></div>
+                  <div><dt>SMTP</dt><dd>{p.smtp}</dd></div>
+                </dl>
+                {p.kind === 'custom' ? (
+                  <p class="setup-p">
+                    Pick <strong>Custom</strong> in the wizard and enter the IMAP and SMTP host, port and whether it
+                    uses STARTTLS. Use an app password if your provider offers one. Certificates are verified for
+                    every host that is not loopback, and plaintext IMAP or SMTP is refused for those hosts.
+                  </p>
+                ) : (
+                  <p class="setup-p">Pick <strong>{p.name}</strong> in the wizard. The preset fills in the hosts and ports above.</p>
+                )}
+                {p.detail && p.kind !== 'custom' && <p class="setup-p">{p.detail}</p>}
+                {p.id === 'proton' && (
+                  <p class="setup-p">
+                    Bridge's ports may not match the defaults above: if the test fails, check the ports in Bridge's
+                    own settings. Bridge uses a self-signed certificate, so certificate checks are relaxed for
+                    loopback addresses only.
+                  </p>
+                )}
+                <ol class="setup-steps">
+                  {wizard(p.name).map((s) => <li>{s}</li>)}
+                </ol>
+                {p.help && (
+                  <p class="setup-p">
+                    App password and setup help: <a href={p.help} rel="noopener">{p.name} help page</a>
+                  </p>
+                )}
+              </>
+            )}
+          </Panel>
+        </section>
+      ))
+    }
+
+    <section id="troubleshooting" class="setup-prov" aria-labelledby="troubleshooting-h">
+      <Panel as="div" label="if the connection test fails" still>
+        <h2 id="troubleshooting-h" class="setup-h2" tabindex="-1">If the connection test fails</h2>
+        <ul class="setup-list">
+          <li>The test shows the failure in plain words and never sends mail.</li>
+          <li>Check the host, port and security mode against your provider's current help page. The presets are not autodiscovery.</li>
+          <li>Make sure you used an app password, not your normal password. For Proton, use the one Bridge generates, with Bridge running and signed in.</li>
+          <li>After a failed test, <code>ctrl-s</code> continues anyway, but the account might not work.</li>
+          <li>With no keyring, nothing is saved. Start or unlock one and try again.</li>
+          <li>Reopen the wizard any time from settings with <code>a</code>.</li>
+        </ul>
+        <p class="setup-p">
+          Hit something the presets get wrong? Please
+          <a href="https://github.com/edwrdq/thundergopher/issues" rel="noopener">open an issue</a>. That is how the untested
+          presets get checked.
+        </p>
+      </Panel>
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .setup-page {
+    padding-block: var(--space-6);
+    max-width: 52rem;
+  }
+  .setup-page > * + * {
+    margin-top: var(--space-5);
+  }
+  .setup-kicker {
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+  }
+  .setup-title {
+    margin-top: var(--space-2);
+  }
+  .setup-lead,
+  .setup-p {
+    max-width: var(--measure);
+    line-height: var(--lh-prose);
+  }
+  .setup-lead {
+    margin-top: var(--space-3);
+    color: var(--text-2);
+  }
+  .setup-p {
+    margin-top: var(--space-3);
+    color: var(--text-2);
+  }
+  .setup-list,
+  .setup-steps {
+    margin: 0;
+    padding-left: 1.2em;
+    line-height: var(--lh-prose);
+    color: var(--text-2);
+  }
+  .setup-steps {
+    margin-top: var(--space-3);
+  }
+  .setup-list li + li,
+  .setup-steps li + li {
+    margin-top: var(--space-2);
+  }
+  .setup-toc ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .setup-toc a {
+    display: inline-block;
+    min-height: 24px;
+  }
+  .setup-h2 {
+    font-size: 1.15em;
+    font-weight: 500;
+  }
+  .setup-h2 .swatch {
+    margin-right: 0.5em;
+  }
+  .setup-hosts {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+  }
+  .setup-hosts div {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .setup-hosts dt {
+    min-width: 4.5em;
+    color: var(--label-ink);
+    font-weight: 500;
+  }
+  .setup-hosts dd {
+    margin: 0;
+    color: var(--text-1);
+  }
+  .setup-prov {
+    scroll-margin-top: calc(var(--header-h, 4rem) + var(--space-3));
+  }
+</style>

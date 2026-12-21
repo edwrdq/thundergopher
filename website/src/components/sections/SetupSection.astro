@@ -12,10 +12,14 @@ import ProviderTable from './ProviderTable.astro';
   <div class="stack setup-body">
     <SetupSteps />
     <ProviderTable />
+    <p class="setup-more">Step by step for each provider: <a href="/setup">the setup guide</a>.</p>
   </div>
 </Section>
 
 <style>
+  .setup-more {
+    color: var(--text-2);
+  }
   .setup-body > * + * {
     margin-top: var(--space-5);
   }
