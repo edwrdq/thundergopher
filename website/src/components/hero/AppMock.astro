@@ -1,0 +1,462 @@
+---
+/**
+ * AppMock: an HTML/CSS sketch of the app's main screen (search, folders,
+ * inbox, reader, status line) with fake mail. Not a screenshot. Uses only
+ * theme variables, so it re-themes live with the page (or with any
+ * ancestor that has data-theme).
+ *
+ * Keyboard (when the message list has focus): j / k or arrows move the
+ * cursor, Enter or o opens, Esc goes back to the key list, Home / End.
+ * Click a row to open it. Script: ./mock.ts. Site keys are suspended inside
+ * [data-keys="local"].
+ *
+ * Breakpoints (viewport): folders hidden < 720px; panels stacked < 560px.
+ */
+import Panel from '../shell/Panel.astro';
+import { MOCK_ACCOUNT, MOCK_ACCOUNTS, MOCK_FOLDERS, MOCK_HELP, MOCK_MESSAGES } from './mock-data';
+
+const total = MOCK_MESSAGES.length;
+const unread = MOCK_MESSAGES.filter((m) => m.unread).length;
+const groups = ['today', 'yesterday', 'this week'] as const;
+---
+
+<div class="tgm" data-mock>
+  <Panel class="tgm__search" label="search" still>
+    <div class="tgm__input" aria-hidden="true">search messages... (/)</div>
+  </Panel>
+
+  <div class="tgm__main">
+    <Panel as="div" class="tgm__folders" label="folders" still aria-hidden="true">
+      <p class="tgm__compose"><span class="tgm__accent">+</span> compose <span class="tgm__key">c</span></p>
+      <p class="tgm__heading">mailboxes</p>
+      <ul role="list" class="tgm__folderlist">
+        {
+          MOCK_FOLDERS.map((f, i) => (
+            <li class:list={['tgm__folder', { 'is-current': i === 0 }]}>
+              <span class="tgm__hash">#</span>
+              <span class="tgm__fname">{f.name}</span>
+              {f.count > 0 && (
+                <span class:list={['tgm__count', { 'tgm__badge': f.badge }]} data-count={f.name}>
+                  {f.count}
+                </span>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+      <p class="tgm__heading">accounts</p>
+      <ul role="list" class="tgm__folderlist">
+        {
+          MOCK_ACCOUNTS.map((a, i) => (
+            <li class:list={['tgm__folder', { 'is-current': i === 0 }]}>
+              <span class="swatch" style={`--swatch: var(--acct-${a.acct})`} />
+              <span class="tgm__fname">{a.name}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </Panel>
+
+    <Panel as="div" class="tgm__inbox" id="tgm-inbox" flush>
+      <span slot="label" data-inbox-label>inbox — {total} · <span data-unread-count>{unread}</span> new</span>
+      <div
+        class="tgm__list"
+        role="listbox"
+        tabindex="0"
+        aria-label="Preview inbox, fake messages. j and k move, Enter opens."
+        aria-activedescendant={`tgm-${MOCK_MESSAGES[0]!.id}`}
+        data-keys="local"
+        data-mock-list
+      >
+        {
+          groups.map((g) => (
+            <div role="group" aria-label={g} class="tgm__group">
+              <div class="tgm__day" aria-hidden="true">{g}</div>
+              {MOCK_MESSAGES.filter((m) => m.group === g).map((m) => {
+                const i = MOCK_MESSAGES.indexOf(m);
+                return (
+                  <div
+                    id={`tgm-${m.id}`}
+                    role="option"
+                    aria-selected={i === 0 ? 'true' : 'false'}
+                    class:list={['tgm__row', { 'is-unread': m.unread, 'is-cursor': i === 0 }]}
+                    data-index={i}
+                  >
+                    <span class="tgm__from">
+                      {m.starred && <span class="tgm__star" aria-label="starred">* </span>}
+                      {m.from}
+                    </span>
+                    <span class="tgm__time">{m.time}</span>
+                    <span class="tgm__subject">{m.subject}</span>
+                    {m.unread && <span class="sr-only" data-unread-sr>, unread</span>}
+                  </div>
+                );
+              })}
+            </div>
+          ))
+        }
+      </div>
+    </Panel>
+
+    <Panel as="div" class="tgm__reader" flush>
+      <span slot="label" data-reader-label>message</span>
+      <div class="tgm__readerbody" aria-live="polite">
+        <div class="tgm__view" data-view="help">
+          <p class="tgm__acct"><span class="swatch" style="--swatch: var(--acct-1)"></span> {MOCK_ACCOUNT.name}</p>
+          <p class="tgm__addr">{MOCK_ACCOUNT.addr}</p>
+          <p class="tgm__summary">inbox · {total} messages · <span data-unread-count>{unread}</span> unread</p>
+          <dl class="tgm__help">
+            {
+              MOCK_HELP.map(([k, d]) => (
+                <div>
+                  <dt>{k}</dt>
+                  <dd>{d}</dd>
+                </div>
+              ))
+            }
+          </dl>
+        </div>
+        {
+          MOCK_MESSAGES.map((m) => (
+            <article class="tgm__view" data-view={m.id} hidden>
+              <h3 class="tgm__subj">{m.subject}</h3>
+              <p class="tgm__sender">
+                <span>{m.from}</span>
+                <span class="tgm__email">&lt;{m.addr}&gt;</span>
+              </p>
+              <p class="tgm__date">{m.date}</p>
+              <div class="tgm__text">
+                {m.body.map((p) => <p>{p}</p>)}
+                {m.quote && (
+                  <blockquote>
+                    {m.quote.map((q) => (
+                      <p>&gt; {q}</p>
+                    ))}
+                  </blockquote>
+                )}
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    </Panel>
+  </div>
+
+  <div class="tgm__status" aria-hidden="true">
+    <span class="tgm__mode">NORMAL</span>
+    <ul role="list" class="bars tgm__segs">
+      <li>inbox <span data-mock-pos>1/{total}</span></li>
+      <li class="tgm__seg-acct">
+        <span class="swatch" style="--swatch: var(--acct-1)"></span>{MOCK_ACCOUNT.addr}
+        <span class="tgm__dim">{MOCK_ACCOUNT.index}/{MOCK_ACCOUNT.total}</span>
+      </li>
+      <li class="tgm__seg-theme" data-mock-theme>gruvbox-dark</li>
+      <li class="tgm__dim">? keys</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  import './mock';
+</script>
+
+<style is:global>
+  /* global on purpose: the classes land on child Panel elements too.
+     Everything is namespaced .tgm*. */
+  .tgm {
+    --panel-bg: var(--bg-4); /* reset: the hero frame paints --bg-3 */
+    --row-h: calc(2 * 1.3em + 2 * var(--row-pad) + 1px);
+    display: grid;
+    gap: var(--gap);
+    padding: var(--gap);
+    background: var(--bg-3);
+    color: var(--text-2);
+    font-size: clamp(12px, 0.68rem + 0.3vw, 14.5px);
+    line-height: var(--lh);
+    text-align: left;
+  }
+  .tgm .panel {
+    margin-top: 0.5em;
+  }
+  .tgm__input {
+    padding: 0.35em 0.6em;
+    border: 1px solid var(--border);
+    color: var(--label-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tgm__main {
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: stretch;
+  }
+  @media (min-width: 720px) {
+    .tgm__main {
+      grid-template-columns: minmax(9.5em, 12em) minmax(0, 1fr) minmax(0, 1.25fr);
+    }
+  }
+  .tgm__folders {
+    display: none;
+  }
+  @media (min-width: 720px) {
+    .tgm__folders {
+      display: block;
+    }
+  }
+  @media (max-width: 559.98px) {
+    .tgm__main {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tgm__seg-acct,
+    .tgm__seg-theme {
+      display: none !important;
+    }
+  }
+
+  /* folders */
+  .tgm__compose {
+    display: flex;
+    gap: 0.5em;
+    padding: 0.2em 0.5em;
+    color: var(--text-1);
+  }
+  .tgm__compose .tgm__key {
+    margin-left: auto;
+  }
+  .tgm__accent {
+    color: var(--accent);
+  }
+  .tgm__key {
+    color: var(--label-ink);
+  }
+  .tgm__heading {
+    margin: 1em 0 0.35em 0.6em;
+    color: var(--label-ink);
+    font-size: var(--fs-xs);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .tgm__folder {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.2em 0.5em;
+    color: var(--text-2);
+  }
+  .tgm__folder.is-current {
+    background: var(--active);
+    color: var(--text-1);
+  }
+  .tgm__hash {
+    color: var(--label-ink);
+  }
+  .tgm__folder.is-current .tgm__hash {
+    color: var(--text-1);
+  }
+  .tgm__count {
+    margin-left: auto;
+    color: var(--label-ink);
+    font-size: var(--fs-sm);
+  }
+  /* the app paints badges in --accent; here the number sits on --active
+     with an accent edge, because --bg-4 on --accent is 3.49:1 in
+     gruvbox-light (below AA) */
+  .tgm__badge {
+    padding: 0 0.4em;
+    background: var(--active);
+    box-shadow: inset 3px 0 0 var(--accent);
+    color: var(--text-1);
+    font-weight: 500;
+  }
+
+  /* inbox list */
+  .tgm__list {
+    position: relative; /* offsetParent for rows (mock.ts keepVisible) */
+    height: calc(8 * var(--row-h) + 3 * 1.8em);
+    padding: 0.2em 0.7em 0.5em;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .tgm__list:focus-visible {
+    outline: none;
+  }
+  .tgm__day {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.6em 0 0.25em;
+    color: var(--label-ink);
+    font-size: var(--fs-xs);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .tgm__day::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--border);
+    opacity: 0.6;
+  }
+  .tgm__row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1em;
+    padding: var(--row-pad) 0.6em;
+    border-bottom: 1px solid var(--hover);
+    cursor: pointer;
+    transition: background-color var(--dur) var(--ease);
+  }
+  .tgm__row:hover {
+    background: var(--hover);
+  }
+  .tgm__row.is-open {
+    background: var(--active);
+  }
+  .tgm__row.is-cursor {
+    box-shadow: inset 0 0 0 1px var(--border-hover);
+  }
+  .tgm__list:focus .tgm__row.is-cursor {
+    box-shadow: inset 0 0 0 var(--border-thickness) var(--border-hover);
+  }
+  .tgm__row.is-unread::before {
+    content: '';
+    position: absolute;
+    left: -0.55em;
+    top: 0.35em;
+    bottom: 0.35em;
+    width: 3px;
+    background: var(--accent);
+  }
+  .tgm__from {
+    color: var(--text-2);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .is-unread .tgm__from {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .tgm__star {
+    color: var(--accent);
+  }
+  .tgm__time {
+    color: var(--label-ink);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+    align-self: center;
+  }
+  .tgm__subject {
+    grid-column: 1 / -1;
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* reader */
+  .tgm__readerbody {
+    height: 100%;
+    padding: 0.6em var(--panel-pad) var(--panel-pad);
+  }
+  .tgm__acct {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    color: var(--text-1);
+  }
+  .tgm__addr,
+  .tgm__date,
+  .tgm__email {
+    color: var(--label-ink);
+    font-size: var(--fs-sm);
+  }
+  .tgm__summary {
+    margin: 1em 0 0.9em;
+    padding-bottom: 0.9em;
+    border-bottom: 1px solid var(--hover);
+    color: var(--text-3);
+  }
+  .tgm__help {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13em, 1fr));
+    gap: 0.25em 1.5em;
+  }
+  .tgm__help > div {
+    display: grid;
+    grid-template-columns: 6.5em 1fr;
+  }
+  .tgm__help dt {
+    color: var(--label-ink);
+  }
+  .tgm__help dd {
+    color: var(--text-1);
+  }
+  .tgm__subj {
+    color: var(--text-1);
+    font-size: 1.05em;
+    font-weight: 500;
+    line-height: var(--lh);
+    letter-spacing: 0;
+  }
+  .tgm__sender {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1em;
+    margin-top: 0.5em;
+    color: var(--text-1);
+  }
+  .tgm__text {
+    margin-top: 0.9em;
+    padding-top: 0.9em;
+    border-top: 1px solid var(--hover);
+    color: var(--text-2);
+    line-height: 1.45;
+  }
+  .tgm__text p + p,
+  .tgm__text blockquote {
+    margin-top: 0.8em;
+  }
+  .tgm__text blockquote {
+    color: var(--text-3);
+  }
+  @media (max-width: 559.98px) {
+    .tgm__list {
+      height: calc(4.5 * var(--row-h) + 2 * 1.8em);
+    }
+    .tgm__readerbody {
+      min-height: 14em;
+    }
+  }
+
+  /* status line */
+  .tgm__status {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    min-width: 0;
+    font-size: var(--fs-sm);
+    line-height: 1;
+  }
+  .tgm__mode {
+    padding: 0.3em 0.5em;
+    background: var(--active);
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .tgm__segs {
+    margin-left: auto;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    color: var(--text-2);
+  }
+  .tgm__dim {
+    color: var(--text-3);
+  }
+</style>
