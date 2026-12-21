@@ -191,9 +191,16 @@ func (s *Service) HasPassword(email string) (bool, error) {
 	return config.HasPassword(config.Normalize(email))
 }
 
+// ErrKeyring marks a failure to store the password in the OS keyring (no
+// secret service running, locked, denied). Nothing is saved then, and there
+// is no fallback to storing the password anywhere else.
+var ErrKeyring = errors.New("the OS keyring is unavailable")
+
 // SaveAccount validates and stores an account. An empty password keeps the
-// existing one and is an error for a new account.
-func (s *Service) SaveAccount(account config.Account, password string) error {
+// existing one and is an error for a new account. The password goes to the
+// keyring first; if that fails the config is not touched, and if writing the
+// config fails the new password is removed again (an old one is restored).
+func (s *Service) SaveAccount(account config.Account, password string) (rerr error) {
 	// Invalidate on every path: SetPassword may succeed before a later step fails.
 	defer s.Invalidate()
 	account.Email = config.Normalize(account.Email)
@@ -211,10 +218,24 @@ func (s *Service) SaveAccount(account config.Account, password string) error {
 		return fmt.Errorf("invalid SMTP port %d", account.SMTPPort)
 	}
 
+	// A failure after the password is stored undoes it, so a new account is
+	// never left as a keyring entry without a config entry (or the other way
+	// round: the config entry is written last).
 	if password != "" {
+		old, oldErr := config.Password(account.Email)
 		if err := config.SetPassword(account.Email, password); err != nil {
-			return err
+			return fmt.Errorf("%w: %w", ErrKeyring, err)
 		}
+		defer func() {
+			if rerr == nil {
+				return
+			}
+			if oldErr == nil {
+				_ = config.SetPassword(account.Email, old)
+			} else {
+				_ = config.DeletePassword(account.Email)
+			}
+		}()
 	} else {
 		has, err := config.HasPassword(account.Email)
 		if err != nil {
