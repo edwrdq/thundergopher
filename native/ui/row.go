@@ -40,6 +40,12 @@ type Row struct {
 	// all-accounts inbox).
 	Swatch bool
 	Acct   int
+
+	// Flagged draws a "*" in Accent before the sender (starred message).
+	Flagged bool
+	// Select shows a "[ ]" / "[x]" box before the sender (multi-select
+	// mode); Marked fills it.
+	Select, Marked bool
 }
 
 // Layout draws the row across gtx.Constraints.Max.X.
@@ -69,6 +75,21 @@ func (r Row) Layout(gtx layout.Context, env *Env) layout.Dimensions {
 	fg.Constraints = layout.Constraints{Max: image.Pt(max(0, inner-dd.Size.X-gtx.Dp(rowTopGap)), 1<<20)}
 	rec = op.Record(gtx.Ops)
 	fd := layout.Flex{Alignment: layout.Baseline}.Layout(fg,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !r.Select {
+				return layout.Dimensions{}
+			}
+			if r.Marked {
+				return env.Body(gtx, "[x] ", th.Accent)
+			}
+			return env.Body(gtx, "[ ] ", th.Text4)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !r.Flagged {
+				return layout.Dimensions{}
+			}
+			return env.Body(gtx, "* ", th.Accent)
+		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if !r.Swatch {
 				return layout.Dimensions{}

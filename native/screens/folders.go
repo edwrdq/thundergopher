@@ -10,9 +10,6 @@ import (
 	"github.com/edwrdq/thundergopher/native/ui"
 )
 
-// soonFolders are listed dimmed and cannot be clicked (App.tsx `folders`).
-var soonFolders = []string{"drafts", "sent", "starred", "trash"}
-
 // layoutFolders is the folders panel: the compose entry, then the mailboxes,
 // accounts and app lists.
 func (a *App) layoutFolders(gtx layout.Context) {
@@ -42,8 +39,8 @@ func (a *App) layoutFolders(gtx layout.Context) {
 	}
 
 	a.pFolders.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
-		var kids []layout.FlexChild
-		row := func(w layout.Widget) { kids = append(kids, layout.Rigid(w)) }
+		var kids []layout.Widget
+		row := func(w layout.Widget) { kids = append(kids, w) }
 
 		// The compose entry (.compose-entry): a list-style row, "+", the word
 		// and the key. It only opens compose; sending is never reachable here.
@@ -77,42 +74,58 @@ func (a *App) layoutFolders(gtx layout.Context) {
 			return layout.Dimensions{Size: image.Pt(d.Size.X, d.Size.Y-up)}
 		})
 
-		inboxActive := !a.all && a.query == "" && a.active != ""
-		row(func(gtx layout.Context) layout.Dimensions {
-			d := a.navInbox.Layout(gtx, env, inboxActive, false, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, inboxActive, false) }),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return env.Body(gtx, "inbox", th.Text3) }),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if a.all || a.query != "" {
-							return layout.Dimensions{}
-						}
-						return count(gtx, a.unread, len(a.mails))
-					}),
-				)
-			})
-			if a.navInbox.Clicked(gtx) && a.active != "" {
-				a.guarded(func() {
-					a.view = viewMail
-					a.all = false
-					a.setQuery("")
-					a.closeMessage()
-					a.reloadList()
-				})
-			}
-			return d
-		})
-		for i := range soonFolders {
-			name := soonFolders[i]
-			var n navItem // never clickable, no state to keep
+		if a.all || len(a.folders) == 0 {
+			// Combined inbox, or the folders are not known (yet): one inbox
+			// entry, which leaves the combined view for the active account.
+			inboxActive := !a.all && a.query == "" && a.active != ""
 			row(func(gtx layout.Context) layout.Dimensions {
-				return n.Layout(gtx, env, false, true, func(gtx layout.Context) layout.Dimensions {
+				d := a.navInbox.Layout(gtx, env, inboxActive, false, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, false, true) }),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return env.Body(gtx, name, th.Text5) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, inboxActive, false) }),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return env.Body(gtx, "inbox", th.Text3) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.all || a.query != "" {
+								return layout.Dimensions{}
+							}
+							return count(gtx, a.unread, len(a.mails))
+						}),
 					)
 				})
+				if a.navInbox.Clicked(gtx) && a.active != "" {
+					a.setFolder(inboxName)
+				}
+				return d
 			})
+		} else {
+			for len(a.navFolders) < len(a.folders) {
+				a.navFolders = append(a.navFolders, navItem{})
+			}
+			for i := range a.folders {
+				i := i
+				f := a.folders[i]
+				active := !a.all && a.query == "" && f.Name == a.listFolder()
+				row(func(gtx layout.Context) layout.Dimensions {
+					d := a.navFolders[i].Layout(gtx, env, active, false, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, active, false) }),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return env.Body(gtx, folderLabel(f), th.Text3)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								c, ok := a.counts[f.Name]
+								if !ok {
+									return layout.Dimensions{}
+								}
+								return count(gtx, int(c.Unread), int(c.Total))
+							}),
+						)
+					})
+					if a.navFolders[i].Clicked(gtx) {
+						a.setFolder(f.Name)
+					}
+					return d
+				})
+			}
 		}
 
 		row(func(gtx layout.Context) layout.Dimensions { return ui.SectionHead(gtx, env, "accounts") })
@@ -178,6 +191,10 @@ func (a *App) layoutFolders(gtx layout.Context) {
 			}
 			return d
 		})
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, kids...)
+		// The panel scrolls: an account can have many folders.
+		a.foldersList.Axis = layout.Vertical
+		return a.foldersList.Layout(gtx, len(kids), func(gtx layout.Context, i int) layout.Dimensions {
+			return kids[i](gtx)
+		})
 	})
 }

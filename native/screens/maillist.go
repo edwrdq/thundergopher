@@ -50,11 +50,8 @@ func (a *App) layoutSearch(gtx layout.Context) {
 
 // mailLabel is the live panel label ("inbox — 50 · 3 new").
 func (a *App) mailLabel() string {
-	base := "inbox"
-	switch {
-	case a.all:
-		base = "all accounts"
-	case a.query != "":
+	base := a.folderTitle()
+	if a.query != "" && !a.all {
 		base = "results: " + ellipsize(a.query, 24)
 	}
 	if (a.active == "" && !a.all) || (a.loading && len(a.mails) == 0) {
@@ -63,6 +60,9 @@ func (a *App) mailLabel() string {
 	s := fmt.Sprintf("%s — %d", base, len(a.mails))
 	if a.unread > 0 {
 		s += fmt.Sprintf(" · %d new", a.unread)
+	}
+	if n := len(a.marks); a.selecting && n > 0 {
+		s += fmt.Sprintf(" · %d ticked", n)
 	}
 	return s
 }
@@ -91,6 +91,7 @@ func (a *App) layoutMailPanel(gtx layout.Context) {
 			r := ui.Row{
 				From: from, Subject: m.Subject, Date: ShortDate(m.Date, a.listData),
 				Unread: m.Unread, Selected: a.isSelected(m), Cursor: st.Cursor, Hovered: st.Hovered,
+				Flagged: m.Flagged, Select: a.selecting, Marked: a.selecting && a.marked(m),
 			}
 			if a.all {
 				r.Swatch, r.Acct = true, a.acctIndexOf(acct)
@@ -157,6 +158,8 @@ func (a *App) layoutNotice(gtx layout.Context) layout.Dimensions {
 		}
 	case a.query != "":
 		kids = append(kids, line(fmt.Sprintf("no matches for '%s' · esc clears", ellipsize(a.query, 30)), false))
+	case a.listFolder() != inboxName:
+		kids = append(kids, line("no messages in "+a.folderTitle(), false))
 	default:
 		kids = append(kids, line("no mail in the last 14 days", false))
 	}
