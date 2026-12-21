@@ -1,6 +1,6 @@
 # Install thundergopher on Windows. EXPERIMENTAL: nobody has run the app or this
-# script on Windows yet. Known gap: the app opens links and HTML with xdg-open,
-# which Windows lacks, so the `b` key and link opening do not work there yet.
+# script on Windows yet. The `b` key and links use rundll32 from v0.1.2; that
+# is untested too (v0.1.1 had no opener for Windows).
 #
 #   irm https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.ps1 | iex
 #
@@ -114,7 +114,7 @@ function Install-Thundergopher {
         Write-Host '  thundergopher.exe       (also in the Start menu)'
         Write-Host '  thundergopher-mcp.exe   (optional MCP server, off until you enable it)'
         Write-Host 'Run: thundergopher   (or thundergopher -demo to try it with fake mail)'
-        Write-Host 'This is experimental on Windows: the `b` key and links will not open yet.'
+        Write-Host 'This is experimental on Windows: the `b` key and links use rundll32 (v0.1.2 or newer), untested.'
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }

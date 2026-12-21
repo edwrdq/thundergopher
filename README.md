@@ -52,7 +52,7 @@ windows (experimental, untested, nobody has run it on windows, same policy as ma
 
 installs to `%LOCALAPPDATA%\Programs\thundergopher`, adds it to your user PATH and makes a start menu shortcut. no admin needed. builds from source if theres no release and you have go and git
 
-on mac and windows the `b` key and links wont open yet, the app calls `xdg-open` and those systems dont have it
+on mac and windows the `b` key and links use `open` / `rundll32` as of v0.1.2. that code compiles on a mac in ci but nobody has tried it for real, and the v0.1.1 release doesnt have it
 
 the checksum only catches a bad download, it doesnt prove the release wasnt tampered with. read the scripts first if you dont trust piping the internet into your shell (fair)
 

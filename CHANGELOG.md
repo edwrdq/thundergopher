@@ -2,11 +2,11 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.2] - 2026-12-21
 
 ### Changed
 
-- The `b` key and link opening now use `open` on macOS and `rundll32` on Windows (still `xdg-open` elsewhere). The Windows page folder check no longer needs Unix owner and mode bits. Compiled on macOS in CI and unit-tested for the command line only; never run on a Mac or on Windows. Not in v0.1.1.
+- The `b` key and link opening now use `open` on macOS and `rundll32` on Windows (still `xdg-open` elsewhere). The Windows page folder check no longer needs Unix owner and mode bits. Compiled on macOS in CI and unit-tested for the command line only; never run on a Mac or on Windows. Not in v0.1.1. The install scripts and the site say so.
 
 ## [0.1.1] - 2026-12-21
 

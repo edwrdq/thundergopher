@@ -68,7 +68,7 @@ const tabs = [
       <p class="install-note">
         <strong>macOS is untested:</strong> nobody has run this on a Mac. It uses a prebuilt Mac binary if the
         release has one, otherwise it builds from source and needs Go, git and the Xcode command line tools.
-        On macOS the <code>b</code> key and links do not open yet (the app calls <code>xdg-open</code>).
+        On macOS the <code>b</code> key and links use <code>open</code> (v0.1.2 or newer); that has compiled in CI but nobody has tried it on a Mac.
       </p>
       <p class="install-note">
         The checksum catches a bad download, not a tampered release. Read
@@ -89,7 +89,7 @@ const tabs = [
         <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to
         <code>%LOCALAPPDATA%\Programs\thundergopher</code>, adds that folder to your user PATH and makes a Start
         menu shortcut. No admin rights needed. With no release it builds from source if you have Go and git.
-        The <code>b</code> key and links do not open yet. To remove it, set
+        The <code>b</code> key and links use <code>rundll32</code> (v0.1.2 or newer), also untested. To remove it, set
         <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read
         <a href="https://github.com/edwrdq/thundergopher/blob/main/install.ps1" rel="noopener">the script</a> first
         if you like.
