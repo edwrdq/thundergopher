@@ -1,0 +1,30 @@
+{
+  "name": "everforest-light",
+  "title": "Everforest Light",
+  "author": "sainnhe",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#5C6A72",
+    "text-2": "#5C6A72",
+    "text-3": "#5C6A72",
+    "text-4": "#829181",
+    "text-5": "#829181",
+    "bg-3": "#EFEBD4",
+    "bg-4": "#FDF6E3",
+    "hover": "#F4F0D9",
+    "active": "#E6E2CC",
+    "backdrop": "rgba(92, 106, 114, 0.35)",
+    "border": "#829181",
+    "border-hover": "#5C6A72",
+    "label-color": "#829181",
+    "accent": "#3A94C5",
+    "red": "#F85552",
+    "acct-1": "#F85552",
+    "acct-2": "#8DA101",
+    "acct-3": "#DFA000",
+    "acct-4": "#3A94C5",
+    "acct-5": "#DF69BA",
+    "acct-6": "#35A77C"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "catppuccin-frappe",
+  "title": "Catppuccin Frappé",
+  "author": "Catppuccin",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#C6D0F5",
+    "text-2": "#B5BFE2",
+    "text-3": "#A5ADCE",
+    "text-4": "#949CBB",
+    "text-5": "#838BA7",
+    "bg-3": "#232634",
+    "bg-4": "#303446",
+    "hover": "#414559",
+    "active": "#51576D",
+    "border": "#949CBB",
+    "border-hover": "#A5ADCE",
+    "label-color": "#949CBB",
+    "accent": "#CA9EE6",
+    "red": "#E78284",
+    "acct-1": "#E78284",
+    "acct-2": "#A6D189",
+    "acct-3": "#E5C890",
+    "acct-4": "#8CAAEE",
+    "acct-5": "#CA9EE6",
+    "acct-6": "#81C8BE"
+  }
+}

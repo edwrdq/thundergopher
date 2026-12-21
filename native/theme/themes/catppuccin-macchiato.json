@@ -1,0 +1,29 @@
+{
+  "name": "catppuccin-macchiato",
+  "title": "Catppuccin Macchiato",
+  "author": "Catppuccin",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#CAD3F5",
+    "text-2": "#B8C0E0",
+    "text-3": "#A5ADCB",
+    "text-4": "#939AB7",
+    "text-5": "#8087A2",
+    "bg-3": "#181926",
+    "bg-4": "#24273A",
+    "hover": "#363A4F",
+    "active": "#494D64",
+    "border": "#939AB7",
+    "border-hover": "#A5ADCB",
+    "label-color": "#939AB7",
+    "accent": "#C6A0F6",
+    "red": "#ED8796",
+    "acct-1": "#ED8796",
+    "acct-2": "#A6DA95",
+    "acct-3": "#EED49F",
+    "acct-4": "#8AADF4",
+    "acct-5": "#C6A0F6",
+    "acct-6": "#8BD5CA"
+  }
+}

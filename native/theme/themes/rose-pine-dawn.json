@@ -1,0 +1,30 @@
+{
+  "name": "rose-pine-dawn",
+  "title": "Rosé Pine Dawn",
+  "author": "Rosé Pine",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#464261",
+    "text-2": "#464261",
+    "text-3": "#464261",
+    "text-4": "#797593",
+    "text-5": "#797593",
+    "bg-3": "#FFFAF3",
+    "bg-4": "#FAF4ED",
+    "hover": "#F2E9E1",
+    "active": "#DFDAD9",
+    "backdrop": "rgba(70, 66, 97, 0.35)",
+    "border": "#797593",
+    "border-hover": "#464261",
+    "label-color": "#797593",
+    "accent": "#907AA9",
+    "red": "#B4637A",
+    "acct-1": "#B4637A",
+    "acct-2": "#286983",
+    "acct-3": "#EA9D34",
+    "acct-4": "#56949F",
+    "acct-5": "#907AA9",
+    "acct-6": "#D7827E"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "dracula",
+  "title": "Dracula",
+  "author": "Zeno Rocha and the Dracula Theme contributors",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#F8F8F2",
+    "text-2": "#F8F8F2",
+    "text-3": "#F8F8F2",
+    "text-4": "#6272A4",
+    "text-5": "#6272A4",
+    "bg-3": "#21222C",
+    "bg-4": "#282A36",
+    "hover": "#343746",
+    "active": "#44475A",
+    "border": "#6272A4",
+    "border-hover": "#F8F8F2",
+    "label-color": "#6272A4",
+    "accent": "#BD93F9",
+    "red": "#FF5555",
+    "acct-1": "#FF5555",
+    "acct-2": "#50FA7B",
+    "acct-3": "#F1FA8C",
+    "acct-4": "#8BE9FD",
+    "acct-5": "#FF79C6",
+    "acct-6": "#BD93F9"
+  }
+}

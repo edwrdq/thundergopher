@@ -1,0 +1,29 @@
+{
+  "name": "nord",
+  "title": "Nord",
+  "author": "Arctic Ice Studio",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#ECEFF4",
+    "text-2": "#E5E9F0",
+    "text-3": "#D8DEE9",
+    "text-4": "#81A1C1",
+    "text-5": "#5E81AC",
+    "bg-3": "#3B4252",
+    "bg-4": "#2E3440",
+    "hover": "#3B4252",
+    "active": "#434C5E",
+    "border": "#81A1C1",
+    "border-hover": "#D8DEE9",
+    "label-color": "#81A1C1",
+    "accent": "#88C0D0",
+    "red": "#BF616A",
+    "acct-1": "#BF616A",
+    "acct-2": "#A3BE8C",
+    "acct-3": "#EBCB8B",
+    "acct-4": "#81A1C1",
+    "acct-5": "#B48EAD",
+    "acct-6": "#8FBCBB"
+  }
+}

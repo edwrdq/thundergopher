@@ -1,0 +1,29 @@
+{
+  "name": "tokyo-night",
+  "title": "Tokyo Night",
+  "author": "Folke Lemaitre (tokyonight.nvim); original theme by enkia",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#C0CAF5",
+    "text-2": "#C0CAF5",
+    "text-3": "#A9B1D6",
+    "text-4": "#737AA2",
+    "text-5": "#737AA2",
+    "bg-3": "#16161E",
+    "bg-4": "#1A1B26",
+    "hover": "#292E42",
+    "active": "#283457",
+    "border": "#737AA2",
+    "border-hover": "#A9B1D6",
+    "label-color": "#737AA2",
+    "accent": "#7AA2F7",
+    "red": "#F7768E",
+    "acct-1": "#F7768E",
+    "acct-2": "#9ECE6A",
+    "acct-3": "#E0AF68",
+    "acct-4": "#7AA2F7",
+    "acct-5": "#BB9AF7",
+    "acct-6": "#1ABC9C"
+  }
+}

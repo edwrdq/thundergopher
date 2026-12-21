@@ -1,0 +1,30 @@
+{
+  "name": "tokyo-night-day",
+  "title": "Tokyo Night Day",
+  "author": "Folke Lemaitre (tokyonight.nvim); original theme by enkia",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#3760BF",
+    "text-2": "#3760BF",
+    "text-3": "#3760BF",
+    "text-4": "#68709A",
+    "text-5": "#6172B0",
+    "bg-3": "#D0D5E3",
+    "bg-4": "#E1E2E7",
+    "hover": "#C4C8DA",
+    "active": "#B7C1E3",
+    "backdrop": "rgba(55, 96, 191, 0.35)",
+    "border": "#68709A",
+    "border-hover": "#3760BF",
+    "label-color": "#68709A",
+    "accent": "#2E7DE9",
+    "red": "#F52A65",
+    "acct-1": "#F52A65",
+    "acct-2": "#587539",
+    "acct-3": "#8C6C3E",
+    "acct-4": "#2E7DE9",
+    "acct-5": "#9854F1",
+    "acct-6": "#118C74"
+  }
+}

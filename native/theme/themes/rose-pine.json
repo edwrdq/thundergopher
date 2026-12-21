@@ -1,0 +1,29 @@
+{
+  "name": "rose-pine",
+  "title": "Rosé Pine",
+  "author": "Rosé Pine",
+  "version": "1.0.0",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "text-1": "#E0DEF4",
+    "text-2": "#E0DEF4",
+    "text-3": "#908CAA",
+    "text-4": "#6E6A86",
+    "text-5": "#6E6A86",
+    "bg-3": "#1F1D2E",
+    "bg-4": "#191724",
+    "hover": "#26233A",
+    "active": "#403D52",
+    "border": "#6E6A86",
+    "border-hover": "#908CAA",
+    "label-color": "#6E6A86",
+    "accent": "#C4A7E7",
+    "red": "#EB6F92",
+    "acct-1": "#EB6F92",
+    "acct-2": "#31748F",
+    "acct-3": "#F6C177",
+    "acct-4": "#9CCFD8",
+    "acct-5": "#C4A7E7",
+    "acct-6": "#EBBCBA"
+  }
+}
