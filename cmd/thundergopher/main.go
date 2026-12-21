@@ -38,6 +38,7 @@ func main() {
 	pngPath := flag.String("png", "", "render to this PNG and exit (needs -demo)")
 	sizeStr := flag.String("size", "1280x800", "window size, WxH")
 	themeFlag := flag.String("theme", "", "theme name (default: the saved one, else gruvbox-dark)")
+	undecorated := flag.Bool("undecorated", false, "no window title bar (for compositors that draw their own; move and close with your window manager keys)")
 	screen := flag.String("screen", "inbox", "scene for -png: "+strings.Join(screens.Scenes, "|")+"|all")
 	scale := flag.Float64("scale", 1, "pixels per dp for -png")
 	flag.Parse()
@@ -102,6 +103,9 @@ func main() {
 	defer cancel()
 	win := new(app.Window)
 	win.Option(app.Title("thundergopher"), app.Size(unit.Dp(w), unit.Dp(h)))
+	if *undecorated {
+		win.Option(app.Decorated(false))
+	}
 	a.app.SetInvalidate(win.Invalidate)
 	a.app.Env.Fallback.SetInvalidate(win.Invalidate)
 	a.app.SetClose(func() { win.Perform(system.ActionClose) })

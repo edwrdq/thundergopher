@@ -46,7 +46,7 @@ Why `-tags novulkan`: Gio compiles a Vulkan backend by default, which needs `vul
 
 **Never run `go build ./...`.** The repository root still holds the legacy Wails app (see [Legacy Wails app](#legacy-wails-app)), and `./...` includes it. `docs/native.md` says `./...` would pull in frontend tooling; the Wails app has its own toolchain and WebKit dependencies that the native app does not need. Build the two `./cmd/...` packages named above instead.
 
-Try it without an account: `./thundergopher -demo` (fake accounts and mail; sending only records the message in memory). Other flags: `-size WxH`, `-theme NAME`.
+Try it without an account: `./thundergopher -demo` (fake accounts and mail; sending only records the message in memory). Other flags: `-size WxH`, `-theme NAME`, `-undecorated` (hides the window title bar; on Wayland compositors that do not draw one, Gio draws a plain blue bar itself).
 
 ## First run
 
