@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+import Panel from '../components/shell/Panel.astro';
+---
+
+<Base title="not found" description="This page does not exist." noindex>
+  <section class="notfound wrap" aria-labelledby="nf-title" data-section="404">
+    <Panel as="div" label="error" active>
+      <h1 id="nf-title" class="notfound__title" tabindex="-1">404: no such page.</h1>
+      <p class="notfound__text">
+        This folder is empty. Go back to the <a href="/">home page</a>.
+      </p>
+    </Panel>
+  </section>
+</Base>
+
+<style is:global>
+  .notfound {
+    padding-block: var(--space-6);
+    max-width: 48rem;
+  }
+  .notfound__title {
+    margin-top: var(--space-3);
+  }
+  .notfound__text {
+    margin-top: var(--space-4);
+    line-height: var(--lh-prose);
+  }
+</style>

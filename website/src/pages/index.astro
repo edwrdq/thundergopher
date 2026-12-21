@@ -1,0 +1,27 @@
+---
+/**
+ * Landing page. The order of sections is fixed (DESIGN.md "Page structure").
+ * Each section lives in its own file under src/components/sections/ so that
+ * phase 2 agents can work in parallel without touching this file.
+ */
+import Base from '../layouts/Base.astro';
+import Hero from '../components/hero/Hero.astro';
+import LightnessSection from '../components/sections/LightnessSection.astro';
+import ThemesSection from '../components/sections/ThemesSection.astro';
+import KeysSection from '../components/sections/KeysSection.astro';
+import McpSection from '../components/sections/McpSection.astro';
+import SetupSection from '../components/sections/SetupSection.astro';
+import InstallSection from '../components/sections/InstallSection.astro';
+import LimitsSection from '../components/sections/LimitsSection.astro';
+---
+
+<Base>
+  <Hero />
+  <LightnessSection />
+  <ThemesSection />
+  <KeysSection />
+  <McpSection />
+  <SetupSection />
+  <InstallSection />
+  <LimitsSection />
+</Base>
