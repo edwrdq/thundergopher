@@ -159,7 +159,8 @@ Remove `-read-only` to allow drafts.
 The server must run in your login session. It needs the session's D-Bus
 connection to reach the system keyring for account passwords.
 
-No MCP client has been tested with this server yet.
+The maintainer has tested this server with one client, opencode. No
+other client has been tested.
 
 ## Drafts
 
