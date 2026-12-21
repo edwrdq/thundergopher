@@ -102,3 +102,17 @@ func (d *Demo) DraftsOf(email string) []mail.DraftMessage {
 	}
 	return out
 }
+
+// DeleteDraft removes one demo draft, and only that one.
+func (d *Demo) DeleteDraft(email string, ref core.DraftRef) error {
+	d.wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if ref.Folder != "Drafts" || ref.Validity != demoValidity {
+		return nil
+	}
+	box := d.boxLocked(email, "Drafts")
+	d.setBoxLocked(email, "Drafts", slices.DeleteFunc(slices.Clone(box), func(m mail.Summary) bool { return m.UID == ref.UID }))
+	delete(d.drafts, draftKey(email, ref.UID))
+	return nil
+}

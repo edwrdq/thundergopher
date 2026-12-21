@@ -140,6 +140,7 @@ func (a *App) sendDone(c *composeState, to, cc []string, nBcc int, ok bool) {
 		return
 	}
 	c.done = true
+	a.draftAfterSend(c)
 	var sent []string
 	for _, r := range append(append([]string{}, to...), cc...) {
 		if addr := ui.BareAddr(r); addr != "" {

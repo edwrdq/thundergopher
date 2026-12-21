@@ -86,6 +86,9 @@ type Backend interface {
 	// OpenDraft reads a stored draft back for editing. A stale validity gives
 	// mail.ErrUIDValidity.
 	OpenDraft(email, folder string, uid, validity uint32) (mail.DraftMessage, error)
+	// DeleteDraft removes one stored draft by UID, for example the draft that
+	// a message was written from, once that message was sent.
+	DeleteDraft(email string, ref core.DraftRef) error
 }
 
 var _ Backend = (*core.Service)(nil)
