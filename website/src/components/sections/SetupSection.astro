@@ -1,0 +1,22 @@
+---
+/**
+ * Section #setup: the first-run wizard and the provider table.
+ * Facts: README "First run", "Providers and app passwords", "Security stance".
+ */
+import Section from '../shell/Section.astro';
+import SetupSteps from './SetupSteps.astro';
+import ProviderTable from './ProviderTable.astro';
+---
+
+<Section id="setup" title="A guided first run." sub="App passwords, OS keyring.">
+  <div class="stack setup-body">
+    <SetupSteps />
+    <ProviderTable />
+  </div>
+</Section>
+
+<style>
+  .setup-body > * + * {
+    margin-top: var(--space-5);
+  }
+</style>

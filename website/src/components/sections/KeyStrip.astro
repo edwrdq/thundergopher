@@ -1,0 +1,218 @@
+---
+/**
+ * KeyStrip: try the keys. A focusable strip of keycaps for the active key
+ * group (set by KeyTabs through the `keytabs:change` event). While it has
+ * focus, a physical key lights its cap (.is-pressed until keyup) and its
+ * description from the real key table appears in an aria-live line. Chords
+ * ("g g") light the first cap, then both. Site keys are suspended inside
+ * [data-keys="local"]. Nothing here is sent anywhere; it only shows text.
+ * Without JS the strip is hidden (it is only a demo of the list above).
+ */
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+
+interface Bind {
+  id: string;
+  keys: string;
+  desc: string;
+}
+interface Group {
+  id: string;
+  binds: Bind[];
+}
+interface Props {
+  groups: Group[];
+}
+const { groups } = Astro.props;
+const steps = (keys: string) =>
+  keys.split(' ').map((k) => (k.startsWith('C-') && k.length > 2 ? ['ctrl', k.slice(2)] : [k === 'Escape' ? 'Esc' : k]));
+// every bind of the table, for matching a pressed key to its description
+const everything = groups.flatMap((g) => g.binds.map((b) => ({ id: b.id, keys: b.keys, desc: b.desc, group: g.id })));
+---
+
+<Panel label="try the keys" id="keystrip" class="keystrip" data-requires-js still>
+  <p class="keystrip-hint" id="keystrip-hint">Click here, then press keys.</p>
+  <div
+    class="keystrip-box"
+    data-keys="local"
+    data-keystrip
+    role="group"
+    aria-label="Key strip. Press the keys shown to see what each one does in thundergopher."
+    aria-describedby="keystrip-hint"
+    data-binds={JSON.stringify(everything)}
+  >
+    {
+      groups.map((g, gi) => (
+        <div class="keystrip-group" data-strip-group={g.id} hidden={gi !== 0}>
+          {g.binds.map((b) => (
+            <span class="keystrip-chip" data-bind={b.id}>
+              {steps(b.keys).map((step, si) => (
+                <span class="keystrip-step" data-step={si}>
+                  {step.map((cap, ci) => (
+                    <>
+                      {ci > 0 && <span class="keystrip-plus" aria-hidden="true">+</span>}
+                      <Keycap as="span" k={cap} aria-hidden="true" />
+                    </>
+                  ))}
+                </span>
+              ))}
+            </span>
+          ))}
+        </div>
+      ))
+    }
+  </div>
+  <p class="keystrip-out" aria-live="polite" data-keystrip-out>Press a key.</p>
+</Panel>
+
+<style>
+  .keystrip-hint {
+    margin-bottom: var(--space-2);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .keystrip-box {
+    padding: var(--space-3);
+    border: var(--border-thickness) dashed var(--border);
+    border-radius: var(--radius-key);
+    background: var(--bg-3);
+    cursor: pointer;
+  }
+  .keystrip-box:focus-visible,
+  .keystrip-box:focus {
+    border-style: solid;
+    border-color: var(--border-hover);
+  }
+  .keystrip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+  }
+  .keystrip-group[hidden] {
+    display: none;
+  }
+  .keystrip-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .keystrip-step {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .keystrip-plus {
+    color: var(--text-3);
+  }
+  .keystrip-out {
+    min-height: 2.6em;
+    margin-top: var(--space-3);
+    color: var(--text-1);
+    line-height: var(--lh-prose);
+  }
+</style>
+
+<script>
+  interface B {
+    id: string;
+    keys: string;
+    desc: string;
+    group: string;
+  }
+  const box = document.querySelector<HTMLElement>('[data-keystrip]');
+  const out = document.querySelector<HTMLElement>('[data-keystrip-out]');
+  if (box && out) {
+    const binds: B[] = JSON.parse(box.dataset.binds ?? '[]');
+    const groups = Array.from(box.querySelectorAll<HTMLElement>('[data-strip-group]'));
+    box.tabIndex = 0;
+    let active = groups[0]?.dataset.stripGroup ?? '';
+    let pending: string[] = [];
+    let pendingAt = 0;
+    const lit = new Set<HTMLElement>();
+
+    const show = (group: string): void => {
+      active = group;
+      for (const g of groups) g.hidden = g.dataset.stripGroup !== group;
+      clear();
+      pending = [];
+      out.textContent = 'Press a key.';
+    };
+    document.addEventListener('keytabs:change', (e) => show((e as CustomEvent).detail.group));
+    if (groups[0]) show(active);
+
+    const clear = (): void => {
+      lit.forEach((el) => el.classList.remove('is-pressed'));
+      lit.clear();
+    };
+    const light = (chip: Element | null, stepIdx: number | 'all'): void => {
+      if (!chip) return;
+      chip.querySelectorAll<HTMLElement>('[data-step]').forEach((s) => {
+        if (stepIdx === 'all' || Number(s.dataset.step) === stepIdx) {
+          s.querySelectorAll<HTMLElement>('.keycap').forEach((c) => {
+            c.classList.add('is-pressed');
+            lit.add(c);
+          });
+        }
+      });
+    };
+    const chipFor = (id: string): Element | null =>
+      Array.from(box.querySelectorAll('[data-bind]')).find(
+        (c) => c.getAttribute('data-bind') === id && !(c.closest('[hidden]') !== null),
+      ) ?? null;
+
+    /** The key's name as the app's keymap writes it: "j", "G", "C-d", "Enter", "Escape". */
+    const nameOf = (e: KeyboardEvent): string => {
+      if (e.altKey || e.metaKey) return '';
+      if (e.key === 'Enter' || e.key === 'Escape') return e.key;
+      if (e.key.length !== 1) return '';
+      return e.ctrlKey ? 'C-' + e.key.toLowerCase() : e.key;
+    };
+    // prefer a bind of the shown group when a key string is bound twice
+    const pick = (keys: string): B | undefined => {
+      const all = binds.filter((b) => b.keys === keys);
+      return all.find((b) => b.group === active) ?? all[0];
+    };
+
+    box.addEventListener('keydown', (e) => {
+      const name = nameOf(e);
+      if (!name) return;
+      const now = Date.now();
+      if (pending.length && now - pendingAt >= 1000) pending = [];
+      let seq = pending.length ? [...pending, name] : [name];
+      let hit = pick(seq.join(' '));
+      if (!hit && pending.length) {
+        seq = [name];
+        hit = pick(name);
+      }
+      clear();
+      if (hit) {
+        pending = [];
+        const chip = chipFor(hit.id);
+        light(chip, 'all');
+        out.textContent = `${hit.keys.replace(/C-/g, 'ctrl-')}: ${hit.desc}`;
+        // Only keys the strip shows may be swallowed; never other browser shortcuts.
+        if (chip) e.preventDefault();
+        return;
+      }
+      if (binds.some((b) => b.keys.startsWith(seq.join(' ') + ' '))) {
+        pending = seq;
+        pendingAt = now;
+        const first = binds.find((b) => b.group === active && b.keys.startsWith(seq.join(' ') + ' '));
+        for (const b of binds) {
+          if (b.group === active && b.keys.startsWith(seq.join(' ') + ' ')) light(chipFor(b.id), seq.length - 1);
+        }
+        out.textContent = `${seq.join(' ')} then another key (${first ? 'try the keys beside it' : 'see the other group'})`;
+        if (!e.ctrlKey) e.preventDefault();
+        return;
+      }
+      pending = [];
+      out.textContent = `${name.replace(/C-/g, 'ctrl-')}: not bound in the app`;
+      // Unbound: leave the browser alone (Tab, shortcuts, scrolling keys).
+    });
+    box.addEventListener('keyup', clear);
+    box.addEventListener('blur', () => {
+      clear();
+      pending = [];
+    });
+  }
+</script>

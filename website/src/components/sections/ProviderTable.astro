@@ -1,0 +1,148 @@
+---
+/**
+ * ProviderTable (#setup): hosts and ports copied from README "Providers and
+ * app passwords". Statuses are limited to what the README says.
+ */
+import Panel from '../shell/Panel.astro';
+
+type Row = {
+  name: string;
+  help?: string;
+  imap: string;
+  smtp: string;
+  status: string;
+  kind: 'tested' | 'preset' | 'custom' | 'no';
+  detail?: string;
+};
+
+const rows: Row[] = [
+  { name: 'Gmail', help: 'https://support.google.com/accounts/answer/185833', imap: 'imap.gmail.com:993 TLS', smtp: 'smtp.gmail.com:465 TLS', status: 'preset, untested', kind: 'preset' },
+  { name: 'iCloud Mail', help: 'https://support.apple.com/en-us/102654', imap: 'imap.mail.me.com:993 TLS', smtp: 'smtp.mail.me.com:587 STARTTLS', status: 'preset, untested', kind: 'preset' },
+  { name: 'Fastmail', help: 'https://www.fastmail.com/help/articles/360058752854', imap: 'imap.fastmail.com:993 TLS', smtp: 'smtp.fastmail.com:465 TLS', status: 'preset, untested', kind: 'preset' },
+  { name: 'Yahoo Mail', help: 'https://help.yahoo.com/kb/SLN15241.html', imap: 'imap.mail.yahoo.com:993 TLS', smtp: 'smtp.mail.yahoo.com:465 TLS', status: 'preset, untested', kind: 'preset' },
+  {
+    name: 'Proton Mail via Bridge',
+    help: 'https://proton.me/support/imap-smtp-and-pop3-setup',
+    imap: '127.0.0.1:1143 STARTTLS',
+    smtp: '127.0.0.1:1025 STARTTLS',
+    status: 'tested by the maintainer',
+    kind: 'tested',
+    detail: 'Needs Proton Mail Bridge running and signed in. Use the password Bridge generates, not your Proton password. Bridge needs a paid Proton plan.',
+  },
+  { name: 'Custom', imap: 'you enter it', smtp: 'you enter it', status: 'you enter it', kind: 'custom', detail: 'Use an app password if your provider offers one.' },
+  { name: 'Outlook / Microsoft 365', imap: '-', smtp: '-', status: 'not supported (needs OAuth)', kind: 'no' },
+];
+const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(--text-4)', no: 'var(--red)' };
+---
+
+<Panel label="providers" flush still>
+  <div class="prov-scroll" tabindex="0" role="region" aria-label="Provider table, scrolls sideways on narrow screens">
+    <table class="prov-table">
+      <caption class="sr-only">Mail provider presets with IMAP and SMTP hosts, ports and status</caption>
+      <thead>
+        <tr>
+          <th scope="col">provider</th>
+          <th scope="col">imap</th>
+          <th scope="col">smtp</th>
+          <th scope="col">status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((r) => (
+            <tr>
+              <th scope="row">
+                <span class="prov-name">{r.name}</span>
+                {r.help && (
+                  <a class="prov-help" href={r.help} rel="noopener">
+                    setup help<span class="sr-only"> for {r.name}</span>
+                  </a>
+                )}
+                {r.detail && <span class="prov-detail">{r.detail}</span>}
+              </th>
+              <td>{r.imap}</td>
+              <td>{r.smtp}</td>
+              <td>
+                <span class="swatch" aria-hidden="true" style={`--swatch: ${swatch[r.kind]}`} />
+                {r.status}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Panel>
+
+<ul class="prov-notes">
+  <li>Presets only fill in hosts and ports. There is no autodiscovery.</li>
+  <li>
+    Certificates are verified for every non-loopback host. Verification is relaxed only for loopback
+    addresses, because Bridge's certificate is self-signed. Plaintext is refused for non-loopback hosts.
+  </li>
+  <li>
+    There is no plaintext password fallback: passwords live only in the OS keyring, and without one,
+    adding an account fails.
+  </li>
+</ul>
+
+<style>
+  .prov-scroll {
+    overflow-x: auto;
+  }
+  .prov-table {
+    width: 100%;
+    min-width: 720px;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: var(--fs-sm);
+  }
+  .prov-table th,
+  .prov-table td {
+    padding: var(--row-pad) var(--panel-pad);
+    vertical-align: top;
+    border-top: 1px solid var(--border);
+    color: var(--text-2);
+    font-weight: 300;
+  }
+  .prov-table thead th {
+    border-top: 0;
+    color: var(--label-ink);
+    font-weight: 500;
+  }
+  .prov-table tbody th {
+    color: var(--text-1);
+  }
+  .prov-name {
+    display: block;
+    font-weight: 500;
+  }
+  .prov-help {
+    display: inline-block;
+    margin-top: var(--space-1);
+    min-height: 24px;
+  }
+  .prov-detail {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--text-2);
+    font-weight: 300;
+    line-height: var(--lh-prose);
+  }
+  .prov-table td:last-child {
+    white-space: nowrap;
+  }
+  .prov-table .swatch {
+    margin-right: 0.5em;
+  }
+  .prov-notes {
+    max-width: var(--measure);
+    margin: var(--space-4) 0 0;
+    padding-left: 1.2em;
+    color: var(--text-2);
+    line-height: var(--lh-prose);
+  }
+  .prov-notes li + li {
+    margin-top: var(--space-2);
+  }
+</style>

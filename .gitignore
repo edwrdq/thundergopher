@@ -12,3 +12,11 @@ docs/reference/
 /zz-*.png
 /zz-themes/
 release-out/
+
+# website build output
+website/node_modules/
+website/dist/
+website/.astro/
+website/.review/
+website/src/data/*.generated.json
+website/design/tools/__pycache__/

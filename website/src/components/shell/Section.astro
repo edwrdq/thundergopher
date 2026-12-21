@@ -1,0 +1,107 @@
+---
+/**
+ * Section: one landing-page section. Owns the vertical rhythm, the heading
+ * block and the anchor. Phase 2 puts content in the default slot.
+ *
+ * Contract (DESIGN.md "Section"):
+ *   props  id (one of SECTIONS ids), title (h2 text), sub? (dimmer second
+ *          clause of the heading), lead? (one paragraph under the heading),
+ *          kicker? (small line above the heading; default "NN / <nav name>"),
+ *          band? (full-bleed --bg-4 background; panels inside switch to
+ *          --panel-bg: var(--hover)), class?
+ *   slots  default (body), "aside" (right column of the heading row, >=960px)
+ *   ids    <section id={id}>, <h2 id={id + "-title"} tabindex="-1">
+ *   class  .section .section--band .section__head .section__kicker
+ *          .section__title .section__sub .section__lead .section__aside
+ *          .section__body
+ */
+import { SECTIONS } from '../../data/site';
+
+interface Props {
+  id: string;
+  title: string;
+  sub?: string;
+  lead?: string;
+  kicker?: string;
+  band?: boolean;
+  class?: string;
+}
+
+const { id, title, sub, lead, kicker, band = false, class: className } = Astro.props;
+const idx = SECTIONS.findIndex((s) => s.id === id);
+const nav = idx >= 0 ? SECTIONS[idx]!.nav : id;
+const kick = kicker ?? `${String(idx + 1).padStart(2, '0')} / ${nav}`;
+const hasAside = Astro.slots.has('aside');
+---
+
+<section
+  id={id}
+  class:list={['section', { 'section--band': band }, className]}
+  aria-labelledby={`${id}-title`}
+  data-section={nav}
+>
+  <div class="wrap">
+    <header class:list={['section__head', { 'section__head--aside': hasAside }]}>
+      <div class="section__heading">
+        <p class="section__kicker"><span class="swatch" aria-hidden="true"></span>{kick}</p>
+        <h2 class="section__title" id={`${id}-title`} tabindex="-1">
+          {title}{sub && <> <span class="section__sub">{sub}</span></>}
+        </h2>
+        {lead && <p class="section__lead">{lead}</p>}
+      </div>
+      {hasAside && <div class="section__aside"><slot name="aside" /></div>}
+    </header>
+    <div class="section__body">
+      <slot />
+    </div>
+  </div>
+</section>
+
+<style is:global>
+  .section {
+    padding-block: var(--space-6);
+  }
+  .section--band {
+    --panel-bg: var(--hover);
+    background: var(--bg-4);
+    border-block: var(--border-thickness) solid var(--border);
+  }
+  .section__head {
+    display: grid;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+  }
+  @media (min-width: 960px) {
+    .section__head--aside {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      align-items: end;
+    }
+  }
+  .section__kicker {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    margin-bottom: var(--space-3);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+  .section__title {
+    max-width: 24ch;
+  }
+  .section__sub {
+    color: var(--text-3);
+  }
+  .section__lead {
+    max-width: var(--measure);
+    margin-top: var(--space-4);
+    color: var(--text-2);
+    font-size: var(--fs-hero-lead);
+    line-height: var(--lh-prose);
+  }
+  .section__aside {
+    color: var(--text-2);
+    line-height: var(--lh-prose);
+  }
+</style>

@@ -1,0 +1,160 @@
+---
+/**
+ * Hero: section #top. Wordmark as the page's only <h1>, tagline, lead,
+ * actions, facts row, then the live app preview in a labeled frame.
+ */
+import Wordmark from '../shell/Wordmark.astro';
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+import AppMock from './AppMock.astro';
+import { SITE } from '../../data/site';
+---
+
+<section id="top" class="hero" aria-labelledby="hero-title" data-section="home">
+  <div class="wrap">
+    <div class="hero__intro">
+      <ul class="hero__meta bars" role="list">
+        <li>{SITE.version}</li>
+        <li>{SITE.licence}</li>
+        <li>linux first</li>
+      </ul>
+      <h1 id="hero-title" class="hero__title" tabindex="-1">
+        <span class="sr-only">thundergopher</span>
+        <Wordmark decorative />
+      </h1>
+      <div class="hero__grid">
+        <div>
+          <p class="hero__tagline">{SITE.tagline}.</p>
+          <p class="hero__lead">
+            A native desktop client for IMAP and SMTP, written in Go with Gio. No Electron, no
+            webview, no browser engine. Driven from the keyboard, with 22 built-in themes and room
+            for your own.
+          </p>
+        </div>
+        <div class="hero__side">
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#install">install</a>
+            <a class="btn" href={SITE.repo} rel="noopener">source on github</a>
+          </div>
+          <ul class="hero__facts bars" role="list">
+            <li>go + gio</li>
+            <li>imap / smtp</li>
+            <li>22 themes</li>
+            <li>mcp: opt-in</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <Panel as="figure" class="hero__frame" labelAs="figcaption" still>
+      <span slot="label">preview · html sketch, fake mail</span>
+      <AppMock />
+    </Panel>
+    <p class="hero__hint">
+      <span class="hero__hint-keys">
+        click the inbox, then
+        <Keycap k="j" size="sm" />
+        <Keycap k="k" size="sm" /> to move,
+        <Keycap k="Enter" size="sm" /> to open,
+        <Keycap k="Esc" size="sm" /> to go back.
+      </span>
+      <span class="hero__hint-touch">tap a message to open it.</span>
+      Not a screenshot: the real app is a native window.
+    </p>
+  </div>
+</section>
+
+<style is:global>
+  .hero {
+    padding-block: var(--space-5) var(--space-6);
+  }
+  .hero__meta {
+    margin-bottom: var(--space-4);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    font-weight: 400;
+  }
+  .hero__title {
+    color: var(--text-1);
+    line-height: 1;
+  }
+  .hero__title .wordmark {
+    width: min(100%, 60rem);
+    height: auto;
+  }
+  .hero__grid {
+    display: grid;
+    gap: var(--space-4) var(--space-5);
+    margin-top: var(--space-5);
+  }
+  @media (min-width: 960px) {
+    .hero__grid {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      align-items: end;
+    }
+  }
+  .hero__tagline {
+    max-width: 30ch;
+    color: var(--text-1);
+    font-size: var(--fs-h1);
+    font-weight: 400;
+    line-height: var(--lh-tight);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .hero__lead {
+    max-width: 58ch;
+    margin-top: var(--space-4);
+    color: var(--text-2);
+    font-size: var(--fs-hero-lead);
+    line-height: var(--lh-prose);
+  }
+  .hero__side {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+  @media (min-width: 960px) {
+    .hero__side {
+      justify-items: end;
+    }
+  }
+  .hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .hero__facts {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .hero__frame {
+    --panel-bg: var(--bg-3);
+    margin-top: var(--space-5);
+    padding: var(--space-2);
+  }
+  .hero__frame.panel {
+    --_lc: var(--text-2);
+  }
+  .hero__frame > .panel__label {
+    font-size: var(--fs-small);
+    font-weight: 400;
+  }
+  .hero__hint {
+    margin-top: var(--space-3);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: 2;
+  }
+  .hero__hint-touch {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .hero__hint-keys {
+      display: none;
+    }
+    .hero__hint-touch {
+      display: inline;
+    }
+  }
+</style>

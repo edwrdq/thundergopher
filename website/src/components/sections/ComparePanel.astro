@@ -1,0 +1,89 @@
+---
+/**
+ * ComparePanel: a qualitative comparison with other mail clients. No numbers
+ * for other clients: none was measured. Cells come from each project's public
+ * description as the maintainer understands it; they were not tested here.
+ */
+import Panel from '../shell/Panel.astro';
+
+const cols = ['thundergopher', 'Thunderbird', 'Geary', 'aerc'];
+const rows: { what: string; v: string[] }[] = [
+  { what: 'built with', v: ['Go, Gio (drawn natively)', 'Mozilla platform (Gecko)', 'GTK, WebKitGTK', 'Go, terminal UI'] },
+  { what: 'HTML mail in the app', v: ['no, opens in your browser with b', 'yes', 'yes', 'through filters you configure'] },
+  { what: 'send attachments', v: ['no, not yet', 'yes', 'yes', 'yes'] },
+  { what: 'OAuth sign-in (Gmail, Outlook)', v: ['no, app passwords only', 'yes', 'yes', 'supported'] },
+  { what: 'themes', v: ['22 built in, plain JSON files', 'add-on themes, custom CSS', 'follows the GTK theme', 'style sets in text files'] },
+  { what: 'platforms', v: ['Linux first', 'Linux, macOS, Windows', 'Linux', 'Linux, macOS and others'] },
+];
+---
+
+<Panel label="compared with other clients" flush still>
+  <div class="cmp-scroll" tabindex="0" role="region" aria-label="Client comparison, scrolls sideways on narrow screens">
+    <table class="cmp-table">
+      <caption class="sr-only">Qualitative comparison of thundergopher with Thunderbird, Geary and aerc</caption>
+      <thead>
+        <tr>
+          <td></td>
+          {cols.map((c) => <th scope="col">{c}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((r) => (
+            <tr>
+              <th scope="row">{r.what}</th>
+              {r.v.map((c) => <td>{c}</td>)}
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Panel>
+
+<p class="cmp-note">
+  The other columns are the maintainer's reading of each project's public description. They were not tested here,
+  they change over time, and they may be out of date. No other client's memory was measured, so there are no
+  numbers for them. Thunderbird, Geary and aerc do things thundergopher does not yet, as the table shows.
+</p>
+
+<style>
+  .cmp-scroll {
+    overflow-x: auto;
+  }
+  .cmp-table {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: var(--fs-sm);
+  }
+  .cmp-table th,
+  .cmp-table td {
+    padding: var(--row-pad) var(--panel-pad);
+    vertical-align: top;
+    border-top: 1px solid var(--border);
+    color: var(--text-2);
+    font-weight: 300;
+  }
+  .cmp-table thead th,
+  .cmp-table thead td {
+    border-top: 0;
+    color: var(--label-ink);
+    font-weight: 500;
+  }
+  .cmp-table tbody th {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .cmp-table th:nth-child(2),
+  .cmp-table td:nth-child(2) {
+    color: var(--text-1);
+  }
+  .cmp-note {
+    max-width: var(--measure);
+    margin: var(--space-4) 0 0;
+    color: var(--text-2);
+    line-height: var(--lh-prose);
+  }
+</style>

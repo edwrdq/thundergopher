@@ -1,0 +1,94 @@
+---
+/**
+ * Footer: project links, docs links, credits. Plain links only.
+ * Phase 2 may add links here; keep every claim true of the repo.
+ */
+import Panel from './Panel.astro';
+import Wordmark from './Wordmark.astro';
+import { SITE } from '../../data/site';
+
+const gh = (path: string) => `${SITE.repo}/blob/main/${path}`;
+---
+
+<footer class="site-footer">
+  <div class="wrap site-footer__grid">
+    <div class="site-footer__brand">
+      <Wordmark decorative />
+      <p>{SITE.tagline}.</p>
+      <p class="site-footer__meta">
+        {SITE.version} · {SITE.licence} licence · linux first
+      </p>
+    </div>
+
+    <Panel as="nav" label="project" id="footer-project" still>
+      <ul role="list" class="site-footer__list">
+        <li><a href={SITE.repo} rel="noopener">source code</a></li>
+        <li><a href={gh('CHANGELOG.md')} rel="noopener">changelog</a></li>
+        <li><a href={gh('LICENSE')} rel="noopener">MIT licence</a></li>
+      </ul>
+    </Panel>
+
+    <Panel as="nav" label="docs" id="footer-docs" still>
+      <ul role="list" class="site-footer__list">
+        <li><a href={gh('README.md')} rel="noopener">readme</a></li>
+        <li><a href={gh('docs/mcp.md')} rel="noopener">mcp threat model</a></li>
+        <li><a href={gh('docs/themes-native.md')} rel="noopener">theme format</a></li>
+      </ul>
+    </Panel>
+
+    <Panel as="aside" label="credits" id="footer-credits" still>
+      <ul role="list" class="site-footer__list">
+        <li>type: DM Mono, <a href="/fonts/OFL.txt">SIL OFL 1.1</a></li>
+        <li>palettes: <a href={gh('THIRD_PARTY_LICENSES')} rel="noopener">third-party licences</a></li>
+        <li>no analytics, no trackers, no third-party requests</li>
+        <li>built for Hack Club</li>
+      </ul>
+    </Panel>
+  </div>
+  <p class="wrap site-footer__copy">© 2026 edwrdq · MIT licence · this site sets no cookies</p>
+</footer>
+
+<style is:global>
+  .site-footer {
+    padding-block: var(--space-5) var(--space-4);
+    border-top: var(--border-thickness) solid var(--border);
+    font-size: var(--fs-small);
+  }
+  .site-footer__grid {
+    display: grid;
+    gap: var(--space-4) var(--gap);
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 720px) {
+    .site-footer__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .site-footer__grid {
+      grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+  .site-footer__brand {
+    color: var(--text-2);
+  }
+  .site-footer__brand .wordmark {
+    height: 18px;
+    margin-bottom: var(--space-3);
+    color: var(--text-1);
+  }
+  .site-footer__meta {
+    margin-top: var(--space-2);
+    color: var(--text-3);
+  }
+  .site-footer__list {
+    display: grid;
+    gap: var(--space-2);
+    line-height: var(--lh);
+  }
+  .site-footer__copy {
+    margin-top: var(--space-5);
+    color: var(--text-3);
+  }
+</style>

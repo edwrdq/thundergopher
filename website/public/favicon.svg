@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="thundergopher">
+<title>thundergopher</title>
+<style>.f{fill:#DDC7A1}.b{fill:#D8A657}.p{fill:#32302F}@media (prefers-color-scheme: light){.f{fill:#654735}.b{fill:#B47109}.p{fill:#FBF1C7}}</style>
+<path class="p" d="M6 11h20v15h-20Z"/>
+<path class="f" d="M3 8h6v3h-6ZM21 8h8v3h-8ZM3 8h3v21h-3ZM26 8h3v21h-3ZM3 26h26v3h-26Z"/>
+<path class="b" d="M8 15h2v3h-2Z"/>
+<path class="f" d="M12 15h11v1.5h-11ZM12 20h8v1.5h-8Z"/>
+<path class="b" d="M16.1 1L11.3 9L14.6 9L13 15L19 6.3L15.6 6.3L18.3 1Z"/>
+</svg>

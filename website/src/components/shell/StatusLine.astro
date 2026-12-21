@@ -1,0 +1,165 @@
+---
+/**
+ * StatusLine: the app's bottom status line, as the site's sticky footer bar.
+ * Left: mode block. Right: segments split by thin bars: current section
+ * (n/total), theme name, "? keys" (opens the site keys dialog).
+ * Also hosts the site-wide keyboard shortcuts (src/scripts/site-keys.ts).
+ *
+ * Hooks: [data-status-section], [data-status-theme], #site-keys (dialog).
+ */
+import Keycap from './Keycap.astro';
+import { SECTIONS } from '../../data/site';
+
+const total = SECTIONS.length;
+const keys: [string[], string][] = [
+  [['j'], 'next section'],
+  [['k'], 'previous section'],
+  [['g', 'g'], 'top of the page'],
+  [['G'], 'last section'],
+  [['t'], 'switch dark / light theme'],
+  [['?'], 'this list'],
+  [['Esc'], 'close'],
+];
+---
+
+<div class="statusline" data-requires-js>
+  <span class="statusline__mode" data-status-mode>NORMAL</span>
+  <ul class="statusline__segs bars" role="list">
+    <li class="statusline__seg--section">
+      <span data-status-section>home</span>
+      <span class="statusline__dim" data-status-count>1/{total}</span>
+    </li>
+    <li class="statusline__seg--theme">
+      <span class="swatch" aria-hidden="true"></span>
+      <span data-status-theme>gruvbox-dark</span>
+    </li>
+    <li>
+      <button type="button" class="statusline__keys" data-open-keys aria-haspopup="dialog">? keys</button>
+    </li>
+  </ul>
+</div>
+
+<dialog id="site-keys" class="keys-dialog" aria-labelledby="site-keys-title">
+  <div class="panel panel--labeled panel--active keys-dialog__panel">
+    <h2 class="panel__label" id="site-keys-title">keys on this page</h2>
+    <dl class="keys-dialog__list">
+      {
+        keys.map(([ks, desc]) => (
+          <div>
+            <dt>{ks.map((k) => <Keycap k={k} size="sm" label={k === '?' ? 'question mark' : undefined} />)}</dt>
+            <dd>{desc}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <p class="keys-dialog__note">Inside the app preview, <Keycap k="j" size="sm" /> and <Keycap k="k" size="sm" /> move the cursor instead.</p>
+    <form method="dialog" class="keys-dialog__close">
+      <button type="submit" class="btn">close</button>
+    </form>
+  </div>
+</dialog>
+
+<script>
+  import './../../scripts/site-keys';
+</script>
+
+<style is:global>
+  .statusline {
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 30px;
+    padding: 3px var(--wrap-pad);
+    background: var(--bg-3);
+    border-top: 1px solid var(--border);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    line-height: 1;
+  }
+  .statusline__mode {
+    padding: 0.3em 0.6em;
+    background: var(--active);
+    color: var(--text-1);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+  .statusline__segs {
+    margin-left: auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .statusline__dim {
+    color: var(--text-3);
+  }
+  .statusline__seg--theme .swatch {
+    --swatch: var(--accent);
+  }
+  .statusline__keys {
+    color: var(--text-2);
+    line-height: 1;
+    padding: 0.3em 0;
+  }
+  .statusline__keys:hover {
+    color: var(--text-1);
+  }
+  @media (max-width: 559.98px) {
+    .statusline__seg--theme {
+      display: none !important;
+    }
+  }
+  /* keyboard-less devices: the bar still shows where you are */
+  @media (hover: none) and (pointer: coarse) {
+    .statusline__keys {
+      display: none;
+    }
+  }
+
+  .keys-dialog {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    width: min(28rem, calc(100vw - 2 * var(--wrap-pad)));
+    max-height: calc(100dvh - 2 * var(--space-4));
+  }
+  .keys-dialog::backdrop {
+    background: var(--backdrop);
+  }
+  .keys-dialog__panel {
+    padding: var(--space-4) var(--panel-pad) var(--panel-pad);
+  }
+  .keys-dialog__list {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .keys-dialog__list > div {
+    display: grid;
+    grid-template-columns: 6.5em 1fr;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .keys-dialog__list dt {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .keys-dialog__list dd {
+    color: var(--text-2);
+  }
+  .keys-dialog__note {
+    margin-top: var(--space-4);
+    color: var(--text-3);
+    font-size: var(--fs-small);
+    line-height: var(--lh-prose);
+  }
+  .keys-dialog__close {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--space-4);
+  }
+</style>

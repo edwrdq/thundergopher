@@ -1,0 +1,76 @@
+---
+/**
+ * Panel: the app's labeled panel (system24 style). A 2px border with a text
+ * label cut into the top border, 8px from the left.
+ *
+ * Contract (DESIGN.md "Panel"):
+ *   props   label?, labelAs?, as?, id?, class?, active?, still?, flush?, ...attrs
+ *   slots   default (content), "label" (rich label content; overrides `label`)
+ *   classes .panel .panel__label .panel--labeled (set automatically)
+ *           .panel--active .panel--still .panel--flush
+ *   vars    --panel-bg (unset = var(--bg-4)); set it on a parent or the
+ *           panel to repaint both the panel and the label cut-out.
+ *           Set it to another theme variable, e.g. --panel-bg: var(--hover).
+ */
+import type { HTMLAttributes } from 'astro/types';
+
+type PanelTag = 'div' | 'section' | 'article' | 'aside' | 'figure' | 'nav' | 'form' | 'header' | 'footer' | 'li' | 'ul' | 'ol';
+type LabelTag = 'span' | 'p' | 'h2' | 'h3' | 'h4' | 'figcaption' | 'legend';
+
+interface Props extends Omit<HTMLAttributes<'div'>, 'class'> {
+  /** text on the top border; omit for an unlabeled panel */
+  label?: string;
+  /** element for the label; use h2/h3 when the label is the panel's heading */
+  labelAs?: LabelTag;
+  /** element for the panel itself */
+  as?: PanelTag;
+  id?: string;
+  class?: string;
+  /** focused look (border and label in --border-hover), like the app's focused panel */
+  active?: boolean;
+  /** no hover/focus colour change */
+  still?: boolean;
+  /** no inner padding (for lists that draw their own rows) */
+  flush?: boolean;
+}
+
+const {
+  label,
+  labelAs = 'span',
+  as = 'div',
+  id,
+  class: className,
+  active = false,
+  still = false,
+  flush = false,
+  ...attrs
+} = Astro.props;
+
+const Tag = as;
+const Label = labelAs;
+const hasLabel = Boolean(label) || Astro.slots.has('label');
+const labelId = id && hasLabel ? `${id}-label` : undefined;
+const landmark = ['section', 'aside', 'nav', 'form', 'figure', 'article'].includes(as);
+const named = 'aria-label' in attrs || 'aria-labelledby' in attrs;
+const labelledBy = landmark && labelId && !named && labelAs !== 'figcaption' ? labelId : undefined;
+---
+
+<Tag
+  id={id}
+  class:list={[
+    'panel',
+    { 'panel--active': active, 'panel--still': still, 'panel--flush': flush, 'panel--labeled': hasLabel },
+    className,
+  ]}
+  aria-labelledby={labelledBy}
+  {...attrs}
+>
+  {
+    hasLabel && (
+      <Label class="panel__label" id={labelId}>
+        <slot name="label">{label}</slot>
+      </Label>
+    )
+  }
+  <slot />
+</Tag>

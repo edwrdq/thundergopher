@@ -1,0 +1,46 @@
+---
+/**
+ * SetupSteps (#setup): the seven first-run wizard steps, README "First run".
+ * Ordered list of labeled panels 01..07.
+ */
+import Panel from '../shell/Panel.astro';
+
+const steps = [
+  { name: 'Welcome', line: 'Opens by itself when no account is configured.' },
+  { name: 'Provider', line: 'Pick a preset or Custom (IMAP/SMTP host, port, STARTTLS).' },
+  { name: 'Account', line: 'Your address and an app password, masked. Never your normal password.' },
+  { name: 'Connection test', line: 'Signs in to IMAP and SMTP. It never sends mail.' },
+  { name: 'Theme', line: 'The highlighted theme previews live. Enter keeps it, Esc restores the old one.' },
+  { name: 'MCP', line: 'Off by default. Optional.' },
+  { name: 'Save', line: 'The password goes to the OS keyring. With no keyring, nothing is saved.' },
+];
+---
+
+<ol class="steps-list grid" role="list" style="--min: 150px">
+  {
+    steps.map((s, i) => (
+      <Panel as="li" label={String(i + 1).padStart(2, '0')} class="steps-card">
+        <p class="steps-name">{s.name}</p>
+        <p class="steps-line">{s.line}</p>
+      </Panel>
+    ))
+  }
+</ol>
+
+<style>
+  .steps-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .steps-name {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .steps-line {
+    margin-top: var(--space-2);
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-prose);
+  }
+</style>

@@ -1,0 +1,214 @@
+---
+/**
+ * InstallPanel (#install): keycap-style ARIA tabs. All panes are visible
+ * without JS; the script hides the unselected ones on load.
+ * Flip src/data/install.json (aurPublished) to show the aur command.
+ */
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+import CopyButton from './CopyButton.astro';
+import install from '../../data/install.json';
+
+const tabs = [
+  { id: 'aur', label: 'aur' },
+  { id: 'script', label: 'linux / macos' },
+  { id: 'windows', label: 'windows' },
+  { id: 'hand', label: 'by hand' },
+];
+---
+
+<Panel label="get it" still>
+  <div class="install-tabs" data-install-tabs>
+    <div role="tablist" aria-label="ways to install" class="install-tablist">
+      {
+        tabs.map((t, i) => (
+          <Keycap
+            as="button"
+            k={t.label}
+            role="tab"
+            id={`install-tab-${t.id}`}
+            aria-controls={`install-pane-${t.id}`}
+            aria-selected={i === 0 ? 'true' : 'false'}
+            tabindex={i === 0 ? 0 : -1}
+            data-requires-js
+          />
+        ))
+      }
+    </div>
+
+    <div class="install-pane" role="tabpanel" id="install-pane-aur" aria-labelledby="install-tab-aur">
+      <h3 class="install-h">AUR <span class="dim">(Arch)</span></h3>
+      {
+        install.aurPublished ? (
+          <>
+            <div class="install-code">
+              <pre tabindex="0"><code><span aria-hidden="true">$ </span>{install.aurCommand}</code></pre>
+              <CopyButton />
+            </div>
+          </>
+        ) : (
+          <p>Coming soon: an AUR package is planned.</p>
+        )
+      }
+    </div>
+
+    <div class="install-pane" role="tabpanel" id="install-pane-script" aria-labelledby="install-tab-script">
+      <h3 class="install-h">linux <span class="dim">(and macOS, experimental)</span></h3>
+      <div class="install-code">
+        <pre tabindex="0"><code><span aria-hidden="true">$ </span>curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash</code></pre>
+        <CopyButton />
+      </div>
+      <p class="install-note">
+        It downloads the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to
+        <code>~/.local</code>; no Go or compiler needed. If there is no release for your machine, the binary
+        will not run there, or the checksum is off, it builds from source instead (a minute or two; it needs Go,
+        gcc and the headers, and on Arch it offers to install them with pacman). The binary is built on Arch,
+        so older distributions may not run it.
+      </p>
+      <p class="install-note">
+        <strong>macOS is untested:</strong> nobody has run this on a Mac. It uses a prebuilt Mac binary if the
+        release has one, otherwise it builds from source and needs Go, git and the Xcode command line tools.
+        On macOS the <code>b</code> key and links do not open yet (the app calls <code>xdg-open</code>).
+      </p>
+      <p class="install-note">
+        The checksum catches a bad download, not a tampered release. Read
+        <a href="https://github.com/edwrdq/thundergopher/blob/main/install.sh" rel="noopener">the script</a> first
+        if you do not want to pipe it into a shell. To force a source build put
+        <code>THUNDERGOPHER_FROM_SOURCE=1</code> before <code>bash</code>. To remove it, add
+        <code>-s -- uninstall</code> after <code>bash</code>, or run <code>./install.sh uninstall</code> in a checkout.
+      </p>
+    </div>
+
+    <div class="install-pane" role="tabpanel" id="install-pane-windows" aria-labelledby="install-tab-windows">
+      <h3 class="install-h">windows <span class="dim">(experimental)</span></h3>
+      <div class="install-code">
+        <pre tabindex="0"><code><span aria-hidden="true">PS&gt; </span>irm https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.ps1 | iex</code></pre>
+        <CopyButton />
+      </div>
+      <p class="install-note">
+        <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to
+        <code>%LOCALAPPDATA%\Programs\thundergopher</code>, adds that folder to your user PATH and makes a Start
+        menu shortcut. No admin rights needed. With no release it builds from source if you have Go and git.
+        The <code>b</code> key and links do not open yet. To remove it, set
+        <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read
+        <a href="https://github.com/edwrdq/thundergopher/blob/main/install.ps1" rel="noopener">the script</a> first
+        if you like.
+      </p>
+    </div>
+
+    <div class="install-pane" role="tabpanel" id="install-pane-hand" aria-labelledby="install-tab-hand">
+      <h3 class="install-h">by hand</h3>
+      <div class="install-code">
+        <pre tabindex="0"><code><span aria-hidden="true">$ </span>go build -tags novulkan -trimpath -o thundergopher ./cmd/thundergopher
+<span aria-hidden="true">$ </span>go build -trimpath -o thundergopher-mcp ./cmd/thundergopher-mcp</code></pre>
+        <CopyButton />
+      </div>
+      <p class="install-note">
+        The second line builds the optional MCP server. Why <code>-tags novulkan</code>: Gio's Vulkan
+        backend would need the vulkan headers, and the app renders through EGL/OpenGL ES instead.
+      </p>
+      <p class="install-note">
+        <strong>Never run <code>go build ./...</code>.</strong> The repository root still holds the legacy
+        Wails app, which <code>./...</code> would include. Build the two <code>./cmd/...</code> packages above.
+      </p>
+    </div>
+
+    <div class="install-demo">
+      <h3 class="install-h">Try it without an account</h3>
+      <div class="install-code">
+        <pre tabindex="0"><code><span aria-hidden="true">$ </span>./thundergopher -demo</code></pre>
+        <CopyButton />
+      </div>
+      <p class="install-note">Fake accounts and mail. Sending only records the message in memory.</p>
+    </div>
+  </div>
+</Panel>
+
+<style>
+  .install-tablist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .install-pane + .install-pane {
+    margin-top: var(--space-4);
+  }
+  .install-h {
+    margin-bottom: var(--space-2);
+    font-size: 1em;
+    font-weight: 500;
+  }
+  .install-pane p,
+  .install-demo p {
+    line-height: var(--lh-prose);
+  }
+  .install-note {
+    margin-top: var(--space-2);
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+  .install-demo {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+  .install-code {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .install-code pre {
+    align-self: stretch;
+    margin: 0;
+    padding: var(--panel-pad);
+    background: var(--hover);
+    color: var(--text-1);
+    font-weight: 400;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .install-code pre code {
+    font-weight: 400;
+  }
+  .install-code pre [aria-hidden='true'] {
+    color: var(--label-ink);
+    user-select: none;
+  }
+  .install-note code {
+    overflow-wrap: anywhere;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-install-tabs]').forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const panes = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls') ?? ''));
+    if (!tabs.length) return;
+    function select(i: number, focus: boolean) {
+      tabs.forEach((t, j) => {
+        t.setAttribute('aria-selected', j === i ? 'true' : 'false');
+        t.tabIndex = j === i ? 0 : -1;
+        const p = panes[j];
+        if (p) p.hidden = j !== i;
+      });
+      if (focus) tabs[i]!.focus();
+    }
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => select(i, false));
+      t.addEventListener('keydown', (e) => {
+        const k = (e as KeyboardEvent).key;
+        let n = -1;
+        if (k === 'ArrowRight') n = (i + 1) % tabs.length;
+        else if (k === 'ArrowLeft') n = (i - 1 + tabs.length) % tabs.length;
+        else if (k === 'Home') n = 0;
+        else if (k === 'End') n = tabs.length - 1;
+        if (n < 0) return;
+        e.preventDefault();
+        select(n, true);
+      });
+    });
+    select(0, false);
+  });
+</script>

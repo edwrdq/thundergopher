@@ -1,0 +1,59 @@
+---
+/**
+ * ThemeJson (`tg-gal-json`): how to write a user theme. Format:
+ * docs/themes-native.md.
+ */
+import Panel from '../shell/Panel.astro';
+
+const DOC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/themes-native.md';
+const LICENSES = 'https://github.com/edwrdq/thundergopher/blob/main/THIRD_PARTY_LICENSES';
+const example = `{
+  "name": "mine",
+  "base": "gruvbox-dark",
+  "tokens": {
+    "accent": "#f5c2e7",
+    "border-hover": "#f5c2e7"
+  }
+}`;
+---
+
+<div class="split tg-gal-json">
+  <div class="stack prose">
+    <p>
+      Your own themes are JSON files in <code>~/.config/thundergopher/themes</code>. A theme can inherit
+      another one with <code>"base"</code> and only override the tokens you give; everything you leave out
+      comes from the base.
+    </p>
+    <p>
+      The token names are the app's CSS variable names without the leading <code>--</code>. The full
+      format is in <a href={DOC}>docs/themes-native.md</a>.
+    </p>
+    <p class="tg-gal-json__note">
+      The palette colours of the built-in themes are taken from the official palettes of Catppuccin,
+      Dracula, Nord, Tokyo Night, Rosé Pine, Solarized, One Dark, Everforest and Kanagawa. Licences are in
+      <a href={LICENSES}>THIRD_PARTY_LICENSES</a>.
+    </p>
+  </div>
+  <Panel label="~/.config/thundergopher/themes/mine.json" as="figure" labelAs="figcaption" id="tg-gal-json">
+    <pre class="tg-gal-json__pre" tabindex="0" aria-label="example theme file"><code>{example}</code></pre>
+  </Panel>
+</div>
+
+<style is:global>
+  .tg-gal-json {
+    margin-top: var(--space-5);
+    align-items: start;
+  }
+  .tg-gal-json__note {
+    color: var(--text-3);
+    font-size: var(--fs-small);
+  }
+  .tg-gal-json__pre {
+    margin: 0;
+    padding: var(--panel-pad);
+    background: var(--hover);
+    color: var(--text-1);
+    font-weight: 400;
+    overflow-x: auto;
+  }
+</style>

@@ -1,0 +1,349 @@
+/*
+ * global.css: fonts, layout tokens, reset, typography, focus, motion policy
+ * and the few site-wide utility classes. Colours come ONLY from themes.css
+ * variables. See website/DESIGN.md for the contracts.
+ */
+
+/* ---------------------------------------------------------------- fonts */
+/* DM Mono, SIL OFL 1.1, licence at /fonts/OFL.txt. Self-hosted. */
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("/fonts/DMMono-Light.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/DMMono-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/DMMono-Medium.woff2") format("woff2");
+}
+
+/* ------------------------------------------------------- layout tokens */
+:root {
+  /* the app's layout tokens (same names and values as the theme JSON) */
+  --font: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --gap: 12px;
+  --border-thickness: 2px;
+  --border-hover-transition: 0.2s ease;
+  --label-font-weight: 500;
+  --fs-xs: 0.75em;
+  --fs-sm: 0.85em;
+  --row-pad: 5px;
+  --panel-pad: 12px;
+  --label-pad: 4px;
+  --label-inset: 8px;
+
+  /* site-only tokens (not in the app) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px; /* = --gap */
+  --space-4: 24px;
+  --space-5: 48px;
+  --space-6: clamp(64px, 9vw, 120px); /* between sections */
+
+  --fs-hero-lead: clamp(1.0625rem, 0.95rem + 0.5vw, 1.3125rem);
+  --fs-h1: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
+  --fs-h2: clamp(1.5rem, 1.1rem + 1.7vw, 2.375rem);
+  --fs-h3: 1.125rem;
+  --fs-body: 1rem;
+  --fs-small: 0.875rem; /* rem twin of --fs-sm for page-level copy */
+  --fs-tiny: 0.75rem;   /* rem twin of --fs-xs */
+
+  --lh: 1.3;
+  --lh-prose: 1.5;
+  --lh-tight: 1.1;
+
+  --wrap: 1200px;
+  --wrap-pad: clamp(12px, 3vw, 32px);
+  --measure: 68ch;
+
+  --radius-key: 3px;
+  --dur: 0.2s;
+  --ease: ease;
+
+}
+
+/* Derived colour tokens. Declared on every [data-theme] element (not only
+   :root) so a subtree with its own data-theme recomputes them. */
+:root,
+[data-theme] {
+  /* AA-safe label ink: the app's --label-color mixed 50/50 with --text-3.
+     Plain --label-color is below 4.5:1 on --bg-4 in gruvbox-dark (3.58). */
+  --label-ink: var(--text-3);
+  --label-ink: color-mix(in srgb, var(--label-color) 50%, var(--text-3));
+}
+/* A nested themed subtree (theme previews) paints its own page colours. */
+[data-theme]:not(html) {
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+* {
+  margin: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 72px; /* sticky header height + breathing room */
+}
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+ul[role="list"],
+ol[role="list"] {
+  list-style: none;
+  padding: 0;
+}
+p,
+h1,
+h2,
+h3,
+h4,
+li {
+  overflow-wrap: break-word;
+}
+[hidden] {
+  display: none !important;
+}
+.no-js [data-requires-js] {
+  display: none !important;
+}
+
+/* ----------------------------------------------------------- typography */
+html {
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 100%; /* 16px base, respects user settings */
+  font-weight: 300;
+  line-height: var(--lh);
+}
+body {
+  background: var(--bg-3);
+  font-size: var(--fs-body);
+}
+h1,
+h2,
+h3,
+h4 {
+  color: var(--text-1);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+h1 { font-size: var(--fs-h1); }
+h2 { font-size: var(--fs-h2); }
+h3 { font-size: var(--fs-h3); line-height: var(--lh); }
+p { text-wrap: pretty; }
+strong, b { font-weight: 500; color: var(--text-1); }
+small { font-size: var(--fs-sm); }
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font);
+  font-size: 1em;
+}
+code {
+  font-weight: 400;
+  color: var(--text-1);
+}
+
+a {
+  color: var(--text-1);
+  text-decoration-line: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+a:hover {
+  text-decoration-color: var(--border-hover);
+}
+
+::selection {
+  background: var(--text-1);
+  color: var(--bg-4);
+}
+
+/* ---------------------------------------------------------------- focus */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: var(--border-thickness) solid var(--border-hover);
+  outline-offset: 2px;
+}
+/* programmatic focus targets (sections, headings) */
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- motion */
+/* Motion is limited to colour/border transitions (--dur) and smooth
+   in-page scrolling. Everything is switched off for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ------------------------------------------------------------ utilities */
+.wrap {
+  width: 100%;
+  max-width: calc(var(--wrap) + 2 * var(--wrap-pad));
+  margin-inline: auto;
+  padding-inline: var(--wrap-pad);
+}
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.dim { color: var(--text-3); }
+.muted { color: var(--label-ink); }
+.mono-num { font-variant-numeric: tabular-nums; }
+.prose { max-width: var(--measure); line-height: var(--lh-prose); }
+.prose > * + * { margin-top: var(--space-3); }
+
+/* layout helpers for section bodies */
+.stack > * + * {
+  margin-top: var(--gap);
+}
+/* auto-fit cards; tune the minimum with --min */
+.grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min, 280px)), 1fr));
+}
+/* text + visual: one column, then 5/7 from 960px; .split--reverse swaps */
+.split {
+  display: grid;
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+  .split--reverse {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .split--reverse > :first-child {
+    order: 2;
+  }
+}
+
+/* row of inline items separated by thin vertical bars, like the status line */
+.bars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.bars > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding-inline: 0.75em;
+  border-left: 1px solid var(--border);
+  line-height: 1;
+}
+.bars > :first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* small square account/colour swatch (the app's ■ glyph, drawn in CSS
+   because DM Mono has no such glyph) */
+.swatch {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  background: var(--swatch, var(--accent));
+  flex: none;
+}
+
+/* buttons: two kinds only */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 44px;
+  padding: 0.55em 1em;
+  border: var(--border-thickness) solid var(--border);
+  background: var(--bg-4);
+  color: var(--text-1);
+  font-weight: 400;
+  text-decoration: none;
+  line-height: 1;
+  transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease);
+}
+.btn:hover {
+  border-color: var(--border-hover);
+  background: var(--hover);
+}
+.btn--primary {
+  background: var(--active);
+  border-color: var(--border-hover);
+  font-weight: 500;
+}
+.btn--primary:hover {
+  background: var(--hover);
+}

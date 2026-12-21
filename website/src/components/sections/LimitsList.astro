@@ -1,0 +1,56 @@
+---
+/** LimitsList (limits-): README "Known limits" and the roadmap. */
+import Panel from '../shell/Panel.astro';
+
+const limits = [
+  ['HTML mail', 'The reader shows plain text; b opens a sanitised page in your browser.'],
+  ['Compose attachments', 'None yet. Attachments can be saved from the reader.'],
+  ['OAuth', 'None, so no Outlook.com or Microsoft 365.'],
+  ['Windows and macOS', 'Untested. Only Linux is documented.'],
+  ['X11 input method', 'No XIM, so CJK input there is likely unusable.'],
+  ['Memory', 'Not re-measured since the latest features; the numbers above are indicative only.'],
+  ['Drafts and Sent copies', 'Tested only against in-memory servers, plus one Proton Bridge account by hand. Other providers are untested.'],
+  ['Providers', 'The Gmail, iCloud, Fastmail and Yahoo presets are untested.'],
+  ['MCP', 'Only one MCP client (opencode) has been tested with it.'],
+  ['Window behaviour', 'A few things (closing the window, clipboard with other apps, some layouts) need a person in a real window to check.'],
+];
+const roadmap = [
+  ['In-app HTML rendering', 'planned'],
+  ['AUR package', 'planned'],
+];
+---
+
+<div class="grid limits" style="--min:300px">
+  <Panel label="limits" labelAs="h3" id="limits-panel">
+    <ul class="limits__list">
+      {limits.map(([n, t]) => <li><strong>{n}.</strong> {t}</li>)}
+    </ul>
+  </Panel>
+  <Panel label="roadmap" labelAs="h3" id="roadmap-panel">
+    <ul class="limits__list">
+      {roadmap.map(([n, t]) => <li><strong>{n}:</strong> {t}</li>)}
+    </ul>
+  </Panel>
+</div>
+
+<style>
+  .limits {
+    align-items: start;
+  }
+  .limits__list {
+    list-style: none;
+    padding: 0;
+    color: var(--text-2);
+    line-height: var(--lh-prose);
+  }
+  .limits__list li {
+    padding-block: var(--row-pad);
+  }
+  .limits__list li + li {
+    border-top: var(--border-thickness) solid var(--border);
+  }
+  .limits__list strong {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+</style>

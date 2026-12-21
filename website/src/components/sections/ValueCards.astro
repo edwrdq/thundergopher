@@ -1,0 +1,43 @@
+---
+/** ValueCards: four short facts, each with a big keycap (DESIGN.md "#keys"). */
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+
+const CARDS = [
+  { k: 'C-s', cap: 'ctrl-s', label: 'control s', title: 'No key sends mail.', line: 'Reply and forward only fill compose, and saving only stores a draft. Only the confirm button in compose sends.' },
+  { k: '?', cap: '?', label: 'question mark', title: '? lists every key.', line: 'One key table feeds the help overlay and the key list on this page.' },
+  { k: 'j', cap: 'j', label: '', title: 'Vim-style j / k.', line: 'Move with j and k, g g and G, open with Enter.' },
+  { k: 't', cap: 't', label: '', title: 'Works the same in every theme.', line: 'Themes change colours only; the keys do not change.' },
+] as const;
+---
+
+<div class="grid valuecards" style="--min: 220px">
+  {
+    CARDS.map((c) => (
+      <Panel as="div" class="valuecards-card" still>
+        <Keycap size="lg" k={c.cap} label={c.label || undefined} />
+        <p class="valuecards-title">{c.title}</p>
+        <p class="valuecards-line">{c.line}</p>
+      </Panel>
+    ))
+  }
+</div>
+
+<style>
+  .valuecards-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .valuecards-title {
+    margin-top: var(--space-2);
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .valuecards-line {
+    color: var(--text-3);
+    font-size: var(--fs-small);
+    line-height: var(--lh-prose);
+  }
+</style>
