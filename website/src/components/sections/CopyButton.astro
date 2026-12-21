@@ -1,0 +1,39 @@
+---
+/**
+ * CopyButton: copies the text of the `code` element in the nearest
+ * `.install-code` ancestor. Prompt spans (aria-hidden) are not copied.
+ * Hidden without JS (`data-requires-js`). One delegated listener for the page.
+ */
+---
+
+<button type="button" class="btn install-copy" data-copy data-requires-js aria-live="polite">copy</button>
+
+<style>
+  .install-copy {
+    min-height: 44px;
+  }
+</style>
+
+<script>
+  document.addEventListener('click', async (ev) => {
+    const btn = (ev.target as Element | null)?.closest<HTMLButtonElement>('[data-copy]');
+    if (!btn) return;
+    const code = btn.closest('.install-code')?.querySelector('code');
+    if (!code) return;
+    const clone = code.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+    const text = (clone.textContent ?? '').replace(/\n+$/, '');
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'copied';
+      window.setTimeout(() => {
+        btn.textContent = 'copy';
+      }, 1500);
+    } catch {
+      btn.textContent = 'copy failed';
+      window.setTimeout(() => {
+        btn.textContent = 'copy';
+      }, 1500);
+    }
+  });
+</script>

@@ -1,16 +1,41 @@
 ---
 /**
- * Section #install. PHASE 1 PLACEHOLDER, owned by phase 2.
- * Replace the TODO panel with the section content; keep the <Section> props
- * id="install". Copy may be refined within the honesty rules
- * (DESIGN.md). Spec: DESIGN.md "Page structure" > #install.
+ * Section #install. Facts: README "Install and build". Flip
+ * src/data/install.json (aurPublished, releaseBinaries) to change copy.
  */
 import Section from '../shell/Section.astro';
-import Panel from '../shell/Panel.astro';
+import InstallPanel from './InstallPanel.astro';
+import install from '../../data/install.json';
+
+const sub = install.aurPublished ? 'From the AUR, or build from source.' : 'Build from source, for now.';
 ---
 
-<Section id="install" title="Install." sub="Build from source, for now.">
-  <Panel label="install" class="todo">
-    <p>TODO phase 2: install and build commands (InstallPanel, CopyButton).</p>
-  </Panel>
+<Section id="install" title="Install." sub={sub}>
+  <div class="split">
+    <div class="prose install-req">
+      <h3>Requirements</h3>
+      <ul>
+        <li>Go 1.26 or newer.</li>
+        <li><code>gcc</code> and <code>pkg-config</code> (Gio uses cgo on Linux).</li>
+        <li>Development headers for EGL, Wayland and X11.</li>
+      </ul>
+      <p>
+        At run time: a working EGL driver (Mesa or NVIDIA) and an OS keyring such as gnome-keyring or
+        KWallet. No GTK, GLib or WebKit is needed.
+      </p>
+      <p>Linux first; Windows and macOS untested.</p>
+      <p>
+        The Arch package names are the verified ones. The Debian/Ubuntu and Fedora names in the README
+        are from memory and unverified. See the
+        <a href="https://github.com/edwrdq/thundergopher#install-and-build" rel="noopener">README install section</a>.
+      </p>
+    </div>
+    <InstallPanel />
+  </div>
 </Section>
+
+<style>
+  .install-req ul {
+    padding-left: 1.2em;
+  }
+</style>
