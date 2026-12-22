@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"log"
 	"runtime"
 	"sync"
 	"time"
@@ -77,6 +78,8 @@ type Window struct {
 		*widget.Decorations
 	}
 	nocontext bool
+	// soft is the CPU renderer, or nil when the GPU is used.
+	soft *gpu.Soft
 	// semantic data, lazily evaluated if requested by a backend to speed up
 	// the cases where semantic data is not needed.
 	semantic struct {
@@ -139,6 +142,15 @@ func (w *Window) validateAndProcess(size image.Point, sync bool, frame *op.Ops, 
 		}
 	}
 	defer signal()
+	if w.soft != nil {
+		err := w.softFrame(frame, size, sync)
+		if err == nil {
+			w.queue.Frame(frame)
+			return nil
+		}
+		log.Printf("app: cannot draw on the CPU (%v), using the GPU", err)
+		w.soft, sync = nil, true
+	}
 	for {
 		if w.gpu == nil && !w.nocontext {
 			var err error
@@ -771,6 +783,9 @@ func (w *Window) init() {
 	cnf.apply(unit.Metric{}, options)
 
 	w.nocontext = cnf.CustomRenderer
+	if cnf.CPURenderer && !w.nocontext {
+		w.soft = new(gpu.Soft)
+	}
 	w.decorations.Theme = theme
 	w.decorations.Decorations = deco
 	w.decorations.enabled = cnf.Decorated
@@ -968,6 +983,15 @@ func NavigationColor(color color.NRGBA) Option {
 func CustomRenderer(custom bool) Option {
 	return func(_ unit.Metric, cnf *Config) {
 		cnf.CustomRenderer = custom
+	}
+}
+
+// CPURenderer controls whether the CPU draws the window content. No GPU context
+// is created and no driver is loaded. It only has an effect on a new window. On
+// platforms without support a line is logged and the GPU is used.
+func CPURenderer(cpu bool) Option {
+	return func(_ unit.Metric, cnf *Config) {
+		cnf.CPURenderer = cpu
 	}
 }
 

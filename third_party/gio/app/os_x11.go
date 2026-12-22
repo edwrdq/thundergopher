@@ -115,6 +115,8 @@ type x11Window struct {
 	closing   *ClosingEvent
 	delivered *ClosingEvent
 
+	soft x11Soft
+
 	wakeups     chan struct{}
 	dispatchFns chan func()
 	handler     x11EventHandler
@@ -550,6 +552,7 @@ func (w *x11Window) destroy() {
 		w.xkb.Destroy()
 		w.xkb = nil
 	}
+	w.soft.release()
 	w.ibus.Stop()
 	C.XDestroyWindow(w.x, w.xw)
 	C.XCloseDisplay(w.x)

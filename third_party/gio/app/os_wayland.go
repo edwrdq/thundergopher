@@ -80,6 +80,8 @@ extern const struct wl_data_source_listener gio_data_source_listener;
 import "C"
 
 type wlDisplay struct {
+	// soft is set when windows are drawn by the CPU.
+	soft              bool
 	disp              *C.struct_wl_display
 	reg               *C.struct_wl_registry
 	compositor        *C.struct_wl_compositor
@@ -221,6 +223,8 @@ type window struct {
 
 	wakeups chan struct{}
 
+	soft wlSoft
+
 	closing    bool
 	closeEvent *ClosingEvent
 	delivered  *ClosingEvent
@@ -262,7 +266,7 @@ func init() {
 }
 
 func newWLWindow(callbacks *callbacks, options []Option) error {
-	d, err := newWLDisplay()
+	d, err := newWLDisplay(callbacks.w.soft != nil)
 	if err != nil {
 		return err
 	}
@@ -688,7 +692,12 @@ func gio_onRegistryGlobal(data unsafe.Pointer, reg *C.struct_wl_registry, name C
 	d := callbackLoad(data).(*wlDisplay)
 	switch C.GoString(cintf) {
 	case "wl_compositor":
-		d.compositor = (*C.struct_wl_compositor)(C.wl_registry_bind(reg, name, &C.wl_compositor_interface, 3))
+		v := C.uint32_t(3)
+		if d.soft {
+			// Version 4 has wl_surface_damage_buffer.
+			v = min(version, 4)
+		}
+		d.compositor = (*C.struct_wl_compositor)(C.wl_registry_bind(reg, name, &C.wl_compositor_interface, v))
 	case "wl_output":
 		output := (*C.struct_wl_output)(C.wl_registry_bind(reg, name, &C.wl_output_interface, 2))
 		C.wl_output_add_listener(output, &C.gio_output_listener, unsafe.Pointer(d.disp))
@@ -1573,6 +1582,7 @@ func (w *window) destroy() {
 		C.wl_callback_destroy(w.lastFrameCallback)
 		w.lastFrameCallback = nil
 	}
+	w.soft.release()
 	if w.cursor.surf != nil {
 		C.wl_surface_destroy(w.cursor.surf)
 	}
@@ -2122,8 +2132,9 @@ func detectUIScale() float32 {
 	return float32(scale)
 }
 
-func newWLDisplay() (*wlDisplay, error) {
+func newWLDisplay(soft bool) (*wlDisplay, error) {
 	d := &wlDisplay{
+		soft:         soft,
 		outputMap:    make(map[C.uint32_t]*C.struct_wl_output),
 		outputConfig: make(map[*C.struct_wl_output]*wlOutput),
 	}

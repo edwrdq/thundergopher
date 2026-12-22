@@ -43,6 +43,9 @@ type Config struct {
 	// CustomRenderer is true when the window content is rendered by the
 	// client.
 	CustomRenderer bool
+	// CPURenderer is true when the CPU draws the window content, if the
+	// platform supports it.
+	CPURenderer bool
 	// Decorated reports whether window decorations are provided automatically.
 	Decorated bool
 	// TopMost windows render above all other non-top-most windows.
