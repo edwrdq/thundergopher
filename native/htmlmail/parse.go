@@ -2,6 +2,7 @@ package htmlmail
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -87,6 +88,7 @@ type builder struct {
 	page   *Page
 	links  []string
 	styles map[style]*style
+	remote []string
 }
 
 func (b *builder) intern(s style) *style {
@@ -422,13 +424,20 @@ func (d *decls) align(tag, v string) {
 // otherwise a placeholder with the alternative text.
 func (b *builder) image(n *html.Node, bx *box, st style) *box {
 	alt := strings.TrimSpace(attr(n, "alt"))
-	if i, err := strconv.Atoi(attr(n, "src")); err == nil && i < len(b.page.images) && b.page.images[i].w > 0 {
-		bx.img = int32(i + 1)
-		return bx
+	remote := ""
+	if i, err := strconv.Atoi(attr(n, "src")); err == nil && i < len(b.page.images) {
+		if b.page.images[i].w > 0 {
+			bx.img = int32(i + 1)
+			return bx
+		}
+		remote = b.page.images[i].remote
 	}
 	w, h := st.w, st.h
 	small := func(l length) bool { return l.u == uPx && l.v <= trackerSize }
 	known := w.u == uPx && h.u == uPx
+	if remote != "" && !small(w) && !small(h) && !slices.Contains(b.remote, remote) {
+		b.remote = append(b.remote, remote)
+	}
 	switch {
 	case small(w) && small(h): // a tracking pixel
 		return nil

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -437,5 +438,74 @@ func BenchmarkPaint(b *testing.B) {
 	for b.Loop() {
 		ops.Reset()
 		d.Paint(&ops, sh, nil, image.Pt(640, 800), 400, 1)
+	}
+}
+
+// Pictures that are elsewhere: only what the page shows is listed, and a
+// picture that came is shown.
+func TestRemotePictures(t *testing.T) {
+	remote := map[string]string{}
+	img := func(name, attrs string) string {
+		uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(name))
+		remote[uri] = "https://a.example/" + name
+		return `<img src="` + uri + `" ` + attrs + `>`
+	}
+	page, err := NewPageRemote(`<p>text</p>`+
+		img("plain", ``)+
+		img("sized", `width="200" height="100" alt="sized"`)+
+		img("again", `width="40" height="40"`)+img("again", `width="50" height="50"`)+
+		img("tracker", `width="1" height="1"`)+
+		img("flat", `width="600" height="1"`)+
+		img("css", `style="width:1px;height:1px"`)+
+		img("none", `style="display:none"`)+
+		`<div style="display:none">`+img("hidden", `width="90" height="90"`)+`</div>`, remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh := shaper()
+	lay := func() *Doc {
+		d, err := page.Layout(sh, face, 600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	a := "https://a.example/"
+	d := lay()
+	if got, want := d.Remote(), []string{a + "plain", a + "sized", a + "again"}; !slices.Equal(got, want) {
+		t.Fatalf("asks for %q, want %q", got, want)
+	}
+	pictures := func(d *Doc) (n int) {
+		for _, r := range d.rects {
+			if r.img != 0 {
+				n++
+			}
+		}
+		return n
+	}
+	if n := pictures(d); n != 0 {
+		t.Fatalf("%d pictures before any came", n)
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 80, 60))); err != nil {
+		t.Fatal(err)
+	}
+	pic, ok := NewPicture(b.Bytes())
+	if !ok {
+		t.Fatal("picture refused")
+	}
+	page.SetPicture(a+"again", pic)
+	page.SetPicture(a+"unknown", pic)
+	d = lay()
+	if got, want := d.Remote(), []string{a + "plain", a + "sized"}; !slices.Equal(got, want) {
+		t.Errorf("then asks for %q, want %q", got, want)
+	}
+	if n := pictures(d); n != 2 {
+		t.Errorf("%d pictures, want both uses of one", n)
+	}
+	for _, bad := range [][]byte{nil, {}, []byte("<svg/>"), b.Bytes()[:20]} {
+		if _, ok := NewPicture(bad); ok {
+			t.Errorf("%q is accepted", bad)
+		}
 	}
 }

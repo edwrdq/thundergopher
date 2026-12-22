@@ -41,7 +41,13 @@ const dataSrc = ` src="data:image/`
 
 // NewPage prepares sanitized HTML. It reads the size of the pictures but does
 // not decode them. It can be called from any goroutine.
-func NewPage(clean string) (*Page, error) {
+func NewPage(clean string) (*Page, error) { return NewPageRemote(clean, nil) }
+
+// NewPageRemote is NewPage for a message with pictures that are elsewhere. The
+// sanitizer lets no address of a picture through, so such a picture has a data:
+// address that stands for it; remote maps these to the real addresses. This
+// package fetches nothing: see Doc.Remote and Page.SetPicture.
+func NewPageRemote(clean string, remote map[string]string) (*Page, error) {
 	p := &Page{}
 	// The sanitizer escapes every quote in text and in values, so this string
 	// occurs only as an attribute.
@@ -59,7 +65,11 @@ func NewPage(clean string) (*Page, error) {
 			}
 			b.WriteString(clean[:i])
 			b.WriteString(strconv.Itoa(len(p.images)))
-			p.images = append(p.images, newImageData(clean[i:i+n]))
+			if address, ok := remote[clean[i:i+n]]; ok {
+				p.images = append(p.images, imageData{remote: address})
+			} else {
+				p.images = append(p.images, newImageData(clean[i:i+n]))
+			}
 			clean = clean[i+n:]
 		}
 		b.WriteString(clean)
@@ -85,6 +95,8 @@ type Doc struct {
 	looks []look
 	text  string
 	links []string
+
+	remote []string
 }
 
 type rect struct {
@@ -129,7 +141,7 @@ func (p *Page) Layout(sh *text.Shaper, face font.Typeface, width float32) (*Doc,
 	b := &builder{page: p, styles: map[style]*style{}}
 	tree := b.build(root)
 	root = nil
-	d := &Doc{Width: width, Zoom: 1, face: face, links: b.links}
+	d := &Doc{Width: width, Zoom: 1, face: face, links: b.links, remote: b.remote}
 	l := &layouter{d: d, page: p, m: newMeasure(sh, face), looks: map[look]int32{}}
 	width = max(width, 1)
 	if lo, _ := l.widths(tree); lo+2*pageGap > width+1 {
@@ -189,6 +201,10 @@ func (d *Doc) ASCII() bool {
 	}
 	return true
 }
+
+// Remote is the addresses of the pictures the page has room for but does not
+// have, each once. Pictures that are hidden and tracking pixels are not there.
+func (d *Doc) Remote() []string { return d.remote }
 
 // Source is the HTML without the pictures, to choose fonts by.
 func (p *Page) Source() string { return p.src }

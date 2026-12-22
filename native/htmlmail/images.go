@@ -1,6 +1,7 @@
 package htmlmail
 
 import (
+	"bytes"
 	"encoding/base64"
 	"image"
 	_ "image/gif"
@@ -30,7 +31,10 @@ const (
 // refused or unreadable.
 type imageData struct {
 	b64  string
+	raw  []byte // instead of b64, for one that was fetched
 	w, h int
+	// remote is the address of a picture that is not in the message.
+	remote string
 }
 
 func newImageData(uri string) imageData {
@@ -38,7 +42,11 @@ func newImageData(uri string) imageData {
 	if !ok {
 		return imageData{}
 	}
-	d := imageData{b64: strings.Clone(b64)}
+	return imageData{b64: strings.Clone(b64)}.checked()
+}
+
+// checked fills in the size, or returns nothing for a picture that is refused.
+func (d imageData) checked() imageData {
 	c, ok := readConfig(d.reader())
 	if !ok || c.Width <= 0 || c.Height <= 0 || c.Width > maxSide || c.Height > maxSide || c.Width*c.Height > maxPixels {
 		return imageData{}
@@ -48,7 +56,30 @@ func newImageData(uri string) imageData {
 }
 
 func (d *imageData) reader() io.Reader {
+	if d.raw != nil {
+		return bytes.NewReader(d.raw)
+	}
 	return base64.NewDecoder(base64.RawStdEncoding, strings.NewReader(strings.TrimRight(d.b64, "=")))
+}
+
+// Picture is a fetched picture whose header was read and accepted.
+type Picture struct{ data imageData }
+
+// NewPicture checks the bytes of a picture. It can be called from any
+// goroutine. The bytes must not change afterwards.
+func NewPicture(raw []byte) (*Picture, bool) {
+	d := imageData{raw: raw}.checked()
+	return &Picture{d}, d.w > 0
+}
+
+// SetPicture gives the page the picture it has at address. It shows with the
+// next Layout. Call it where Layout is called.
+func (p *Page) SetPicture(address string, pic *Picture) {
+	for i := range p.images {
+		if d := &p.images[i]; d.remote == address && d.w == 0 {
+			d.raw, d.w, d.h = pic.data.raw, pic.data.w, pic.data.h
+		}
+	}
 }
 
 // readConfig and decode do not let a fault in a decoder end the program.
@@ -182,7 +213,7 @@ func (im *Images) get(i int32, size image.Point) (paint.ImageOp, bool) {
 	if im.closed {
 		return paint.ImageOp{}, false
 	}
-	data := &im.page.images[i-1]
+	data := im.page.images[i-1] // a copy: SetPicture may change it meanwhile
 	size = data.bounded(size)
 	p := im.pics[i]
 	if p != nil && (p.bad || p.size == size) {
