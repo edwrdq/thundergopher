@@ -93,6 +93,25 @@ func TestHTMLViewToggle(t *testing.T) {
 	h.untouched("the HTML view")
 }
 
+// The view asks for frames until its page and pictures are there, then stops.
+func TestHTMLViewSettles(t *testing.T) {
+	h := newComposeHarness(t)
+	h.newsletter()
+	h.keys("H")
+	if _, ok := h.r.WakeupTime(); !ok && h.a.reader.html.loading {
+		t.Error("loading, and no frame asked for")
+	}
+	h.wait(func() bool {
+		v := &h.a.reader.html
+		return v.shown() && v.images.Bytes() > 0 && !v.images.Busy()
+	})
+	h.r.WakeupTime() // reading it clears it
+	h.frame()
+	if at, ok := h.r.WakeupTime(); ok && time.Until(at) < 100*time.Millisecond {
+		t.Errorf("still asks for a frame, at %v", at)
+	}
+}
+
 func TestHTMLViewKeys(t *testing.T) {
 	h := newComposeHarness(t)
 	h.showHTML(strings.Repeat("<p>paragraph</p>", 300))

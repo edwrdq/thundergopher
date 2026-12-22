@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"math"
+	"time"
 
 	"gioui.org/gesture"
 	"gioui.org/io/event"
@@ -96,6 +97,15 @@ func (a *App) toggleHTML() {
 func (a *App) WaitPictures() bool {
 	v := &a.reader.html
 	return v.images != nil && v.images.Wait()
+}
+
+// pollHTML asks for another frame while the page or a picture is on its way.
+// Both are ready within milliseconds, and Gio can lose a wake-up that comes
+// from another goroutine during a frame.
+func (a *App) pollHTML(gtx layout.Context) {
+	if v := &a.reader.html; v.loading || v.images != nil && v.images.Busy() {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(50 * time.Millisecond)})
+	}
 }
 
 // htmlFailed shows the plain text of a message whose HTML cannot be laid out.

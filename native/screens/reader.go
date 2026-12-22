@@ -249,6 +249,7 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 	if !a.reader.html.shown() || !a.layoutHTML(gtx, W, bh) {
 		a.layoutBody(gtx, W, bh)
 	}
+	a.pollHTML(gtx)
 	off.Pop()
 	return layout.Dimensions{Size: image.Pt(W, H)}
 }
