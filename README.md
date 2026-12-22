@@ -139,6 +139,7 @@ press `?` in the app for the full list (it's generated from the one key table in
 - `ctrl-s`: save a draft
 - `u` / `s` / `e` / `d` / `m`: read, star, archive, delete, move
 - `S`: save an attachment
+- `H`: show the HTML in the app (again for plain text)
 - `b`: open the HTML in your browser
 
 no key sends mail
@@ -162,7 +163,7 @@ no key sends mail
 
 ## known limits
 
-- HTML mail isn't rendered in the app YETTTT. the reader shows plain text and `b` opens the message in your browser (in-app rendering is planned). the page is sanitised and blocks remote content and scripts (leftover risks are in `docs/native.md`). snap-packaged browsers probably can't read the temp page (untested)
+- HTML mail shows as plain text first. `H` draws it in the app: no pictures from the network, one font, no text selection there (`docs/html-view.md`). `b` opens the message in your browser. the page is sanitised and blocks remote content and scripts (leftover risks are in `docs/native.md`). snap-packaged browsers probably can't read the temp page (untested)
 - no attachments when composing. you can save them from the reader (`n` / `N` / `S`), but you can't attach files to a message you write
 - no OAuth, so no Outlook.com or Microsoft 365
 - Windows and macOS are untested. only Linux is documented

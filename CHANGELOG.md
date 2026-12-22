@@ -2,6 +2,18 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- `H` shows the open message's HTML inside the app, without a browser engine and without any network request. Plain text stays the default and `b` still opens the browser. Limits are in `docs/html-view.md`.
+- `THUNDERGOPHER_RENDERER=cpu` draws the UI on the CPU instead of the GPU, on Linux. It is off by default. Measurements are in `docs/cpu-renderer.md`.
+
+### Changed
+
+- Gio v0.10.3 is built from a copy in `third_party/gio` that has the CPU renderer. `third_party/gio/CHANGES.md` lists every change.
+- The native app no longer sanitizes the HTML of a message that has plain text.
+
 ## [0.1.2] - 2026-12-21
 
 ### Changed

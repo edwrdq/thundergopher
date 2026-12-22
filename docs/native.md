@@ -197,9 +197,13 @@ every refresh and dropped on account change. Ticks are a map of at most the
 
 Scenes for `-png -screen`: `folders`, `attachments`, `batch-confirm`, `move`.
 
-## Open HTML in the browser (interim)
+## HTML inside the app
 
-The reader draws plain text only. Until HTML is rendered inside the app, `b`
+`H` shows the open message's HTML in the reader. See `docs/html-view.md`.
+
+## Open HTML in the browser
+
+`b`
 writes the open message's HTML to a temporary page and runs `xdg-open` on it.
 `b` is the `Native` entry in the one key table, `Keymap` in
 `native/screens/keymap.go`. Code: `native/screens/htmlview.go` (the page) and
@@ -212,9 +216,8 @@ message without HTML gets a status-line note and nothing is written. Presses
 within 1 s of the last one are ignored, so a held key opens one tab.
 
 **Snap-packaged browsers likely cannot read the temp page**: they cannot open
-files under the runtime directory, where the page is normally written. The
-planned fix is to render HTML inside the app. Not tested with a real Snap
-browser.
+files under the runtime directory, where the page is normally written. Use
+`H` there. Not tested with a real Snap browser.
 
 The page is built from `mail.Message.RawHTML`: the unsanitized `text/html`
 part. It is kept in memory only and never serialized (`json:"-"`), so the Wails
