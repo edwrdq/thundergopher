@@ -93,22 +93,33 @@ func TestHTMLViewToggle(t *testing.T) {
 	h.untouched("the HTML view")
 }
 
-// The view asks for frames until its page and pictures are there, then stops.
-func TestHTMLViewSettles(t *testing.T) {
+// The window is woken when the page is there and when a picture is, and drawing
+// asks for no more frames by itself.
+func TestHTMLViewWakes(t *testing.T) {
 	h := newComposeHarness(t)
+	woken := make(chan struct{}, 100)
 	h.newsletter()
-	h.keys("H")
-	if _, ok := h.r.WakeupTime(); !ok && h.a.reader.html.loading {
-		t.Error("loading, and no frame asked for")
+	h.a.SetInvalidate(func() { woken <- struct{}{} })
+	next := func(what string) {
+		t.Helper()
+		select {
+		case <-woken:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("not woken for %s", what)
+		}
+		h.a.drain()
+		h.r.WakeupTime() // reading it clears it
+		h.frame()
 	}
-	h.wait(func() bool {
-		v := &h.a.reader.html
-		return v.shown() && v.images.Bytes() > 0 && !v.images.Busy()
-	})
-	h.r.WakeupTime() // reading it clears it
+	h.keys("H")
+	next("the page")
+	v := &h.a.reader.html
+	for v.doc == nil || v.images.Bytes() == 0 {
+		next("the picture")
+	}
 	h.frame()
-	if at, ok := h.r.WakeupTime(); ok && time.Until(at) < 100*time.Millisecond {
-		t.Errorf("still asks for a frame, at %v", at)
+	if at, ok := h.r.WakeupTime(); ok {
+		t.Errorf("asks for another frame, at %v", at)
 	}
 }
 

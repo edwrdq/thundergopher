@@ -160,20 +160,10 @@ func fail(out io.Writer, reason string) {
 func onFrame(a *screens.App, out io.Writer, fn func()) {
 	done := make(chan struct{})
 	a.MemDo(func() { fn(); close(done) })
-	// Gio drops an Invalidate that comes while it handles the frame of the
-	// previous one, so ask again until the frame comes.
-	retry := time.NewTicker(100 * time.Millisecond)
-	defer retry.Stop()
-	timeout := time.After(frameTimeout)
-	for {
-		select {
-		case <-done:
-			return
-		case <-retry.C:
-			a.MemDo(func() {})
-		case <-timeout:
-			fail(out, "no frame for 60 s; keep the window visible")
-		}
+	select {
+	case <-done:
+	case <-time.After(frameTimeout):
+		fail(out, "no frame for 60 s; keep the window visible")
 	}
 }
 
