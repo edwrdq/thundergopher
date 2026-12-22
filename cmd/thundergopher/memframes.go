@@ -11,6 +11,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
 )
 
 // Frame times, processor time and the pixel buffers that USS leaves out.
@@ -31,8 +34,12 @@ func frameStart() {
 	frameLog.Unlock()
 }
 
-// memFrameLaid marks the end of the layout, before rendering.
-func memFrameLaid() {
+// memFrameLaid marks the end of the layout, before rendering. While the driver
+// scrolls it also asks for the next frame.
+func memFrameLaid(gtx layout.Context) {
+	if frameStep != nil {
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	frameLog.Lock()
 	frameLog.laid = time.Now()
 	frameLog.Unlock()

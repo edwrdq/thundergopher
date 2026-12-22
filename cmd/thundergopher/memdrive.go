@@ -55,7 +55,6 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/io/system"
-	"gioui.org/op"
 
 	"github.com/edwrdq/thundergopher/native/fonts"
 	"github.com/edwrdq/thundergopher/native/screens"
@@ -100,7 +99,6 @@ func memFrame(e app.FrameEvent) {
 		}
 		frameSteps++
 		frameStep(px)
-		e.Source.Execute(op.InvalidateCmd{})
 	} else {
 		frameSteps = 0
 	}
