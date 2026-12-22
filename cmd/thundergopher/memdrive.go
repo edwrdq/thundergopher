@@ -5,6 +5,7 @@
 // marked read) and writes numbers only.
 //
 //	THUNDERGOPHER_MEMDRIVE_PROF=<dir>  also write a heap profile per checkpoint
+//	                                   and a CPU profile per scroll test
 //	THUNDERGOPHER_MEMDRIVE_FREEOS=1    debug.FreeOSMemory before each checkpoint
 //	THUNDERGOPHER_MEMDRIVE_SCROLL=<n>  scroll positions per message (default 0)
 //	THUNDERGOPHER_MEMDRIVE_EXIT=1      close the window when done
@@ -264,9 +265,16 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	if d, _ := time.ParseDuration(os.Getenv("THUNDERGOPHER_MEMDRIVE_SCROLLTEST")); d > 0 {
 		run := func(label string, step func(px int)) {
 			resetFrames()
+			if prof != "" {
+				if f, err := os.OpenFile(filepath.Join(prof, label+".cpu"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+					defer f.Close()
+					_ = pprof.StartCPUProfile(f)
+				}
+			}
 			onFrame(a, out, func() { frameStep = step })
 			time.Sleep(d)
 			onFrame(a, out, func() { frameStep = nil })
+			pprof.StopCPUProfile()
 			checkpoint(label)
 		}
 		run("scroll_list", a.MemScrollList)
