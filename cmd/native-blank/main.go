@@ -10,12 +10,14 @@ import (
 	"gioui.org/app"
 	"gioui.org/op"
 	"gioui.org/op/paint"
+
+	"github.com/edwrdq/thundergopher/native/render"
 )
 
 func main() {
 	go func() {
 		w := new(app.Window)
-		w.Option(app.Title("thundergopher blank"))
+		w.Option(app.Title("thundergopher blank"), render.Option())
 		if err := run(w); err != nil {
 			log.Println(err)
 			os.Exit(1)

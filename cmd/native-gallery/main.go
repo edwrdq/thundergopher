@@ -16,13 +16,13 @@ import (
 	"sync/atomic"
 
 	"gioui.org/app"
-	"gioui.org/gpu/headless"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 
 	"github.com/edwrdq/thundergopher/native/fonts"
+	"github.com/edwrdq/thundergopher/native/render"
 	"github.com/edwrdq/thundergopher/native/theme"
 	"github.com/edwrdq/thundergopher/native/ui"
 )
@@ -50,7 +50,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	win := new(app.Window)
-	win.Option(app.Title("thundergopher native gallery"), app.Size(unit.Dp(w), unit.Dp(h)))
+	win.Option(app.Title("thundergopher native gallery"), app.Size(unit.Dp(w), unit.Dp(h)), render.Option())
 	g.startWatcher(ctx, win)
 	go func() {
 		err := g.run(win)
@@ -196,7 +196,7 @@ func (g *gallery) run(win *app.Window) error {
 }
 
 func (g *gallery) renderPNG(path string, w, h int, scale float32) error {
-	win, err := headless.NewWindow(w, h)
+	win, err := render.Headless(w, h)
 	if err != nil {
 		return fmt.Errorf("headless window: %w", err)
 	}

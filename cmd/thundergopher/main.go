@@ -7,6 +7,9 @@
 // -screen is one of the screens.Scenes, or "all" to write one PNG per scene
 // (out-<scene>.png). -png needs -demo: a headless render never reads the real
 // config or keyring.
+//
+// THUNDERGOPHER_RENDERER=cpu draws on the CPU, without the GPU driver, in a
+// window and for -png. See docs/cpu-renderer.md.
 package main
 
 import (
@@ -21,7 +24,6 @@ import (
 	"time"
 
 	"gioui.org/app"
-	"gioui.org/gpu/headless"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -29,6 +31,7 @@ import (
 
 	"github.com/edwrdq/thundergopher/core"
 	"github.com/edwrdq/thundergopher/native/fonts"
+	"github.com/edwrdq/thundergopher/native/render"
 	"github.com/edwrdq/thundergopher/native/screens"
 	"github.com/edwrdq/thundergopher/native/theme"
 	"github.com/edwrdq/thundergopher/native/ui"
@@ -107,6 +110,7 @@ func main() {
 	// Gio would draw a plain blue bar when the window system draws none.
 	// Switch it off: run() draws the themed bar instead.
 	win.Option(app.Decorated(false))
+	win.Option(render.Option())
 	a.app.SetInvalidate(win.Invalidate)
 	a.app.Env.Fallback.SetInvalidate(win.Invalidate)
 	a.app.SetClose(func() { win.Perform(system.ActionClose) })
@@ -188,6 +192,7 @@ func run(win *app.Window, a *screens.App, bar bool) error {
 				a.Layout(gtx)
 			}
 			e.Frame(gtx.Ops)
+			memFrameDone()
 		}
 	}
 }
@@ -210,7 +215,7 @@ func layoutWithBar(gtx layout.Context, a *screens.App, tb *ui.TitleBar, maximize
 }
 
 func renderPNG(a *screens.App, path string, w, h int, scale float32) error {
-	win, err := headless.NewWindow(w, h)
+	win, err := render.Headless(w, h)
 	if err != nil {
 		return fmt.Errorf("headless window: %w", err)
 	}
