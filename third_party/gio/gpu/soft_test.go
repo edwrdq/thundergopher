@@ -4,6 +4,7 @@ package gpu
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/color"
 	"math"
@@ -370,4 +371,191 @@ func FuzzSoft(f *testing.F) {
 		copy(ops.Write(&o.Internal, len(data)), data)
 		new(Soft).Render(o, image.NewRGBA(image.Rect(0, 0, 80, 40)), white)
 	})
+}
+
+// Remembered results must be the ones that would be computed.
+func TestSoftBlend(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	var kept softBlend
+	for range 3000 {
+		c := softColor{c: [3]uint32{uint32(r.Intn(65536)), uint32(r.Intn(65536)), uint32(r.Intn(65536))}, a: uint32(1 + r.Intn(255))}
+		if r.Intn(2) == 0 {
+			c.a = 255
+		}
+		row, m := make([]byte, 4*50), make([]byte, 50)
+		a, b := r.Uint32(), r.Uint32()
+		for i := range m {
+			m[i] = uint8(r.Intn(4) * 85)
+			if r.Intn(2) == 0 {
+				m[i] = uint8(r.Intn(256))
+			}
+			bg := a
+			if r.Intn(8) == 0 {
+				bg = b
+			}
+			binary.LittleEndian.PutUint32(row[i*4:], bg|0xff000000)
+		}
+		want := bytes.Clone(row)
+		for i := range m { // one pixel at a time, with nothing to remember
+			new(softBlend).color(want[i*4:i*4+4], m[i:i+1], &c, c.srgb())
+		}
+		for range 2 {
+			got := bytes.Clone(row)
+			kept.color(got, m, &c, c.srgb())
+			if !bytes.Equal(got, want) {
+				t.Fatalf("color %v differs", c)
+			}
+		}
+	}
+}
+
+// An image at its own size is copied. The pixels must be those of the general
+// code, which the filter for nearest pixels still takes.
+func TestSoftImageUnscaled(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	for _, translucent := range []bool{false, true} {
+		m := image.NewRGBA(image.Rect(0, 0, 200, 130))
+		for i := 0; i < len(m.Pix); i += 4 {
+			a := 255
+			if translucent {
+				a = r.Intn(4) * 85
+			}
+			for c := range 3 {
+				m.Pix[i+c] = uint8(r.Intn(a + 1))
+			}
+			m.Pix[i+3] = uint8(a)
+		}
+		linear, nearest := paint.NewImageOp(m), paint.NewImageOp(m)
+		nearest.Filter = paint.FilterNearest
+		for _, bgr := range []bool{false, true} {
+			for _, at := range []image.Point{{}, {X: 31, Y: 17}, {X: -40, Y: -25}, {X: 150, Y: 90}} {
+				draw := func(img paint.ImageOp, how string) *image.RGBA {
+					o := new(op.Ops)
+					defer op.Offset(at).Push(o).Pop()
+					switch how {
+					case "rounded":
+						defer clip.UniformRRect(image.Rect(0, 0, 200, 130), 20).Push(o).Pop()
+					case "part":
+						defer clip.Rect(image.Rect(13, 9, 111, 77)).Push(o).Pop()
+					case "opacity":
+						defer paint.PushOpacity(o, .5).Pop()
+					}
+					img.Add(o)
+					paint.PaintOp{}.Add(o)
+					dst := image.NewRGBA(image.Rect(0, 0, 256, 160))
+					s := &Soft{BGR: bgr}
+					if err := s.Render(o, dst, white); err != nil {
+						t.Fatal(err)
+					}
+					it := &s.items[len(s.items)/2]
+					if _, ok := unscaled(it, uvOf(it), uvX(it), uvY(it)); !ok {
+						t.Fatal("not seen as unscaled")
+					}
+					return dst
+				}
+				for _, how := range []string{"plain", "rounded", "part", "opacity"} {
+					if !bytes.Equal(draw(linear, how).Pix, draw(nearest, how).Pix) {
+						t.Errorf("translucent %v, bgr %v, at %v, %s: differs from the general code", translucent, bgr, at, how)
+					}
+				}
+			}
+		}
+	}
+	// Half a pixel off or a little larger needs filtering.
+	for _, a := range []f32.Affine2D{
+		f32.AffineId().Offset(f32.Pt(.5, 0)),
+		f32.AffineId().Scale(f32.Point{}, f32.Pt(1.01, 1)),
+		f32.AffineId().Rotate(f32.Point{}, .01),
+	} {
+		o := new(op.Ops)
+		st := op.Affine(a).Push(o)
+		testImages()[3].Add(o)
+		paint.PaintOp{}.Add(o)
+		st.Pop()
+		s := new(Soft)
+		if err := s.Render(o, image.NewRGBA(image.Rect(0, 0, 80, 80)), white); err != nil {
+			t.Fatal(err)
+		}
+		it := &s.items[0]
+		if _, ok := unscaled(it, uvOf(it), uvX(it), uvY(it)); ok {
+			t.Errorf("%v is seen as unscaled", a)
+		}
+	}
+}
+
+func uvOf(it *softItem) f32.Point { org, _, _ := uvStep(it); return org }
+func uvX(it *softItem) f32.Point  { _, dx, _ := uvStep(it); return dx }
+func uvY(it *softItem) f32.Point  { _, _, dy := uvStep(it); return dy }
+
+// Enlarging must give what the general code gives.
+func TestSoftImageEnlarged(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	var kept Soft
+	for n := range 300 {
+		m := image.NewRGBA(image.Rect(0, 0, 1+r.Intn(40), 1+r.Intn(40)))
+		for i := 0; i < len(m.Pix); i += 4 {
+			a := 255
+			if n%2 == 0 {
+				a = r.Intn(256)
+			}
+			for c := range 3 {
+				m.Pix[i+c] = uint8(r.Intn(a + 1))
+			}
+			m.Pix[i+3] = uint8(a)
+		}
+		o := new(op.Ops)
+		st := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(1+3*r.Float32(), 1+3*r.Float32())).
+			Offset(f32.Pt(r.Float32()*30-9, r.Float32()*30-9))).Push(o)
+		paint.NewImageOp(m).Add(o)
+		paint.PaintOp{}.Add(o)
+		st.Pop()
+		if err := kept.Load(o, image.Pt(130, 130), white); err != nil {
+			t.Fatal(err)
+		}
+		if len(kept.items) == 0 {
+			continue
+		}
+		it := &kept.items[0]
+		org, dx, dy := uvStep(it)
+		w := it.box.Dx()
+		row := make([]byte, 4*w)
+		span := kept.enlargeSpan(it, it.box, org, dx, dy)
+		for y := it.box.Min.Y; y < it.box.Max.Y; y++ {
+			clear(row)
+			span(row, nil, y)
+			for x := range w {
+				c := bilinear(m, org.Add(dy.Mul(float32(y-it.box.Min.Y))).Add(dx.Mul(float32(x))))
+				var want [4]byte
+				if c[3] != 0 {
+					over(want[:], uint32(c[0]+.5), uint32(c[1]+.5), uint32(c[2]+.5), uint32(c[3]+.5), 65025)
+				}
+				for i, v := range want {
+					if d := int(v) - int(row[x*4+i]); d < -1 || d > 1 {
+						t.Fatalf("image %d, pixel %d,%d: %v, want %v", n, x, y, row[x*4:x*4+4], want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// The hash of a path comes from the operations. When it is wrong the drawing is
+// too, but nothing else.
+func TestSoftWrongPathHash(t *testing.T) {
+	path := func(r image.Rectangle) *op.Ops {
+		o := new(op.Ops)
+		paint.FillShape(o, color.NRGBA{A: 255}, clip.Ellipse(r).Op(o))
+		return o
+	}
+	s := new(Soft)
+	img := image.NewRGBA(image.Rect(0, 0, 900, 900))
+	for _, r := range []image.Rectangle{image.Rect(0, 0, 20, 20), image.Rect(-4000, -4000, 90000, 90000)} {
+		if err := s.Load(path(r), img.Rect.Size(), white); err != nil {
+			t.Fatal(err)
+		}
+		c := s.clips[len(s.clips)-1]
+		c.path = &softPath{rect: image.Rect(3, 3, 9, 9), small: true}
+		s.masks = s.masks[:0]
+		s.maskFor(&c, image.Rect(3, 3, 9, 9), false)
+	}
 }

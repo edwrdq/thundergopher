@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"hash/maphash"
 	"image"
 	"image/color"
 	"image/draw"
@@ -71,6 +70,8 @@ type Soft struct {
 	bandUse uint64
 	layers  []softSurface // by group depth
 	masks   []softMask
+	blend   softBlend
+	cols    []softCol // of the image being drawn
 }
 
 // SoftTarget records what a pixel buffer holds. The zero value is a buffer
@@ -136,6 +137,7 @@ type softClip struct {
 
 	path   *softPath
 	data   []byte
+	hash   uint64 // of the path, with its transform
 	width  float32
 	rect   f32.Rectangle
 	t      f32.Affine2D
@@ -192,7 +194,6 @@ func (s *softSurface) at(x, y int) []byte {
 }
 
 var (
-	softSeed = maphash.MakeSeed()
 	// softLin maps sRGB to 16 bit linear.
 	softLin [256]uint32
 	// softSRGB maps the upper 14 bits of 16 bit linear to sRGB.
@@ -379,6 +380,7 @@ func (s *Soft) collect(root *ops.Ops) (err error) {
 	st := drawState{t: f32.AffineId(), color: black}
 	clip := -1
 	var aux []byte
+	var auxHash uint64
 	var width float32
 	for {
 		e, ok := s.reader.Decode()
@@ -408,6 +410,8 @@ func (s *Soft) collect(root *ops.Ops) (err error) {
 		case ops.TypeStroke:
 			width = decodeStrokeOp(e.Data)
 		case ops.TypePath:
+			// clip.Path has hashed the commands already.
+			auxHash = binary.LittleEndian.Uint64(e.Data[1:])
 			e, ok = s.reader.Decode()
 			if !ok || ops.OpType(e.Data[0]) != ops.TypeAux {
 				return errSoftOps
@@ -416,7 +420,7 @@ func (s *Soft) collect(root *ops.Ops) (err error) {
 		case ops.TypeClip:
 			var o ops.ClipOp
 			o.Decode(e.Data)
-			clip = s.addClip(clip, st.t, o, aux, width)
+			clip = s.addClip(clip, st.t, o, aux, auxHash, width)
 			aux, width = nil, 0
 		case ops.TypePopClip:
 			if clip < 0 {
@@ -483,11 +487,11 @@ func (s *Soft) popGroup() {
 	s.items = append(s.items, pop)
 }
 
-func (s *Soft) addClip(parent int, t f32.Affine2D, o ops.ClipOp, aux []byte, width float32) int {
+func (s *Soft) addClip(parent int, t f32.Affine2D, o ops.ClipOp, aux []byte, auxHash uint64, width float32) int {
 	trans, off := transformOffset(t)
 	c := softClip{parent: parent, pathClip: -1, parMsk: -1, t: trans}
 	if len(aux) > 0 {
-		c.data = aux
+		c.data, c.hash = aux, auxHash
 		switch {
 		case width > 0:
 			c.shape, c.width = softStroke, width
@@ -514,8 +518,9 @@ func (s *Soft) pushClip(c softClip, off f32.Point) int {
 		if c.shape == softQuad {
 			h = softMixF(h, c.rect.Min.X, c.rect.Min.Y, c.rect.Max.X, c.rect.Max.Y)
 		} else {
-			h = softMix(h, maphash.Bytes(softSeed, c.data))
+			h = softMix(softMix(h, uint64(len(c.data))), c.hash)
 		}
+		c.hash = h
 		p, ok := s.paths[h]
 		if !ok {
 			p = s.newPath(&c)
@@ -711,12 +716,7 @@ func (s *Soft) addPaint(st *drawState, clip int, view f32.Rectangle) {
 	for i := it.clip; i >= 0; i = s.clips[i].parMsk {
 		c := &s.clips[i]
 		h = softMix(h, uint64(uint32(c.off.X))|uint64(uint32(c.off.Y))<<32)
-		h = softMixF(softMixT(softMix(h, uint64(c.shape)), c.t), c.width)
-		if c.shape == softQuad {
-			h = softMixF(h, c.rect.Min.X, c.rect.Min.Y, c.rect.Max.X, c.rect.Max.Y)
-		} else {
-			h = softMix(h, maphash.Bytes(softSeed, c.data))
-		}
+		h = softMix(h, c.hash)
 	}
 	if n := len(s.open); n > 0 {
 		h = softMix(h, s.groups)
@@ -881,7 +881,7 @@ func (s *Soft) paint(dst *softSurface, it *softItem, box image.Rectangle) {
 			return
 		}
 		px := c.srgb()
-		span = func(row, m []byte, _ int) { blendColor(row, m, &c, px) }
+		span = func(row, m []byte, _ int) { s.blend.color(row, m, &c, px) }
 	case materialLinearGradient:
 		span = s.gradientSpan(it, box)
 	case materialTexture:
@@ -1007,8 +1007,11 @@ func (s *Soft) raster(c *softClip, area image.Rectangle, pix []byte) {
 	// for coordinates far outside the area, so make it use floating point
 	// numbers when the path is larger.
 	rw := w
-	if area != c.path.rect && w <= 512 && h <= 512 {
-		rw = 513
+	if w <= 512 && h <= 512 {
+		b := quadBounds(s.quads)
+		if r := f32.FRect(area); b.Min.X < r.Min.X || b.Min.Y < r.Min.Y || b.Max.X > r.Max.X || b.Max.Y > r.Max.Y {
+			rw = 513
+		}
 	}
 	s.z.Reset(rw, h)
 	s.z.DrawOp = draw.Src
@@ -1066,52 +1069,71 @@ func cutTop(a, b f32.Point) (f32.Point, f32.Point) {
 	return a, b
 }
 
-// blendColor blends c over row with coverage m, or full coverage if m is nil.
-// px is the pixel for full coverage of an opaque color.
-func blendColor(row, m []byte, c *softColor, px [4]byte) {
+// softBlend remembers the results of blending one color over one background,
+// by coverage. Nearly all text is on a plain background.
+type softBlend struct {
+	c     softColor
+	d     uint32      // the background pixel
+	known [4]uint64   // bit set of the coverages in px
+	px    [256]uint32 // the results
+}
+
+// color blends c over row with coverage m, or full coverage if m is nil. px is
+// the pixel for full coverage of an opaque color.
+func (b *softBlend) color(row, m []byte, c *softColor, px [4]byte) {
 	c0, c1, c2 := c.c[0], c.c[1], c.c[2]
-	// Neighbouring pixels are often equal.
-	var lastD, lastR uint32
-	lastCov := uint32(0)
-	for i, n := 0, len(row)/4; i < n; i++ {
-		cov := uint32(255)
+	if b.c != *c {
+		b.c, b.known = *c, [4]uint64{}
+	}
+	for i, n := 0, len(row)/4; i < n; {
+		end := n
 		if m != nil {
-			if i+8 <= n {
+			// Most of a mask is empty or full.
+			end = min(i+8, n)
+			if end == i+8 {
 				v := binary.LittleEndian.Uint64(m[i:])
 				if v == 0 {
-					i += 7
+					i = end
 					continue
 				}
 				if v == math.MaxUint64 && c.a == 255 {
-					fillRow(row[i*4:i*4+32], px)
-					i += 7
+					fillRow(row[i*4:end*4], px)
+					i = end
 					continue
 				}
 			}
-			cov = uint32(m[i])
-			if cov == 0 {
+		}
+		for ; i < end; i++ {
+			cov := uint32(255)
+			if m != nil {
+				cov = uint32(m[i])
+				if cov == 0 {
+					continue
+				}
+			}
+			p := row[i*4 : i*4+4 : i*4+4]
+			a := c.a * cov
+			if a == 65025 {
+				p[0], p[1], p[2], p[3] = px[0], px[1], px[2], px[3]
 				continue
 			}
+			d := binary.LittleEndian.Uint32(p)
+			if d != b.d {
+				b.d, b.known = d, [4]uint64{}
+			} else if b.known[cov/64]>>(cov%64)&1 != 0 {
+				binary.LittleEndian.PutUint32(p, b.px[cov&0xff])
+				continue
+			}
+			ia := 65025 - a
+			p[0] = softSRGB[(softLin[p[0]]*ia+c0*a+32512)/65025>>2]
+			p[1] = softSRGB[(softLin[p[1]]*ia+c1*a+32512)/65025>>2]
+			p[2] = softSRGB[(softLin[p[2]]*ia+c2*a+32512)/65025>>2]
+			if p[3] != 255 {
+				p[3] = byte((uint32(p[3])*ia + 255*a + 32512) / 65025)
+			}
+			b.known[cov/64] |= 1 << (cov % 64)
+			b.px[cov&0xff] = binary.LittleEndian.Uint32(p)
 		}
-		p := row[i*4 : i*4+4 : i*4+4]
-		a := c.a * cov
-		if a == 65025 {
-			p[0], p[1], p[2], p[3] = px[0], px[1], px[2], px[3]
-			continue
-		}
-		d := binary.LittleEndian.Uint32(p)
-		if d == lastD && cov == lastCov {
-			binary.LittleEndian.PutUint32(p, lastR)
-			continue
-		}
-		ia := 65025 - a
-		p[0] = softSRGB[(softLin[p[0]]*ia+c0*a+32512)/65025>>2]
-		p[1] = softSRGB[(softLin[p[1]]*ia+c1*a+32512)/65025>>2]
-		p[2] = softSRGB[(softLin[p[2]]*ia+c2*a+32512)/65025>>2]
-		if p[3] != 255 {
-			p[3] = byte((uint32(p[3])*ia + 255*a + 32512) / 65025)
-		}
-		lastD, lastCov, lastR = d, cov, binary.LittleEndian.Uint32(p)
 	}
 }
 
@@ -1161,6 +1183,9 @@ func (s *Soft) imageSpan(it *softItem, box image.Rectangle) func(row, m []byte, 
 	lod := float32(0)
 	nearest := it.mat.data.filter == filterNearest
 	if !nearest {
+		if at, ok := unscaled(it, org, dx, dy); ok {
+			return s.copySpan(it, box, at)
+		}
 		scale := max(
 			math.Hypot(float64(dx.X*size.X), float64(dx.Y*size.Y)),
 			math.Hypot(float64(dy.X*size.X), float64(dy.Y*size.Y)),
@@ -1168,6 +1193,9 @@ func (s *Soft) imageSpan(it *softItem, box image.Rectangle) func(row, m []byte, 
 		if scale > 1 && !math.IsInf(scale, 0) {
 			lod = float32(math.Log2(scale))
 		}
+	}
+	if !nearest && lod == 0 && dx.Y == 0 && dy.X == 0 {
+		return s.enlargeSpan(it, box, org, dx, dy)
 	}
 	level := int(lod)
 	frac := lod - float32(level)
@@ -1211,6 +1239,134 @@ func (s *Soft) imageSpan(it *softItem, box image.Rectangle) func(row, m []byte, 
 				continue
 			}
 			over(row[i*4:i*4+4:i*4+4], uint32(c[ri]+.5), uint32(c[1]+.5), uint32(c[bi]+.5), uint32(c[3]+.5), k)
+		}
+	}
+}
+
+// unscaled reports whether every pixel of the item shows exactly one pixel of
+// its image, and which one the first shows. It looks at the item and not at the
+// part being drawn, so that a partial redraw takes the same path as a full one.
+func unscaled(it *softItem, org, dx, dy f32.Point) (image.Point, bool) {
+	const eps = 1. / 512 // of a pixel, over the whole item
+	near := func(a, b float32) bool { return a-b < eps && b-a < eps }
+	size := it.img.src.Rect.Size()
+	w, h := float32(size.X), float32(size.Y)
+	bw, bh := float32(it.box.Dx()), float32(it.box.Dy())
+	if !near(dx.X*w*bw, bw) || !near(dy.Y*h*bh, bh) || !near(dx.Y*h*bw, 0) || !near(dy.X*w*bh, 0) {
+		return image.Point{}, false
+	}
+	x, y := org.X*w-.5, org.Y*h-.5
+	at := image.Pt(softInt(x+.5), softInt(y+.5))
+	if !near(x, float32(at.X)) || !near(y, float32(at.Y)) ||
+		!(image.Rectangle{Min: at, Max: at.Add(it.box.Size())}).In(image.Rectangle{Max: size}) {
+		return image.Point{}, false
+	}
+	return at, true
+}
+
+// copySpan draws an image that needs no filtering, from at on.
+func (s *Soft) copySpan(it *softItem, box image.Rectangle, at image.Point) func(row, m []byte, y int) {
+	src := it.img.level(0)
+	at = at.Add(box.Min).Sub(it.box.Min)
+	return func(row, m []byte, y int) {
+		pix := src.Pix[(at.Y+y-box.Min.Y)*src.Stride+at.X*4:][:len(row)]
+		for i := 0; i+4 <= len(row); i += 4 {
+			k := uint32(65025)
+			if m != nil {
+				if m[i/4] == 0 {
+					continue
+				}
+				k = uint32(m[i/4]) * 255
+			}
+			v := binary.LittleEndian.Uint32(pix[i:])
+			if s.BGR {
+				v = v&0xff00ff00 | v>>16&0xff | v&0xff<<16
+			}
+			switch a := v >> 24; {
+			case a == 0:
+			case a == 255 && k == 65025:
+				binary.LittleEndian.PutUint32(row[i:], v)
+			default:
+				over(row[i:i+4:i+4], softLin[v&0xff], softLin[v>>8&0xff], softLin[v>>16&0xff], a*0x101, k)
+			}
+		}
+	}
+}
+
+// softCol is the two columns of an image that a column of pixels shows, and how
+// much of the second.
+type softCol struct {
+	x0, x1 int32
+	f      float32
+}
+
+// enlargeSpan draws an image that is not turned and not made smaller. It does
+// what bilinear does, but the columns are the same for every row, and
+// neighbouring pixels share them.
+func (s *Soft) enlargeSpan(it *softItem, box image.Rectangle, org, dx, dy f32.Point) func(row, m []byte, y int) {
+	src := it.img.level(0)
+	size := src.Rect.Size()
+	split := func(v float32, n int) softCol {
+		v = v*float32(n) - .5
+		lo := float32(math.Floor(float64(v)))
+		x := softInt(lo)
+		return softCol{x0: int32(min(max(x, 0), n-1)), x1: int32(min(max(x+1, 0), n-1)), f: v - lo}
+	}
+	s.cols = s.cols[:0]
+	for x := box.Min.X; x < box.Max.X; x++ {
+		s.cols = append(s.cols, split(org.X+dx.X*float32(x-it.box.Min.X), size.X))
+	}
+	cols := s.cols
+	ri, bi := 0, 2
+	if s.BGR {
+		ri, bi = 2, 0
+	}
+	return func(row, m []byte, y int) {
+		r := split(org.Y+dy.Y*float32(y-it.box.Min.Y), size.Y)
+		rows := [2][]byte{src.Pix[int(r.x0)*src.Stride:], src.Pix[int(r.x1)*src.Stride:]}
+		column := func(x int32) [4]float32 {
+			a, b := rows[0][x*4:x*4+4:x*4+4], rows[1][x*4:x*4+4:x*4+4]
+			mix := func(a, b uint32) float32 { return float32(a) + (float32(b)-float32(a))*r.f }
+			return [4]float32{
+				mix(softLin[a[0]], softLin[b[0]]), mix(softLin[a[1]], softLin[b[1]]), mix(softLin[a[2]], softLin[b[2]]),
+				mix(uint32(a[3])*0x101, uint32(b[3])*0x101),
+			}
+		}
+		x0, x1 := int32(-1), int32(-1)
+		var c0, c1 [4]float32
+		for i := range cols {
+			k := uint32(65025)
+			if m != nil {
+				if m[i] == 0 {
+					continue
+				}
+				k = uint32(m[i]) * 255
+			}
+			c := &cols[i]
+			if c.x0 != x0 {
+				if c.x0 == x1 {
+					c0 = c1
+				} else {
+					c0 = column(c.x0)
+				}
+				x0 = c.x0
+			}
+			if c.x1 != x1 {
+				c1, x1 = column(c.x1), c.x1
+			}
+			// Both ends are in range and f is in [0, 1), so this is too, but
+			// for rounding.
+			mix := func(j int) uint32 { return min(uint32(c0[j]+(c1[j]-c0[j])*c.f+.5), 65535) }
+			a := mix(3)
+			if a == 0 {
+				continue
+			}
+			p := row[i*4 : i*4+4 : i*4+4]
+			if a == 65535 && k == 65025 {
+				p[0], p[1], p[2], p[3] = softSRGB[mix(ri)>>2], softSRGB[mix(1)>>2], softSRGB[mix(bi)>>2], 255
+				continue
+			}
+			over(p, mix(ri), mix(1), mix(bi), a, k)
 		}
 	}
 }
