@@ -27,8 +27,8 @@
 //	                                   and of each account's inbox (counts and
 //	                                   bytes only; fetches the other inboxes)
 //
-// Every checkpoint has a line "<label> buffers": frame times since the previous
-// one, processor time so far, and the memory USS leaves out (GPU buffers from
+// Every checkpoint has a line "<label> buffers": private memory without the
+// pages of mapped files, frame times since the previous checkpoint, processor time so far, and the memory USS leaves out (GPU buffers from
 // drm-resident in /proc/self/fdinfo, and the full size of wl_shm buffers).
 //
 // The window must stay visible: the driver advances on frames. A Wayland
@@ -215,8 +215,8 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		fmt.Fprintf(out, "%s fonts=%q frees=%d free_us=%d gc_pause_total_us=%d gc_pause_max_us=%d fontfile_kB=%d\n",
 			label, a.Env.Fallback.Loaded(), frees, took.Microseconds(), ms.PauseTotalNs/1000, maxPause/1000, r.fontfile)
 		gpuKB, gpuTime, shmKB := buffers()
-		fmt.Fprintf(out, "%s buffers gpu_kB=%d shm_kB=%d cpu_ms=%d gpu_ms=%d %s\n",
-			label, gpuKB, shmKB, cpuTime().Milliseconds(), gpuTime.Milliseconds(), frameStats())
+		fmt.Fprintf(out, "%s buffers dirty_kB=%d gpu_kB=%d shm_kB=%d cpu_ms=%d gpu_ms=%d %s\n",
+			label, r.dirty, gpuKB, shmKB, cpuTime().Milliseconds(), gpuTime.Milliseconds(), frameStats())
 		resetFrames()
 		time.Sleep(pause)
 		if prof != "" {
@@ -312,7 +312,9 @@ func finish(win *app.Window, out io.Writer) {
 	}
 }
 
-type mem struct{ uss, pss, rss, goheap, fontfile int }
+// dirty is the part of uss that is no file's page: the rest of uss changes with
+// what other programs have the same libraries mapped.
+type mem struct{ uss, dirty, pss, rss, goheap, fontfile int }
 
 // smaps reads this process's memory totals. Only sizes are kept.
 func smaps() (m mem) {
@@ -333,6 +335,9 @@ func smaps() (m mem) {
 			m.pss = kb(l)
 		case strings.HasPrefix(l, "Private_Clean:"), strings.HasPrefix(l, "Private_Dirty:"):
 			m.uss += kb(l)
+			if strings.HasPrefix(l, "Private_Dirty:") {
+				m.dirty = kb(l)
+			}
 		}
 	}
 	full, _ := os.ReadFile("/proc/self/smaps")
