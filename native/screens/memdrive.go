@@ -73,7 +73,22 @@ func (a *App) MemScroll(frac float32) {
 }
 
 // MemScrollBy scrolls the open message by px pixels.
-func (a *App) MemScrollBy(px int) { a.reader.list.Position.Offset += px }
+func (a *App) MemScrollBy(px int) {
+	if v := &a.reader.html; v.shown() {
+		v.top += px
+		return
+	}
+	a.reader.list.Position.Offset += px
+}
+
+// MemViewHTML switches the open message to the HTML view.
+func (a *App) MemViewHTML() { a.toggleHTML() }
+
+// MemHTMLShown reports whether the HTML view is drawn, with its pictures.
+func (a *App) MemHTMLShown() bool {
+	v := &a.reader.html
+	return v.shown() && v.doc != nil && !v.images.Busy()
+}
 
 // MemScrollList scrolls the message list by px pixels.
 func (a *App) MemScrollList(px int) { a.list.MemScrollBy(px) }
@@ -178,15 +193,17 @@ func (b memUniBackend) OpenIn(email, folder string, uid uint32) (*mail.Message, 
 // MemSynth replaces the demo inbox with 20 generated messages of about kb KB
 // each, because the demo bodies are too small to measure anything. It does
 // nothing unless the backend is the demo. Call it before Start.
-func (a *App) MemSynth(kb int) {
+// With html every message is an HTML newsletter with a picture in it.
+func (a *App) MemSynth(kb int, html bool) {
 	if d, ok := a.be.(*Demo); ok {
-		a.be = memSynthBackend{d, kb}
+		a.be = memSynthBackend{d, kb, html}
 	}
 }
 
 type memSynthBackend struct {
 	*Demo
-	kb int
+	kb   int
+	html bool
 }
 
 func (s memSynthBackend) Inbox(string) ([]mail.Summary, error) {
@@ -199,6 +216,11 @@ func (s memSynthBackend) Inbox(string) ([]mail.Summary, error) {
 }
 
 func (s memSynthBackend) OpenIn(_, _ string, uid uint32) (*mail.Message, error) {
+	if s.html {
+		m := memSynth(2*uid, s.kb)
+		m.HTML = strings.Replace(m.HTML, "<body>", `<body><img alt="picture" width="300" height="300" src="`+demoPicture()+`">`, 1)
+		return m, nil
+	}
 	return memSynth(uid, s.kb), nil
 }
 

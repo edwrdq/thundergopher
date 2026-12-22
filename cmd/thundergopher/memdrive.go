@@ -9,6 +9,9 @@
 //	THUNDERGOPHER_MEMDRIVE_SCROLL=<n>  scroll positions per message (default 0)
 //	THUNDERGOPHER_MEMDRIVE_EXIT=1      close the window when done
 //	THUNDERGOPHER_MEMDRIVE_BODYKB=<n>  with -demo only: synthetic bodies of n KB
+//	THUNDERGOPHER_MEMDRIVE_HTML=<how>  with _BODYKB: every message is an HTML
+//	                                   newsletter, shown as "plain" text or in
+//	                                   the HTML "view"
 //	THUNDERGOPHER_MEMDRIVE_PAUSE=<d>   wait d after each checkpoint line, so an
 //	                                   outside tool can read /proc/<pid>/smaps
 //	THUNDERGOPHER_MEMDRIVE_UNICODE=1   with -demo only: emoji and CJK in the
@@ -126,7 +129,7 @@ func startMemDrive(win *app.Window, a *screens.App) {
 		out = f
 	}
 	if kb, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_BODYKB")); kb > 0 {
-		a.MemSynth(kb)
+		a.MemSynth(kb, os.Getenv("THUNDERGOPHER_MEMDRIVE_HTML") != "")
 	}
 	if os.Getenv("THUNDERGOPHER_MEMDRIVE_UNICODE") == "1" {
 		a.MemUnicode()
@@ -252,6 +255,12 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		var bad bool
 		if !waitFor(a, out, func() bool { done, f := a.MemOpened(); bad = f; return done }) || bad {
 			failed++
+		}
+		if os.Getenv("THUNDERGOPHER_MEMDRIVE_HTML") == "view" {
+			onFrame(a, out, a.MemViewHTML)
+			if !waitFor(a, out, a.MemHTMLShown) {
+				failed++
+			}
 		}
 		opened++
 		time.Sleep(300 * time.Millisecond)
