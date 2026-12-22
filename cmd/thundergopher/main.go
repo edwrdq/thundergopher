@@ -229,8 +229,9 @@ func renderPNG(a *screens.App, path string, w, h int, scale float32) error {
 	}
 	gtx.Metric.PxPerDp, gtx.Metric.PxPerSp = scale, scale
 	a.Layout(gtx)
-	// Fallback fonts load in the background: draw again until none are new.
-	for a.Env.Fallback.Wait() {
+	// Fallback fonts and pictures load in the background: draw again until
+	// none are new.
+	for a.Env.Fallback.Wait() || a.WaitPictures() {
 		ops.Reset()
 		a.Layout(gtx)
 	}

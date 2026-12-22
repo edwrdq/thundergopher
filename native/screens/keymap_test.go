@@ -143,6 +143,15 @@ var keyEffects = map[Action]func(h *composeHarness) (done func() bool){
 	ActOpenHTML: func(h *composeHarness) func() bool {
 		return func() bool { return h.a.status == "E: no message open" }
 	},
+	ActViewHTML: func(h *composeHarness) func() bool {
+		h.newsletter()
+		return func() bool {
+			for end := time.Now().Add(2 * time.Second); h.a.reader.html.loading && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				h.a.drain()
+			}
+			return h.a.reader.html.shown()
+		}
+	},
 	ActHelp: func(h *composeHarness) func() bool {
 		return func() bool { return h.a.help }
 	},

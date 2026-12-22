@@ -76,7 +76,7 @@ func (a *App) actionActive(act Action) bool {
 	}
 	if a.composeActive() {
 		switch act {
-		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp, ActOpenHTML:
+		case ActDown, ActUp, ActFirst, ActLast, ActOpen, ActSearch, ActHalfDown, ActHalfUp, ActOpenHTML, ActViewHTML:
 			return false
 		}
 	}
@@ -236,9 +236,8 @@ func (a *App) run(gtx layout.Context, act Action) {
 	case ActHalfUp:
 		a.scrollReader(-0.5)
 	case ActLoadRemote:
-		// The native reader shows plain text only and never loads remote
-		// content: this key only says so. It fetches nothing.
-		a.say("remote content is never loaded here (plain text only)", false)
+		// The native reader never loads remote content: this key only says so. It fetches nothing.
+		a.say("remote content is never loaded here", false)
 	case ActHelp:
 		a.help = !a.help
 	case ActClose:
@@ -267,6 +266,8 @@ func (a *App) run(gtx layout.Context, act Action) {
 		a.saveDraftKey()
 	case ActOpenHTML:
 		a.openHTML()
+	case ActViewHTML:
+		a.toggleHTML()
 	case ActAddAccount:
 		a.guarded(func() { a.startSetup(SetupAdd) })
 	default:
@@ -334,9 +335,13 @@ func (a *App) cycleAccount(dir int) {
 }
 
 // scrollReader scrolls the open message by frac of a panel (negative: up).
-// Plain text only, like the web app. Nothing happens without an open message
+// Nothing happens without an open message
 // or while another view is shown.
 func (a *App) scrollReader(frac float32) {
+	if v := &a.reader.html; v.shown() && a.view == viewMail {
+		v.top += int(frac * float32(v.height)) // bounded when it is drawn
+		return
+	}
 	if a.msg == nil || a.view != viewMail || len(a.msg.blocks) == 0 {
 		return
 	}

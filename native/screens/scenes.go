@@ -10,7 +10,7 @@ import (
 )
 
 // Scenes are the named states a headless render can show (see Prepare).
-var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-link", "settings", "settings-form",
+var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-html-view", "message-link", "settings", "settings-form",
 	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle",
 	"folders", "attachments", "batch-confirm", "move",
 	"setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-mcp"}
@@ -20,7 +20,7 @@ func (a *App) settle(timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		a.drain()
-		if a.accountsLoaded && !a.loading && !a.opening && !a.foldersLoading && !a.countsLoading && !a.acting && a.draftIdle() && (a.view != viewSettings || a.set.themesLoaded) {
+		if a.accountsLoaded && !a.loading && !a.opening && !a.foldersLoading && !a.countsLoading && !a.acting && a.draftIdle() && !a.reader.html.loading && (a.view != viewSettings || a.set.themesLoaded) {
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -38,6 +38,7 @@ func (a *App) settle(timeout time.Duration) error {
 //	accounts      the combined inbox of every account
 //	message       a plain-text message open
 //	message-html  an HTML-only message open (plain-view marker)
+//	message-html-view  a newsletter in the HTML view (the H key)
 //	message-link  a message with the open-link confirm bar showing
 //	settings      the settings view
 //	settings-form settings with an account being edited, a delete asked
@@ -121,6 +122,17 @@ func (a *App) Prepare(scene string) error {
 		return open(1)
 	case "message-html":
 		return open(0)
+	case "message-html-view":
+		for i, m := range a.mails {
+			if m.UID == demoNewsletterUID {
+				if err := open(i); err != nil {
+					return err
+				}
+				a.toggleHTML()
+				return a.settle(5 * time.Second)
+			}
+		}
+		return fmt.Errorf("no demo newsletter")
 	case "message-link":
 		if err := open(1); err != nil {
 			return err

@@ -39,7 +39,7 @@ func preparedScene(t testing.TB, name string) *App {
 	return a
 }
 
-// layoutScene lays a out until no more fallback fonts arrive.
+// layoutScene lays a out until no more fallback fonts or pictures arrive.
 func layoutScene(a *App, ops *op.Ops, size image.Point, scale float32) {
 	gtx := layout.Context{
 		Ops: ops, Now: time.Now(), Constraints: layout.Exact(size),
@@ -48,7 +48,7 @@ func layoutScene(a *App, ops *op.Ops, size image.Point, scale float32) {
 	for {
 		ops.Reset()
 		a.Layout(gtx)
-		if !a.Env.Fallback.Wait() {
+		if !a.Env.Fallback.Wait() && !a.WaitPictures() {
 			return
 		}
 	}

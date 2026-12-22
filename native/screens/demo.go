@@ -250,6 +250,8 @@ func (d *Demo) OpenIn(email, folder string, uid uint32) (*mail.Message, error) {
 			msg.To, msg.Cc = dr.To, dr.Cc
 		} else if uid == demoThreadUID {
 			msg.Text = demoThread()
+		} else if uid == demoNewsletterUID {
+			msg.HTML = demoNewsletter()
 		} else if uid%4 == 0 {
 			msg.HTML = demoHTML(m.From)
 		} else {

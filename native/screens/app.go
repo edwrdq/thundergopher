@@ -461,6 +461,7 @@ func (a *App) closeMessage() {
 		a.trimLater()
 	}
 	a.sel, a.msg, a.opening, a.msgErr = selection{}, nil, false, ""
+	a.reader.html.drop()
 }
 
 // summaryAccount is the account a summary belongs to.
@@ -486,6 +487,7 @@ func (a *App) openItem(idx int) {
 	a.sel = selection{acct: acct, uid: m.UID, ok: true}
 	a.cancelLink()
 	a.msg, a.msgErr, a.opening = nil, "", true
+	a.reader.html.drop()
 	a.openGen++
 	gen := a.openGen
 	uid, folder := m.UID, a.listFolder()

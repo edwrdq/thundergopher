@@ -20,7 +20,7 @@ import (
 )
 
 // PlainViewMarker is the one-line notice shown above a body that was made
-// from HTML (the reader never renders HTML).
+// from HTML (the H key shows the HTML itself).
 const PlainViewMarker = "HTML mail, plain view"
 
 // messageView is an opened message, prepared on the worker goroutine so the
@@ -35,8 +35,8 @@ type messageView struct {
 	parts  []bodyPart
 	blocks []bodyChunk
 	// html is the message's HTML as received (hostile), kept only for the
-	// open-in-browser key, which sanitizes it; it goes when the message is
-	// closed. Backends without RawHTML (demo) give their HTML instead.
+	// HTML view and the open-in-browser key, which sanitize it; it goes when
+	// the message is closed. Backends without RawHTML (demo) give their HTML instead.
 	html string
 
 	// Where the message came from, for the actions that need it, and its
@@ -109,6 +109,9 @@ type readerState struct {
 	// glyphs is scratch space for shaping one chunk at a time.
 	glyphs shapedText
 
+	// html is the HTML view, off until the H key.
+	html htmlView
+
 	// att is the chosen attachment; attClicks are its row click areas.
 	att       int
 	attClicks []gesture.Click
@@ -125,6 +128,7 @@ func (r *readerState) reset() {
 	r.confirmURL = ""
 	r.links, r.toggles = nil, nil
 	r.att, r.attClicks = 0, nil
+	r.html.drop()
 }
 
 func colorMat(gtx layout.Context, c color.NRGBA) op.CallOp {
@@ -207,7 +211,11 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 
 	// The plain-view marker (.remote-banner look: 1px Border, Text4, 0.8em),
 	// pulled 6px up like the CSS margin-top: -6px.
-	if mk := m.Marker(); mk != "" {
+	mk := m.Marker()
+	if a.reader.html.shown() {
+		mk = HTMLViewMarker
+	}
+	if mk != "" {
 		y -= gtx.Dp(6)
 		off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
 		bg := gtx
@@ -238,7 +246,9 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 	// Body: wrapping, scrollable, selectable text.
 	bh := max(0, H-y)
 	off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-	a.layoutBody(gtx, W, bh)
+	if !a.reader.html.shown() || !a.layoutHTML(gtx, W, bh) {
+		a.layoutBody(gtx, W, bh)
+	}
 	off.Pop()
 	return layout.Dimensions{Size: image.Pt(W, H)}
 }
