@@ -16,9 +16,17 @@
 //	THUNDERGOPHER_FONTOPT=<name>       fallback font variant (see fontOptions);
 //	                                   works without THUNDERGOPHER_MEMDRIVE
 //	THUNDERGOPHER_MEMDRIVE_FULLSCREEN=1  cover the whole output
+//	THUNDERGOPHER_MEMDRIVE_SCROLLTEST=<d>  after "inbox", scroll the list for d,
+//	                                   then open the first message and scroll it
+//	                                   for d, one step per frame, and stop. Best
+//	                                   with _BODYKB, for something to scroll
 //	THUNDERGOPHER_MEMDRIVE_LIST=1      after "inbox", report the size of the list
 //	                                   and of each account's inbox (counts and
 //	                                   bytes only; fetches the other inboxes)
+//
+// Every checkpoint has a line "<label> buffers": frame times since the previous
+// one, processor time so far, and the memory USS leaves out (GPU buffers from
+// drm-resident in /proc/self/fdinfo, and the full size of wl_shm buffers).
 //
 // The window must stay visible: the driver advances on frames. A Wayland
 // compositor sends no frames to a covered or minimised window; X11 does not
@@ -47,6 +55,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/io/system"
+	"gioui.org/op"
 
 	"github.com/edwrdq/thundergopher/native/fonts"
 	"github.com/edwrdq/thundergopher/native/screens"
@@ -74,8 +83,27 @@ func init() {
 
 var frameW, frameH, framePxPerDp atomic.Int64
 
+// frameStep, when set, scrolls a little at the start of every frame, and the
+// window then draws without a pause. Used on the frame goroutine only.
+var (
+	frameStep  func(px int)
+	frameSteps int
+)
+
 // memFrame records the window's real size in pixels.
 func memFrame(e app.FrameEvent) {
+	frameStart()
+	if frameStep != nil {
+		px := 12 // down for a while, then up again
+		if frameSteps/120%2 == 1 {
+			px = -px
+		}
+		frameSteps++
+		frameStep(px)
+		e.Source.Execute(op.InvalidateCmd{})
+	} else {
+		frameSteps = 0
+	}
 	frameW.Store(int64(e.Size.X))
 	frameH.Store(int64(e.Size.Y))
 	framePxPerDp.Store(int64(e.Metric.PxPerDp * 1000))
@@ -131,10 +159,20 @@ func fail(out io.Writer, reason string) {
 func onFrame(a *screens.App, out io.Writer, fn func()) {
 	done := make(chan struct{})
 	a.MemDo(func() { fn(); close(done) })
-	select {
-	case <-done:
-	case <-time.After(frameTimeout):
-		fail(out, "no frame for 60 s; keep the window visible")
+	// Gio drops an Invalidate that comes while it handles the frame of the
+	// previous one, so ask again until the frame comes.
+	retry := time.NewTicker(100 * time.Millisecond)
+	defer retry.Stop()
+	timeout := time.After(frameTimeout)
+	for {
+		select {
+		case <-done:
+			return
+		case <-retry.C:
+			a.MemDo(func() {})
+		case <-timeout:
+			fail(out, "no frame for 60 s; keep the window visible")
+		}
 	}
 }
 
@@ -175,6 +213,10 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		}
 		fmt.Fprintf(out, "%s fonts=%q frees=%d free_us=%d gc_pause_total_us=%d gc_pause_max_us=%d fontfile_kB=%d\n",
 			label, a.Env.Fallback.Loaded(), frees, took.Microseconds(), ms.PauseTotalNs/1000, maxPause/1000, r.fontfile)
+		gpuKB, gpuTime, shmKB := buffers()
+		fmt.Fprintf(out, "%s buffers gpu_kB=%d shm_kB=%d cpu_ms=%d gpu_ms=%d %s\n",
+			label, gpuKB, shmKB, cpuTime().Milliseconds(), gpuTime.Milliseconds(), frameStats())
+		resetFrames()
 		time.Sleep(pause)
 		if prof != "" {
 			runtime.GC() // after the numbers: makes the profile current
@@ -222,6 +264,20 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	if d, _ := time.ParseDuration(os.Getenv("THUNDERGOPHER_MEMDRIVE_SCROLLTEST")); d > 0 {
+		run := func(label string, step func(px int)) {
+			resetFrames()
+			onFrame(a, out, func() { frameStep = step })
+			time.Sleep(d)
+			onFrame(a, out, func() { frameStep = nil })
+			checkpoint(label)
+		}
+		run("scroll_list", a.MemScrollList)
+		open(0)
+		run("scroll_message", a.MemScrollBy)
+		finish(win, out)
+		return
+	}
 	for n := 0; n < min(5, count); n++ {
 		open(n)
 	}
@@ -237,6 +293,10 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	checkpoint("back")
 	time.Sleep(40 * time.Second)
 	checkpoint("back_idle40")
+	finish(win, out)
+}
+
+func finish(win *app.Window, out io.Writer) {
 	fmt.Fprintln(out, "done")
 	if os.Getenv("THUNDERGOPHER_MEMDRIVE_EXIT") == "1" {
 		win.Perform(system.ActionClose)

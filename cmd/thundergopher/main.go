@@ -191,6 +191,7 @@ func run(win *app.Window, a *screens.App, bar bool) error {
 			} else {
 				a.Layout(gtx)
 			}
+			memFrameLaid()
 			e.Frame(gtx.Ops)
 			memFrameDone()
 		}

@@ -12,4 +12,6 @@ func startMemDrive(*app.Window, *screens.App) {}
 
 func memFrame(app.FrameEvent) {}
 
+func memFrameLaid() {}
+
 func memFrameDone() {}
