@@ -39,6 +39,7 @@ const (
 	SetupCredentials
 	SetupTest
 	SetupTheme
+	SetupReading
 	SetupMCP
 	SetupSaving
 	// SetupDone is the state after a finished or cancelled wizard.
@@ -46,7 +47,7 @@ const (
 )
 
 func (s SetupStep) String() string {
-	return [...]string{"welcome", "provider", "account", "connection", "theme", "mcp", "saving", "done"}[min(int(s), 7)]
+	return [...]string{"welcome", "provider", "account", "connection", "theme", "reading", "mcp", "saving", "done"}[min(int(s), 8)]
 }
 
 // SetupMode says why the wizard runs.
@@ -132,6 +133,11 @@ type ThemeChoice struct {
 	Dark        bool
 }
 
+// ReadingChoice is the switches of the reading step, in the order shown.
+type ReadingChoice struct {
+	HTMLView, RemotePictures bool
+}
+
 // secret is a password. Every way of printing it is redacted.
 type secret struct{ b []byte }
 
@@ -188,6 +194,11 @@ type Setup struct {
 	origTheme  string
 	previewing bool
 
+	// reading step: the settings as they were and as they are now
+	readingAt  int
+	wasReading ReadingChoice
+	reading    ReadingChoice
+
 	// mcp step
 	mcp bool
 
@@ -226,6 +237,8 @@ func (s *Setup) TestMessage() string         { return s.testMsg }
 func (s *Setup) Unverified() bool            { return s.unverified }
 func (s *Setup) Themes() []ThemeChoice       { return s.themes }
 func (s *Setup) ThemeCursor() int            { return s.themeAt }
+func (s *Setup) Reading() ReadingChoice      { return s.reading }
+func (s *Setup) ReadingCursor() int          { return s.readingAt }
 func (s *Setup) MCP() bool                   { return s.mcp }
 func (s *Setup) Saving() bool                { return s.saving }
 func (s *Setup) SaveError() string           { return s.saveMsg }
@@ -251,12 +264,12 @@ func (s *Setup) Servers() (imapHost, imapPort, smtpHost, smtpPort string, imapSt
 }
 
 // Steps is how many steps the person sees, and Number which one this is
-// (1-based), for "step 3/6".
+// (1-based), for "step 3/7".
 func (s *Setup) Steps() int {
 	if s.mode == SetupAdd {
-		return 5
+		return 6
 	}
-	return 6
+	return 7
 }
 
 func (s *Setup) Number() int {
@@ -404,6 +417,8 @@ func (s *Setup) Handle(ev SetupEvent) []SetupEffect {
 		return s.handleTest(ev)
 	case SetupTheme:
 		return s.handleTheme(ev)
+	case SetupReading:
+		s.handleReading(ev)
 	case SetupMCP:
 		switch ev {
 		case EvToggle:
@@ -411,7 +426,7 @@ func (s *Setup) Handle(ev SetupEvent) []SetupEffect {
 		case EvNext:
 			return s.startSave()
 		case EvBack:
-			s.step = SetupTheme
+			s.step = SetupReading
 		}
 	case SetupSaving:
 		if s.saving {
@@ -607,13 +622,41 @@ func (s *Setup) handleTheme(ev SetupEvent) []SetupEffect {
 			return s.preview()
 		}
 	case EvNext:
-		s.step = SetupMCP
+		s.step = SetupReading
 	case EvBack:
 		fx := s.revert()
 		s.step, s.test, s.unverified = SetupCredentials, testIdle, false
 		return append(fx, SetupEffect{Kind: EffFocusField})
 	}
 	return nil
+}
+
+// SetReading sets the switches of the reading step to the settings in use.
+func (s *Setup) SetReading(c ReadingChoice) { s.wasReading, s.reading = c, c }
+
+// ToggleReading flips switch i of the reading step and moves the cursor there.
+func (s *Setup) ToggleReading(i int) {
+	s.readingAt = i
+	s.handleReading(EvToggle)
+}
+
+func (s *Setup) handleReading(ev SetupEvent) {
+	switch ev {
+	case EvDown:
+		s.readingAt = 1
+	case EvUp:
+		s.readingAt = 0
+	case EvToggle:
+		if s.readingAt == 0 {
+			s.reading.HTMLView = !s.reading.HTMLView
+		} else {
+			s.reading.RemotePictures = !s.reading.RemotePictures
+		}
+	case EvNext:
+		s.step = SetupMCP
+	case EvBack:
+		s.step = SetupTheme
+	}
 }
 
 // SaveData is what the save step writes.
@@ -623,7 +666,9 @@ type SaveData struct {
 	// Theme is the chosen theme, "" when the person did not move off the
 	// current one.
 	Theme string
-	MCP   bool
+	// Reading is nil when the person changed nothing there.
+	Reading *ReadingChoice
+	MCP     bool
 }
 
 // SaveRequest is what the save needs. The password is copied out for the one
@@ -632,6 +677,10 @@ func (s *Setup) SaveRequest() SaveData {
 	d := SaveData{Account: s.Account(), Password: s.pw.reveal(), MCP: s.mcp}
 	if s.previewing && s.themeAt >= 0 && s.themeAt < len(s.themes) {
 		d.Theme = s.themes[s.themeAt].Name
+	}
+	if s.reading != s.wasReading {
+		c := s.reading
+		d.Reading = &c
 	}
 	return d
 }
@@ -650,7 +699,7 @@ const keyringHelp = "The password could not be saved: the OS keyring is not avai
 	"then retry."
 
 // SaveFinished delivers the result of the save for gen. warn is a note about
-// a part that failed after the account was saved (theme, MCP).
+// a part that failed after the account was saved (settings, MCP).
 func (s *Setup) SaveFinished(gen int, err error, warn string) []SetupEffect {
 	if gen != s.saveGen || s.step != SetupSaving || !s.saving {
 		return nil

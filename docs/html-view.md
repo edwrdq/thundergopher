@@ -1,18 +1,30 @@
 # HTML view
 
 `H` switches the open message between plain text and an HTML view drawn inside
-the app. Plain text stays the default for every message, and `b` still opens
-the browser page. In the web app nothing changes.
+the app. Plain text is the default, and `b` still opens the browser page. In the
+web app nothing changes.
+
+Two switches in the settings, and in the setup wizard, both off by default:
+
+- **open HTML mail in the HTML view** opens every message that has HTML there.
+  `H` still switches the open message.
+- **load pictures from the internet** fetches the pictures a message only links
+  to. See "Pictures from the internet".
+
+They take effect with the next message, and are `html_view` and `remote_pictures`
+in `~/.config/thundergopher/native.json`.
 
 Code: `native/htmlmail` (the renderer), `native/screens/reader_html.go` (the
-view in the reader). No browser engine, no cgo, no new module: it uses
+view in the reader), `native/screens/remote_pictures.go` and
+`native/remoteimage` (pictures from the internet). No browser engine, no cgo, no new module: it uses
 `golang.org/x/net/html` and `golang.org/x/image`, which were already in
 `go.mod`.
 
 ## What it never does
 
-- It makes no network request. `native/htmlmail` imports nothing that can reach
-  the network, a file or another program; `TestHTMLMailImports` holds the list.
+- It makes no network request unless pictures from the internet are switched on.
+  `native/htmlmail` imports nothing that can reach the network, a file or another
+  program; `TestHTMLMailImports` holds the list.
 - It never sees the message as received. Its input is the output of
   `cleanPage`, the sanitizer of the browser page (`docs/native.md`), unchanged.
 - It opens nothing by itself. A click on a link shows the same confirm bar as in
@@ -50,6 +62,39 @@ alt text; tracking pixels are not shown.
 HTML that is over 1 MB or nested more than 512 deep (the limit of the parser) is
 refused: the plain text stays and the status line says why.
 
+## Pictures from the internet
+
+Off by default, because loading a picture tells the sender that the message was
+opened, when, and from which IP address. Newsletters count on it. When it is on,
+the notice above the page says so.
+
+What limits it:
+
+- Only the HTML view fetches, only for the open message, and never in the junk
+  folder. In search results and in the list of all accounts, which show the
+  inbox, it works as in the inbox.
+- Only pictures the page shows are asked for: not hidden ones, and not those the
+  message itself makes at most a few pixels wide or high, which is what tracking
+  pixels are. A picture that is shown can still track.
+- Only `https` on port 443; `http` addresses are asked for with `https`. A server
+  without it shows the alt text.
+- Only public addresses, checked when the connection is made and again for every
+  redirect, so a message cannot reach the router or a program on this computer.
+- No cookies, no referrer, no language, and `Mozilla/5.0` as the only name.
+- At most 5 MB and 20 seconds a picture, 100 pictures and 20 MB a message, four at
+  a time. Closing the message stops them.
+- Nothing is written to disk. Opening the message again asks again.
+- The system's proxy settings are **not** used, as the check of addresses could not
+  see past a proxy. If all your traffic has to go through one, leave this off.
+
+The sanitizer is unchanged and lets no remote address through. Before it runs,
+each remote address is replaced by a `data:` address with a random name, and the
+page is told which picture that name stands for. The page for the browser (`b`)
+never gets remote pictures.
+
+In `-demo` mode nothing is fetched either: a picture for the newsletter is drawn
+by the program, to show what the switch does.
+
 ## Keys
 
 | Key | Action |
@@ -71,7 +116,7 @@ refused: the plain text stays and the status line says why.
 - A word that is wider than its line is broken; a browser lets it stick out.
 - Right-to-left and left-to-right text are ordered within a piece of one style,
   not across styles.
-- There is no way to load remote pictures, on purpose.
+- Remote background images, `srcset` and SVG pictures are not loaded.
 
 ## Compared with Chromium
 
@@ -163,5 +208,5 @@ inputs instead of trying new ones.
 The view as a picture, without a window:
 
 ```
-go run -tags novulkan ./cmd/thundergopher -demo -png view.png -screen message-html-view
+go run -tags novulkan ./cmd/thundergopher -demo -png view.png -screen message-html-view   # or message-html-pictures
 ```

@@ -18,6 +18,13 @@ type Settings struct {
 	// DownloadDir is where attachments are saved. Empty means the default
 	// (see DefaultDownloadDir). It must be an absolute path.
 	DownloadDir string `json:"download_dir,omitempty"`
+	// HTMLView opens messages that have HTML in the HTML view. Default false:
+	// plain text, and the H key switches.
+	HTMLView bool `json:"html_view,omitempty"`
+	// RemotePictures lets the HTML view fetch the pictures of a message from
+	// the internet. Default false: it tells the sender that the message was
+	// opened, when, and from which IP address.
+	RemotePictures bool `json:"remote_pictures,omitempty"`
 }
 
 func settingsPath() (string, error) {

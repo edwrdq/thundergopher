@@ -29,6 +29,9 @@ func demoPicture() string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
 }
 
+// demoBannerURL is a picture of the newsletter that is not in the message.
+const demoBannerURL = "https://images.example.org/banner.png"
+
 func demoNewsletter() string { return strings.Replace(newsletterHTML, "{picture}", demoPicture(), 1) }
 
 const newsletterHTML = `<html><head><style>.x{color:red}</style></head>

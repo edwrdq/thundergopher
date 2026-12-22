@@ -86,7 +86,7 @@ func testInfos() []theme.Info {
 func TestSetupHappyPathFirstRun(t *testing.T) {
 	s := NewSetup(SetupFirstRun, "dark-a")
 	s.SetThemes(testInfos())
-	if s.Step() != SetupWelcome || s.Number() != 1 || s.Steps() != 6 {
+	if s.Step() != SetupWelcome || s.Number() != 1 || s.Steps() != 7 {
 		t.Fatalf("start: %s %d/%d", s.Step(), s.Number(), s.Steps())
 	}
 	fx := toTest(t, s, providers.Gmail)
@@ -115,6 +115,10 @@ func TestSetupHappyPathFirstRun(t *testing.T) {
 		t.Fatalf("down: %+v", fx)
 	}
 	s.Handle(EvNext)
+	if s.Step() != SetupReading || s.Reading() != (ReadingChoice{}) {
+		t.Fatalf("reading step %s, %+v (must be off)", s.Step(), s.Reading())
+	}
+	s.Handle(EvNext)
 	if s.Step() != SetupMCP || s.MCP() {
 		t.Fatalf("mcp step %s, default on = %v (must be off)", s.Step(), s.MCP())
 	}
@@ -124,6 +128,9 @@ func TestSetupHappyPathFirstRun(t *testing.T) {
 		t.Fatalf("save not started: %s %v", s.Step(), kinds(fx))
 	}
 	req := s.SaveRequest()
+	if req.Reading != nil {
+		t.Error("saves reading settings nobody changed")
+	}
 	if req.Theme != "dark-b" || !req.MCP || req.Password != testPW || req.Account.ProviderID != providers.Gmail {
 		t.Fatalf("save request: %+v", req.Account)
 	}
@@ -138,7 +145,7 @@ func TestSetupHappyPathFirstRun(t *testing.T) {
 
 func TestSetupAddModeSkipsWelcomeAndEscCancels(t *testing.T) {
 	s := NewSetup(SetupAdd, "")
-	if s.Step() != SetupProvider || s.Number() != 1 || s.Steps() != 5 {
+	if s.Step() != SetupProvider || s.Number() != 1 || s.Steps() != 6 {
 		t.Fatalf("add mode starts at %s %d/%d", s.Step(), s.Number(), s.Steps())
 	}
 	if fx := s.Handle(EvBack); !has(fx, EffCancel) || s.Step() != SetupDone {
@@ -374,6 +381,7 @@ func TestSetupKeyringUnavailableSavesNothingAndCanRetry(t *testing.T) {
 	fx := toTest(t, s, providers.Gmail)
 	s.TestFinished(fx[0].Gen, nil)
 	s.Handle(EvNext) // theme
+	s.Handle(EvNext) // reading
 	s.Handle(EvNext) // mcp
 	fx = s.Handle(EvNext)
 	fx = s.SaveFinished(fx[0].Gen, fmt.Errorf("%w: dbus down", core.ErrKeyring), "")
@@ -458,6 +466,7 @@ func TestSetupMCPDefaultsOffAndNeedsToggle(t *testing.T) {
 	s.TestFinished(fx[0].Gen, nil)
 	s.Handle(EvNext)
 	s.Handle(EvNext)
+	s.Handle(EvNext)
 	if s.Step() != SetupMCP || s.SaveRequest().MCP {
 		t.Fatal("mcp must default to off")
 	}
@@ -466,7 +475,35 @@ func TestSetupMCPDefaultsOffAndNeedsToggle(t *testing.T) {
 	if s.MCP() {
 		t.Fatal("toggle twice should be off")
 	}
+	if s.Handle(EvBack); s.Step() != SetupReading {
+		t.Fatal("esc from mcp goes to reading")
+	}
 	if s.Handle(EvBack); s.Step() != SetupTheme {
-		t.Fatal("esc from mcp goes to theme")
+		t.Fatal("esc from reading goes to theme")
+	}
+}
+
+func TestSetupReading(t *testing.T) {
+	s := NewSetup(SetupAdd, "")
+	s.SetReading(ReadingChoice{HTMLView: true}) // as it is in the settings
+	fx := toTest(t, s, providers.Gmail)
+	s.TestFinished(fx[0].Gen, nil)
+	s.Handle(EvNext)
+	s.Handle(EvNext)
+	if s.Step() != SetupReading || s.SaveRequest().Reading != nil {
+		t.Fatalf("%s, %+v", s.Step(), s.SaveRequest().Reading)
+	}
+	s.Handle(EvUp)
+	s.Handle(EvToggle)
+	s.Handle(EvDown)
+	s.Handle(EvDown)
+	s.Handle(EvToggle)
+	if c := s.SaveRequest().Reading; c == nil || *c != (ReadingChoice{RemotePictures: true}) {
+		t.Fatalf("saves %+v", c)
+	}
+	s.ToggleReading(0)
+	s.ToggleReading(1)
+	if c := s.SaveRequest().Reading; c != nil {
+		t.Fatalf("saves %+v though all is as before", c)
 	}
 }

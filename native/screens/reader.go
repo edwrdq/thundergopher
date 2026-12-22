@@ -213,7 +213,7 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 	// pulled 6px up like the CSS margin-top: -6px.
 	mk := m.Marker()
 	if a.reader.html.shown() {
-		mk = HTMLViewMarker
+		mk = a.reader.html.marker()
 	}
 	if mk != "" {
 		y -= gtx.Dp(6)
@@ -246,7 +246,10 @@ func (a *App) layoutMessage(gtx layout.Context) layout.Dimensions {
 	// Body: wrapping, scrollable, selectable text.
 	bh := max(0, H-y)
 	off := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-	if !a.reader.html.shown() || !a.layoutHTML(gtx, W, bh) {
+	switch v := &a.reader.html; {
+	case v.loading && v.auto: // for a moment; the plain text would only flash
+	case v.shown() && a.layoutHTML(gtx, W, bh):
+	default:
 		a.layoutBody(gtx, W, bh)
 	}
 	off.Pop()

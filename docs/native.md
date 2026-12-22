@@ -22,7 +22,7 @@ at about 345 MB PSS.
 
 | Path | Purpose |
 | --- | --- |
-| `core/` | Thin glue over `config`, `mail` and the keyring. `Accounts`, `Inbox`, `Search`, `Open`, `InboxAll`, `SaveAccount`, `DeleteAccount`, a plain-text body helper, and native settings (chosen theme) in `~/.config/thundergopher/native.json`. No send path in this phase. |
+| `core/` | Thin glue over `config`, `mail` and the keyring. `Accounts`, `Inbox`, `Search`, `Open`, `InboxAll`, `SaveAccount`, `DeleteAccount`, a plain-text body helper, and native settings (theme, reading switches, download folder) in `~/.config/thundergopher/native.json`. No send path in this phase. |
 | `native/theme/` | JSON theme engine. |
 | `native/fonts/` | Embedded OFL monospace font. |
 | `native/ui/` | Widgets: Panel, StatusLine, Keycap, Row, Picker, Input, List. |
@@ -65,7 +65,7 @@ events, effects; no Gio), `native/screens/setup_view.go` is the view and the
 glue to the `Backend`. Tests drive the machine with events
 (`setup_test.go`) and the app with real key events (`setup_app_test.go`).
 
-Steps: welcome, provider, account, connection test, theme, MCP, save.
+Steps: welcome, provider, account, connection test, theme, reading, MCP, save.
 
 - **Provider** lists `providers.All()`. Outlook is shown as "not supported"
   with its reason and cannot be chosen. Custom adds IMAP/SMTP host, port and
@@ -101,7 +101,7 @@ Steps: welcome, provider, account, connection test, theme, MCP, save.
   or Enter retries. There is no plaintext fallback anywhere.
 
 Keys (all in `Keymap`; Enter, Esc, j and k are the existing open, close,
-down and up actions): `a` add an account, `x` toggle the MCP option, `ctrl-r`
+down and up actions): `a` add an account, `x` toggle the option of the reading and MCP steps, `ctrl-r`
 retry the test or the save, `ctrl-s` continue after a failed test. The mail
 keys are off while the wizard is open.
 
@@ -116,7 +116,7 @@ released at the end. It adds no cache, and the theme list is read once when
 the wizard opens.
 
 Scenes (`screens.Scenes`): `setup-welcome`, `setup-provider`, `setup-account`,
-`setup-failed`, `setup-theme`, `setup-mcp`.
+`setup-failed`, `setup-theme`, `setup-reading`, `setup-mcp`.
 
 ## Folders, message actions and attachments (phase B)
 
@@ -235,7 +235,8 @@ has sanitized it with its own allowlist:
   `rel="noopener noreferrer"`. Relative links (`#anchor` too) and every other
   scheme lose their address; the text stays.
 - Images: only base64 `data:image/` sources of type png, jpeg, gif or webp.
-  Remote images are removed.
+  Remote images are removed. The in-app HTML view can show them when the person
+  switched that on, without a change here: see `docs/html-view.md`.
 - Attributes: `title`, `alt`, `align`, `valign`, `dir`, `lang`, `width`,
   `height`, `bgcolor`, `border`, `cellpadding`, `cellspacing`, `colspan` and
   `rowspan` (values checked by pattern), `style`, and `color` and `size` on

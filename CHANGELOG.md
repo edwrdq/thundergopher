@@ -7,12 +7,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 
 - `H` shows the open message's HTML inside the app, without a browser engine and without any network request. Plain text stays the default and `b` still opens the browser. Limits are in `docs/html-view.md`.
+- Two switches in the settings and in a new step of the setup wizard, both off by default: open HTML mail in the HTML view, and load its pictures from the internet. Loading pictures tells the sender that you opened the mail; what is fetched and what never is, is in `docs/html-view.md`.
 - `THUNDERGOPHER_RENDERER=cpu` draws the UI on the CPU instead of the GPU, on Linux. It is off by default. Measurements are in `docs/cpu-renderer.md`.
 
 ### Changed
 
 - Gio v0.10.3 is built from a copy in `third_party/gio` that has the CPU renderer. `third_party/gio/CHANGES.md` lists every change.
 - The native app no longer sanitizes the HTML of a message that has plain text.
+- The native app keeps less text it no longer shows. Its cache of drawn text had no limit in bytes and grew with every message that was opened.
+
+### Fixed
+
+- A result that arrived while the window was being drawn, such as a message that finished loading, could stay invisible until the next key or mouse event. This was a bug in Gio, fixed in the copy.
 
 ## [0.1.2] - 2026-12-21
 

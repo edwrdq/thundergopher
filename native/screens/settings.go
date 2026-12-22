@@ -42,12 +42,14 @@ type settingsState struct {
 	pwHint                                                  string
 	pwGen                                                   int
 
-	// Preferences: mark-read-on-open (default off) and the download folder.
+	// Preferences: three switches (all default off) and the download folder.
 	pPrefs     ui.Panel
 	markRead   Checkbox
+	htmlView   Checkbox
+	pictures   Checkbox
 	dlDir      ui.Input
 	dlDefault  string // what an empty download folder means, from the backend
-	prefsSaved bool   // markRead/dlDir hold the loaded settings
+	prefsSaved bool   // the switches and dlDir hold the loaded settings
 
 	picker       ui.Picker
 	themeName    string
@@ -66,6 +68,8 @@ func (s *settingsState) init(a *App) {
 	s.email.Placeholder = "you@example.com"
 	s.pw.Password = true
 	s.markRead.Label = "mark messages read when I open them"
+	s.htmlView.Label = htmlViewLabel
+	s.pictures.Label = picturesLabel
 	s.dlDir.Placeholder = "default download folder"
 	s.scroll.Axis = layout.Vertical
 	s.resetForm()
@@ -101,7 +105,8 @@ func (s *settingsState) inputFocused(gtx layout.Context) bool {
 
 func (s *settingsState) widgetFocused(gtx layout.Context) bool {
 	if s.back.Focused(gtx) || s.addWizard.Focused(gtx) || s.save.Focused(gtx) || s.cancel.Focused(gtx) || s.picker.Focused(gtx) ||
-		s.imapTLS.Focused(gtx) || s.smtpTLS.Focused(gtx) || s.markRead.Focused(gtx) {
+		s.imapTLS.Focused(gtx) || s.smtpTLS.Focused(gtx) ||
+		s.markRead.Focused(gtx) || s.htmlView.Focused(gtx) || s.pictures.Focused(gtx) {
 		return true
 	}
 	for i := range s.rows {
@@ -252,10 +257,36 @@ func (s *settingsState) pickTheme(name string) {
 	a.updateSettings(func(st *core.Settings) { st.Theme = name }, nil)
 }
 
+// The two switches of the HTML view, here and in the setup wizard.
+const (
+	htmlViewLabel = "open HTML mail in the HTML view"
+	htmlViewHint  = "off by default: mail opens as plain text. H switches the open message either way"
+	picturesLabel = "load pictures from the internet"
+	picturesHint  = "off by default: loading them tells the sender that you opened the mail, when, and your IP address. " +
+		"only in the HTML view, never in junk"
+)
+
+// prefSwitch is a switch of the preferences and the setting it is for.
+type prefSwitch struct {
+	box     *Checkbox
+	setting func(*core.Settings) *bool
+	hint    string
+}
+
+func (s *settingsState) switches() []prefSwitch {
+	return []prefSwitch{
+		{&s.markRead, func(st *core.Settings) *bool { return &st.MarkReadOnOpen }, "off by default: opening a message leaves it unread"},
+		{&s.htmlView, func(st *core.Settings) *bool { return &st.HTMLView }, htmlViewHint},
+		{&s.pictures, func(st *core.Settings) *bool { return &st.RemotePictures }, picturesHint},
+	}
+}
+
 // syncPrefs copies the loaded settings into the preference widgets.
 func (s *settingsState) syncPrefs() {
 	a := s.app
-	s.markRead.Checked = a.settings.MarkReadOnOpen
+	for _, sw := range s.switches() {
+		sw.box.Checked = *sw.setting(&a.settings)
+	}
 	s.dlDir.SetText(a.settings.DownloadDir)
 	s.prefsSaved = true
 }
@@ -351,12 +382,15 @@ func (a *App) layoutSettings(gtx layout.Context) {
 	if s.dlDir.Submitted() {
 		s.saveDownloadDir()
 	}
-	if s.prefsSaved && s.markRead.Checked != a.settings.MarkReadOnOpen {
-		want := s.markRead.Checked
-		a.settings.MarkReadOnOpen = want // shown at once; undone if saving fails
-		a.updateSettings(func(st *core.Settings) { st.MarkReadOnOpen = want }, func() {
-			a.settings.MarkReadOnOpen = !want
-			s.markRead.Checked = !want
+	for _, sw := range s.switches() {
+		want := sw.box.Checked
+		if !s.prefsSaved || want == *sw.setting(&a.settings) {
+			continue
+		}
+		*sw.setting(&a.settings) = want // used at once; undone if saving fails
+		a.updateSettings(func(st *core.Settings) { *sw.setting(st) = want }, func() {
+			*sw.setting(&a.settings) = !want
+			sw.box.Checked = !want
 		})
 	}
 	for i := range a.accounts {
@@ -671,13 +705,17 @@ func (s *settingsState) layoutPrefs(gtx layout.Context) layout.Dimensions {
 	th := env.Th
 	s.pPrefs.Label = "reading and saving"
 	return s.pPrefs.Layout(gtx, env, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.markRead.Layout(gtx, env) }),
-			layout.Rigid(layout.Spacer{Height: 2}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return env.TextWrap(gtx, "off by default: opening a message leaves it unread", th.Em(0.8), ui.BodyWeight, th.Text4)
-			}),
-			layout.Rigid(layout.Spacer{Height: 10}.Layout),
+		var kids []layout.FlexChild
+		for _, sw := range s.switches() {
+			kids = append(kids,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return sw.box.Layout(gtx, env) }),
+				layout.Rigid(layout.Spacer{Height: 2}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return env.TextWrap(gtx, sw.hint, th.Em(0.8), ui.BodyWeight, th.Text4)
+				}),
+				layout.Rigid(layout.Spacer{Height: 10}.Layout))
+		}
+		kids = append(kids,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return s.field(gtx, "download folder (enter saves; empty = default)", func(gtx layout.Context) layout.Dimensions {
 					return s.dlDir.Layout(gtx, env)
@@ -691,5 +729,6 @@ func (s *settingsState) layoutPrefs(gtx layout.Context) layout.Dimensions {
 				return env.TextWrap(gtx, "saving to: "+s.dlDefault, th.Em(0.8), ui.BodyWeight, th.Text4)
 			}),
 		)
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, kids...)
 	})
 }

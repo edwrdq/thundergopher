@@ -31,6 +31,7 @@ import (
 
 	"github.com/edwrdq/thundergopher/core"
 	"github.com/edwrdq/thundergopher/native/fonts"
+	"github.com/edwrdq/thundergopher/native/remoteimage"
 	"github.com/edwrdq/thundergopher/native/render"
 	"github.com/edwrdq/thundergopher/native/screens"
 	"github.com/edwrdq/thundergopher/native/theme"
@@ -119,6 +120,11 @@ func main() {
 	pages := screens.NewPageStore()
 	pages.Sweep()
 	a.app.SetPageOpener(pages, screens.XDGPageOpener{})
+	if *demo {
+		a.app.SetPictureLoader(screens.DemoPictures)
+	} else {
+		a.app.SetPictureLoader(remoteimage.New().Get)
+	}
 	pages.CloseOnSignal()
 	startWatcher(ctx, a.app, name)
 	startMemDrive(win, a.app)

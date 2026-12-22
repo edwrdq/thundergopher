@@ -21,15 +21,25 @@ import (
 // HTMLViewMarker is the notice shown above a message drawn as HTML.
 const HTMLViewMarker = "HTML view, nothing is loaded from the network (H: plain text)"
 
+// HTMLViewRemoteMarker is the notice when pictures are fetched.
+const HTMLViewRemoteMarker = "HTML view, pictures are loaded from the internet (H: plain text)"
+
+var errNoPicture = errors.New("no such picture")
+
 // htmlView is the reader's HTML view of the open message. Plain text is the
-// default for every message; the H key switches. It draws what cleanPage
-// leaves of the message, the same HTML the browser page gets, and fetches
-// nothing.
+// default; the H key switches, and a setting opens every message in it. It
+// draws what cleanPage leaves of the message, the same HTML the browser page
+// gets, and fetches nothing unless pictures are switched on
+// (remote_pictures.go).
 type htmlView struct {
 	// on is what the user asked for; page follows from the worker.
 	on, loading bool
-	page        *htmlmail.Page
-	images      *htmlmail.Images
+	// auto is set when the setting asked for it and not the H key.
+	auto   bool
+	stale  bool            // a picture came: lay out again
+	remote *remotePictures // nil: nothing is fetched
+	page   *htmlmail.Page
+	images *htmlmail.Images
 
 	doc   *htmlmail.Doc
 	sh    *text.Shaper // doc was measured with it
@@ -52,6 +62,9 @@ func (v *htmlView) drop() {
 	if v.images != nil {
 		v.images.Close()
 	}
+	if v.remote != nil {
+		v.remote.cancel()
+	}
 	*v = htmlView{}
 }
 
@@ -71,10 +84,30 @@ func (a *App) toggleHTML() {
 		a.say("plain text", false)
 		return
 	}
-	v.on, v.loading = true, true
+	a.showHTML(false)
+}
+
+// marker is the notice above the page.
+func (v *htmlView) marker() string {
+	if v.remote != nil && len(v.remote.asked) > 0 {
+		return HTMLViewRemoteMarker
+	}
+	return HTMLViewMarker
+}
+
+// showHTML opens the HTML view of the open message, which must have HTML.
+func (a *App) showHTML(auto bool) {
+	v := &a.reader.html
+	v.on, v.loading, v.auto = true, true, auto
 	m := a.msg
+	fetch := a.mayFetch(m)
 	go func() {
-		page, err := htmlmail.NewPage(cleanPage(m.html))
+		in := m.html
+		var remote map[string]string
+		if fetch {
+			in, remote = markRemote(in)
+		}
+		page, err := htmlmail.NewPageRemote(cleanPage(in), remote)
 		a.post(func() {
 			if a.msg != m || !v.loading {
 				return
@@ -84,18 +117,26 @@ func (a *App) toggleHTML() {
 				a.htmlFailed(err)
 				return
 			}
-			v.page, v.focus = page, true
+			// Opened by itself it leaves the keyboard where it was.
+			v.page, v.focus = page, !v.auto
+			if len(remote) > 0 {
+				v.remote = newRemotePictures()
+			}
 			v.images = htmlmail.NewImages(page, a.wake)
 			a.trimLater()
 		})
 	}()
 }
 
-// WaitPictures waits for a picture being decoded for the HTML view and reports
-// whether to draw again. For renders without a window.
+// WaitPictures waits for the pictures of the HTML view that are being fetched
+// or decoded and reports whether to draw again. For renders without a window.
 func (a *App) WaitPictures() bool {
 	v := &a.reader.html
-	return v.images != nil && v.images.Wait()
+	if v.remote != nil {
+		v.remote.wait.Wait()
+		a.drain()
+	}
+	return v.images != nil && v.images.Wait() || v.stale
 }
 
 // htmlFailed shows the plain text of a message whose HTML cannot be laid out.
@@ -120,7 +161,7 @@ func (a *App) layoutHTML(gtx layout.Context, w, h int) bool {
 	}
 	sh := env.ShaperFor(ask)
 	scale := gtx.Metric.PxPerDp
-	if v.doc == nil || v.width != w || v.scale != scale || v.sh != sh && !v.doc.ASCII() {
+	if v.doc == nil || v.stale || v.width != w || v.scale != scale || v.sh != sh && !v.doc.ASCII() {
 		doc, err := v.page.Layout(sh, env.Th.Typeface, float32(w)/scale)
 		if err != nil {
 			a.htmlFailed(err)
@@ -129,7 +170,10 @@ func (a *App) layoutHTML(gtx layout.Context, w, h int) bool {
 		if v.doc != nil && v.doc.Height > 0 { // stay at about the same place
 			v.top = int(float32(v.top) * doc.Height * doc.Zoom * scale / (v.doc.Height * v.doc.Zoom * v.scale))
 		}
-		v.doc, v.width, v.scale = doc, w, scale
+		v.doc, v.width, v.scale, v.stale = doc, w, scale, false
+		if a.fetchPictures() {
+			gtx.Execute(op.InvalidateCmd{}) // for the notice above
+		}
 	}
 	v.sh, v.height = sh, h
 	a.updateHTML(gtx)

@@ -92,8 +92,9 @@ with no accounts set up, the setup wizard opens on its own. you can reopen it fr
 3. account: your address and an app password (masked, never your normal password)
 4. connection test: signs in to IMAP and SMTP, never sends mail, and shows failures in plain words
 5. theme: the highlighted one previews live, Enter keeps it, esc puts the old one back
-6. MCP: off by default, optional (below)
-7. save: the password goes to the OS keyring, then the config entry is written. no keyring means nothing is saved and the wizard tells you to start or unlock one
+6. reading: open HTML mail in the HTML view, and load pictures from the internet. both off by default, both also in settings
+7. MCP: off by default, optional (below)
+8. save: the password goes to the OS keyring, then the config entry is written. no keyring means nothing is saved and the wizard tells you to start or unlock one
 
 the account saves after a passing test. after a failed test, `ctrl-s` continues anyway, but the account might not work
 
@@ -163,7 +164,7 @@ no key sends mail
 
 ## known limits
 
-- HTML mail shows as plain text first. `H` draws it in the app: no pictures from the network, one font, no text selection there (`docs/html-view.md`). `b` opens the message in your browser. the page is sanitised and blocks remote content and scripts (leftover risks are in `docs/native.md`). snap-packaged browsers probably can't read the temp page (untested)
+- HTML mail shows as plain text first. `H` draws it in the app, or always with a setting: one font, no text selection there (`docs/html-view.md`). pictures from the internet stay out unless you turn them on in settings, since loading them tells the sender you opened the mail. `b` opens the message in your browser. the page is sanitised and blocks remote content and scripts (leftover risks are in `docs/native.md`). snap-packaged browsers probably can't read the temp page (untested)
 - no attachments when composing. you can save them from the reader (`n` / `N` / `S`), but you can't attach files to a message you write
 - no OAuth, so no Outlook.com or Microsoft 365
 - Windows and macOS are untested. only Linux is documented

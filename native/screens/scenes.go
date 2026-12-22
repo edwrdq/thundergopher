@@ -10,10 +10,10 @@ import (
 )
 
 // Scenes are the named states a headless render can show (see Prepare).
-var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-html-view", "message-link", "settings", "settings-form",
+var Scenes = []string{"inbox", "accounts", "message", "message-html", "message-html-view", "message-html-pictures", "message-link", "settings", "settings-form",
 	"compose", "compose-suggest", "compose-confirm", "compose-reply", "compose-discard", "compose-unicode", "help", "idle",
 	"folders", "attachments", "batch-confirm", "move",
-	"setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-mcp"}
+	"setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-reading", "setup-mcp"}
 
 // settle runs queued results until nothing is in flight or the timeout hits.
 func (a *App) settle(timeout time.Duration) error {
@@ -39,6 +39,8 @@ func (a *App) settle(timeout time.Duration) error {
 //	message       a plain-text message open
 //	message-html  an HTML-only message open (plain-view marker)
 //	message-html-view  a newsletter in the HTML view (the H key)
+//	message-html-pictures  the same, opened there by the setting and with
+//	              the pictures that are not in the message
 //	message-link  a message with the open-link confirm bar showing
 //	settings      the settings view
 //	settings-form settings with an account being edited, a delete asked
@@ -50,7 +52,7 @@ func (a *App) settle(timeout time.Duration) error {
 //	compose-discard  a dirty draft with "discard draft?" asked
 //	compose-unicode  accents, Cyrillic, Greek, CJK and emoji in the body
 //	setup-welcome, setup-provider, setup-account, setup-failed,
-//	              setup-theme, setup-mcp: the setup wizard at that step
+//	              setup-theme, setup-reading, setup-mcp: the setup wizard at that step
 //	              (setup-failed is a failed connection test)
 //	folders       the folder panel with unread counts and a folder open
 //	attachments   a message with attachments and the "save?" bar
@@ -122,13 +124,19 @@ func (a *App) Prepare(scene string) error {
 		return open(1)
 	case "message-html":
 		return open(0)
-	case "message-html-view":
+	case "message-html-view", "message-html-pictures":
+		if scene == "message-html-pictures" {
+			a.settings.HTMLView, a.settings.RemotePictures = true, true
+			a.SetPictureLoader(DemoPictures)
+		}
 		for i, m := range a.mails {
 			if m.UID == demoNewsletterUID {
 				if err := open(i); err != nil {
 					return err
 				}
-				a.toggleHTML()
+				if !a.reader.html.on {
+					a.toggleHTML()
+				}
 				return a.settle(5 * time.Second)
 			}
 		}
@@ -178,7 +186,7 @@ func (a *App) Prepare(scene string) error {
 		c.to.SetTextEnd("zoë@example.org")
 		c.subject.SetText("Café ☕ 日本語")
 		c.body.SetText("accents: café, Zoë, naïve, señor, Ångström, €5\nCyrillic: Привет, мир\nGreek: Καλημέρα κόσμε\nCJK: 日本語のテキスト, 中文, 한국어\nEmoji: 😀 🎉 👍\ncombining: e\u0301 n\u0303")
-	case "setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-mcp":
+	case "setup-welcome", "setup-provider", "setup-account", "setup-failed", "setup-theme", "setup-reading", "setup-mcp":
 		return a.prepareSetup(scene)
 	case "compose-reply":
 		if err := open(1); err != nil {
@@ -241,6 +249,11 @@ func (a *App) prepareSetup(scene string) error {
 	if scene == "setup-theme" {
 		m.Handle(EvDown)
 		u.scrollTo = true
+		return nil
+	}
+	m.Handle(EvNext)
+	if scene == "setup-reading" {
+		m.Handle(EvToggle)
 		return nil
 	}
 	m.Handle(EvNext)

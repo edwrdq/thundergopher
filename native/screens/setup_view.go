@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/edwrdq/thundergopher/core"
 	"github.com/edwrdq/thundergopher/mail"
 	"github.com/edwrdq/thundergopher/native/theme"
 	"github.com/edwrdq/thundergopher/native/ui"
@@ -66,6 +67,7 @@ func (a *App) startSetup(mode SetupMode) {
 		return
 	}
 	u := newSetupUI(a, mode)
+	u.m.SetReading(ReadingChoice{HTMLView: a.settings.HTMLView, RemotePictures: a.settings.RemotePictures})
 	a.setup = u
 	a.help = false
 	a.view = viewSetup
@@ -229,16 +231,28 @@ func (u *setupUI) startSave(gen int) {
 	go func() {
 		err := a.be.SaveAccount(req.Account, req.Password)
 		var warn []string
+		var saved *core.Settings
 		if err == nil {
-			if req.Theme != "" {
+			if req.Theme != "" || req.Reading != nil {
 				// Load first, so settings this wizard does not know survive.
-				if st, lerr := a.be.LoadSettings(); lerr != nil {
-					warn = append(warn, "theme not saved: "+firstLine(lerr.Error()))
-				} else {
-					st.Theme = req.Theme
-					if serr := a.be.SaveSettings(st); serr != nil {
-						warn = append(warn, "theme not saved: "+firstLine(serr.Error()))
+				st, serr := a.be.LoadSettings()
+				if serr == nil {
+					if req.Theme != "" {
+						st.Theme = req.Theme
 					}
+					if c := req.Reading; c != nil {
+						st.HTMLView, st.RemotePictures = c.HTMLView, c.RemotePictures
+					}
+					serr = a.be.SaveSettings(st)
+				}
+				if serr != nil {
+					what := "settings"
+					if req.Reading == nil {
+						what = "theme"
+					}
+					warn = append(warn, what+" not saved: "+firstLine(serr.Error()))
+				} else {
+					saved = &st
 				}
 			}
 			if req.MCP {
@@ -250,6 +264,10 @@ func (u *setupUI) startSave(gen int) {
 		}
 		w := strings.Join(warn, "; ")
 		a.post(func() {
+			if saved != nil {
+				a.settings, a.settingsLoaded = *saved, true
+				a.set.syncPrefs()
+			}
 			if a.setup != u {
 				return
 			}
@@ -465,6 +483,8 @@ func (u *setupUI) hints() [][2]string {
 		return [][2]string{{k(ActSetupRetry), "test again"}, {k(ActSetupSaveAnyway), "continue anyway, without a working connection"}, {esc, "back and fix the details"}}
 	case SetupTheme:
 		return [][2]string{{k(ActDown) + " / " + k(ActUp), "preview a theme"}, {enter, "use it"}, {esc, "back (puts your theme back)"}}
+	case SetupReading:
+		return [][2]string{{k(ActDown) + " / " + k(ActUp), "move"}, {k(ActSetupToggle), "turn it on or off"}, {enter, "continue"}, {esc, "back"}}
 	case SetupMCP:
 		return [][2]string{{k(ActSetupToggle), "turn MCP access on or off"}, {enter, "save the account"}, {esc, "back"}}
 	}
@@ -532,6 +552,8 @@ func (u *setupUI) layoutStep(gtx layout.Context) layout.Dimensions {
 		kids = u.testStep()
 	case SetupTheme:
 		kids = u.themeStep()
+	case SetupReading:
+		kids = u.readingStep()
 	case SetupMCP:
 		kids = u.mcpStep()
 	default:
@@ -575,6 +597,8 @@ func (u *setupUI) buttons() layout.Widget {
 		}
 	case SetupTheme:
 		u.primary.Label = "use this theme"
+	case SetupReading:
+		u.primary.Label = "continue"
 	case SetupMCP:
 		u.primary.Label = "save account"
 	default:
@@ -784,6 +808,40 @@ func (u *setupUI) themeStep() []layout.FlexChild {
 		}
 		return d
 	}))
+}
+
+func (u *setupUI) readingStep() []layout.FlexChild {
+	env := &u.app.Env
+	th := env.Th
+	m := u.m
+	c := m.Reading()
+	rows := []struct {
+		on          bool
+		label, hint string
+	}{{c.HTMLView, htmlViewLabel, htmlViewHint}, {c.RemotePictures, picturesLabel, picturesHint}}
+	return []layout.FlexChild{
+		u.para("How should mail open? You can change both later in the settings.", false),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			d := u.listRows(gtx, len(rows), m.ReadingCursor(), func(gtx layout.Context, i int, _ bool) layout.Dimensions {
+				mark := "[ ] "
+				if rows[i].on {
+					mark = "[x] "
+				}
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return env.Body(gtx, mark+rows[i].label, th.Text3) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return env.TextWrap(gtx, rows[i].hint, th.Em(0.8), ui.BodyWeight, th.Text4)
+					}))
+			})
+			for i := range rows {
+				if u.rows[i].Clicked(gtx) {
+					m.ToggleReading(i)
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			}
+			return d
+		}),
+	}
 }
 
 func (u *setupUI) mcpStep() []layout.FlexChild {
