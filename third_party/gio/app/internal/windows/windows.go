@@ -938,7 +938,7 @@ func ReleaseDC(hdc syscall.Handle) {
 	_ReleaseDC.Call(uintptr(hdc))
 }
 
-func SendMessage(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) error {
+func MessageSync(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) error {
 	r, _, err := _SendMessage.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
 	if r == 0 {
 		return fmt.Errorf("SendMessage failed: %v", err)

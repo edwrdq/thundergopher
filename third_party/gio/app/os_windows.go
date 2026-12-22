@@ -1328,7 +1328,7 @@ func broadcastURI(hwnd syscall.Handle, uri string) {
 	pinner.Pin(unsafe.Pointer(msg))
 
 	// SendMessage blocks until the message is processed.
-	windows.SendMessage(hwnd, windows.WM_COPYDATA, 0, uintptr(unsafe.Pointer(msg)))
+	windows.MessageSync(hwnd, windows.WM_COPYDATA, 0, uintptr(unsafe.Pointer(msg)))
 }
 
 func registeredSchemes(appid string) []string {

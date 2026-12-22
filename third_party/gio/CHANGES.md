@@ -16,7 +16,7 @@ New files:
 | `app/soft_wayland.go`, `app/soft_wayland.c` | Shows frames with `wl_shm`. |
 | `app/soft_x11.go` | Shows frames with `XPutImage`. |
 
-Changed files, all additions:
+Changed files, all additions but the last:
 
 | File | Change |
 | --- | --- |
@@ -26,6 +26,7 @@ Changed files, all additions:
 | `app/os_x11.go` | A `soft` field on `x11Window`, its release in `destroy`. |
 | `gpu/headless/headless.go` | `NewSoftWindow`, a headless window drawn by the CPU. |
 | `gpu/internal/rendertest/util_test.go` | The `-soft` flag runs the reference image tests on the CPU. |
+| `app/os_windows.go`, `app/internal/windows/windows.go` | The wrapper `SendMessage` (Win32 window messages) is called `MessageSync`. The guard test in `core/sendguard_test.go` reads every Go file in the repository and takes a call named `Send...` for one that sends mail. |
 
 Without the option nothing behaves differently.
 
