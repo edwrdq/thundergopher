@@ -26,6 +26,7 @@ import (
 
 var (
 	dumpImages   = flag.Bool("saveimages", false, "save test images")
+	soft         = flag.Bool("soft", false, "render with the CPU renderer")
 	squares      paint.ImageOp
 	smallSquares paint.ImageOp
 )
@@ -191,6 +192,9 @@ func verifyRef(t *testing.T, img *image.RGBA, frame int) (ok bool) {
 	default:
 		t.Fatalf("reference image is a %T, expected *image.NRGBA or *image.RGBA", r)
 	}
+	if *soft {
+		return verifySoft(t, img, ref)
+	}
 	bnd := img.Bounds()
 	for x := bnd.Min.X; x < bnd.Max.X; x++ {
 		for y := bnd.Min.Y; y < bnd.Max.Y; y++ {
@@ -201,6 +205,33 @@ func verifyRef(t *testing.T, img *image.RGBA, frame int) (ok bool) {
 				return false
 			}
 		}
+	}
+	return true
+}
+
+// verifySoft is verifyRef for the CPU renderer. It computes exact coverage,
+// where the reference images have the approximation of the GPU stencil shader:
+// a pixel on the edge of a circle of radius 20 that is 84% covered comes out
+// as 94%. Edge pixels may differ, but few of them and not by much.
+func verifySoft(t *testing.T, img, ref *image.RGBA) bool {
+	const maxPixels, maxDelta = 300, 32
+	bad := 0
+	for y := range img.Rect.Dy() {
+		for x := range img.Rect.Dx() {
+			exp, got := ref.RGBAAt(x, y), img.RGBAAt(x, y)
+			if colorsClose(exp, got) && alphaClose(exp, got) {
+				continue
+			}
+			bad++
+			if d := int(exp.A) - int(got.A); d > maxDelta || d < -maxDelta {
+				t.Errorf("not equal to ref at %d, %d: got %v, expected %v", x, y, got, exp)
+				return false
+			}
+		}
+	}
+	if bad > maxPixels {
+		t.Errorf("%d pixels differ from ref, at most %d expected", bad, maxPixels)
+		return false
 	}
 	return true
 }
@@ -294,6 +325,9 @@ func saveImage(t testing.TB, file string, img *image.RGBA) {
 }
 
 func newWindow(t testing.TB, width, height int) *headless.Window {
+	if *soft {
+		return headless.NewSoftWindow(width, height)
+	}
 	w, err := headless.NewWindow(width, height)
 	if err != nil {
 		t.Skipf("failed to create headless window, skipping: %v", err)

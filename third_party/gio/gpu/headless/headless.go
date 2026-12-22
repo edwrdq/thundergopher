@@ -8,6 +8,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 
 	"gioui.org/gpu"
 	"gioui.org/gpu/internal/driver"
@@ -21,6 +22,20 @@ type Window struct {
 	dev    driver.Device
 	gpu    gpu.GPU
 	fboTex driver.Texture
+
+	// soft and img replace all of the above in a CPU window.
+	soft *gpu.Soft
+	img  *image.RGBA
+}
+
+// NewSoftWindow creates a headless window that is drawn by the CPU. It needs
+// no GPU, and loads no driver.
+func NewSoftWindow(width, height int) *Window {
+	return &Window{
+		size: image.Pt(width, height),
+		soft: new(gpu.Soft),
+		img:  image.NewRGBA(image.Rect(0, 0, width, height)),
+	}
 }
 
 type context interface {
@@ -102,6 +117,9 @@ func NewWindow(width, height int) (*Window, error) {
 
 // Release resources associated with the window.
 func (w *Window) Release() {
+	if w.soft != nil {
+		return
+	}
 	contextDo(w.ctx, func() error {
 		if w.fboTex != nil {
 			w.fboTex.Release()
@@ -129,6 +147,9 @@ func (w *Window) Size() image.Point {
 // Frame replaces the window content and state with the
 // operation list.
 func (w *Window) Frame(frame *op.Ops) error {
+	if w.soft != nil {
+		return w.soft.Render(frame, w.img, color.NRGBA{})
+	}
 	return contextDo(w.ctx, func() error {
 		w.gpu.Clear(color.NRGBA{})
 		return w.gpu.Frame(frame, w.fboTex, w.size)
@@ -137,6 +158,10 @@ func (w *Window) Frame(frame *op.Ops) error {
 
 // Screenshot transfers the Window content at origin img.Rect.Min to img.
 func (w *Window) Screenshot(img *image.RGBA) error {
+	if w.soft != nil {
+		draw.Draw(img, img.Rect, w.img, img.Rect.Min, draw.Src)
+		return nil
+	}
 	return contextDo(w.ctx, func() error {
 		return driver.DownloadImage(w.dev, w.fboTex, img)
 	})
