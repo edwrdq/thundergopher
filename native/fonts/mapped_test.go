@@ -123,7 +123,8 @@ func TestSystemFontTablesAreMapped(t *testing.T) {
 		{true, "\U0001F600\U0001F389\U0001F44D\u2764\U0001F1EB", 2},
 	} {
 		r := []rune(c.runes)[0]
-		heapFont, family, ok := systemResolver(true)(r, c.emoji)
+		heap, _ := systemResolver(true)
+		heapFont, family, ok := heap(r, c.emoji)
 		if !ok {
 			t.Logf("no system font for %U", r)
 			continue
@@ -133,7 +134,7 @@ func TestSystemFontTablesAreMapped(t *testing.T) {
 			t.Logf("%s: %s may be changed in place, not mapped", family, path)
 			continue
 		}
-		resolve := systemResolver(false)
+		resolve, _ := systemResolver(false)
 		before := liveHeap()
 		mapped, _, ok := resolve(r, c.emoji)
 		if !ok {

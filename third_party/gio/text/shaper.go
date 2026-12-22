@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	giofont "gioui.org/font"
+	"gioui.org/internal/ops"
 	"gioui.org/io/system"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -279,6 +280,21 @@ func (l *Shaper) init() {
 	l.shaper = *newShaperImpl(!l.config.disableSystemFonts, l.config.collection)
 }
 
+// Trim limits each of the caches of the shaper to about budget bytes. Without
+// it they are limited only to a number of entries, whatever their size. Call it
+// once at the end of every frame: what was used since the last call is kept even
+// when that is more than the budget, so that text on screen is not shaped again
+// for every frame.
+func (l *Shaper) Trim(budget int) {
+	if !l.initialized {
+		return
+	}
+	l.pathCache.cache.trim(budget)
+	l.bitmapShapeCache.cache.trim(budget)
+	l.layoutCache.trim(budget)
+	l.shaper.bitmapGlyphCache.trim(budget)
+}
+
 // Layout text from an io.Reader according to a set of options. Results can be retrieved by
 // iteratively calling NextGlyph.
 func (l *Shaper) Layout(params Parameters, txt io.Reader) {
@@ -456,7 +472,7 @@ func (l *Shaper) layoutParagraph(params Parameters, asStr string) document {
 		return l
 	}
 	lines := l.shaper.LayoutRunes(params, []rune(asStr))
-	l.layoutCache.Put(lk, lines)
+	l.layoutCache.Put(lk, lines, lines.bytes()+len(lk.str))
 	return lines
 }
 
@@ -642,7 +658,7 @@ func (l *Shaper) Shape(gs []Glyph) clip.PathSpec {
 	}
 	pathOps := new(op.Ops)
 	shape = l.shaper.Shape(pathOps, gs)
-	l.pathCache.Put(key, gs, shape)
+	l.pathCache.Put(key, gs, shape, ops.Compact(&pathOps.Internal))
 	return shape
 }
 
@@ -659,6 +675,12 @@ func (l *Shaper) Bitmaps(gs []Glyph) op.CallOp {
 	}
 	callOps := new(op.Ops)
 	call = l.shaper.Bitmaps(callOps, gs)
-	l.bitmapShapeCache.Put(key, gs, call)
+	size := ops.Compact(&callOps.Internal)
+	for _, g := range gs { // the pictures the call refers to
+		if e, ok := l.shaper.bitmapGlyphCache.m[g.ID]; ok {
+			size += e.size
+		}
+	}
+	l.bitmapShapeCache.Put(key, gs, call, size)
 	return call
 }

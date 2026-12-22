@@ -93,7 +93,10 @@ type Fallback struct {
 	baseFont *tfont.Font
 	resolve  Resolver // nil: no system lookup
 
-	free Free
+	// release, if set, drops what resolve keeps between calls. The worker calls
+	// it when no runes are left.
+	release func()
+	free    Free
 
 	// Frame goroutine only.
 	sha  *text.Shaper
@@ -120,7 +123,8 @@ func NewFallback() *Fallback {
 // Configure gives f the system resolver with the given options. Call it only
 // before the first ShaperFor.
 func (f *Fallback) Configure(o Options) {
-	f.resolve, f.free = systemResolver(o.HeapTables), o.Free
+	f.resolve, f.release = systemResolver(o.HeapTables)
+	f.free = o.Free
 }
 
 // Freed reports how often the loader returned memory to the system and how long
@@ -209,6 +213,14 @@ func (f *Fallback) ShaperFor(s string) *text.Shaper {
 	return f.sha
 }
 
+// shaperCache is how much each cache of the shaper may hold beyond the text on
+// screen, in bytes.
+const shaperCache = 1 << 20
+
+// EndFrame drops cached text that is no longer on screen. Call it from the
+// frame loop when a frame is laid out.
+func (f *Fallback) EndFrame() { f.sha.Trim(shaperCache) }
+
 // invisible reports runes that draw nothing of their own, so no font is loaded
 // for them: spaces, format controls (ZWJ, ZWNJ, bidi marks, tags), variation
 // selectors and the other default ignorables mail likes to pad text with.
@@ -243,6 +255,9 @@ func (f *Fallback) work() {
 	added := false
 	for {
 		if len(f.queue) == 0 {
+			if f.release != nil {
+				f.release()
+			}
 			// The queue has drained. Parsing left garbage behind; return it
 			// now rather than when the runtime gets round to it.
 			if !added || f.free == FreeNever || (f.free == FreeFirst && f.frees > 0) {
@@ -353,11 +368,12 @@ func (quietLogger) Printf(string, ...any) {}
 
 // systemResolver reads the system font index on first use (fontscan caches it
 // on disk) and resolves fonts from it. Like any Resolver it is not safe for
-// concurrent use.
+// concurrent use. The index is a few MB: call release when no more runes are
+// expected soon.
 //
 // Unless heapTables is set, a found font is loaded again by loadMapped and the
 // FontMap, which holds fontscan's heap copy of it, is dropped.
-func systemResolver(heapTables bool) Resolver {
+func systemResolver(heapTables bool) (_ Resolver, release func()) {
 	var fm *fontscan.FontMap
 	var failed bool
 	type found struct {
@@ -413,5 +429,5 @@ func systemResolver(heapTables bool) Resolver {
 			return have.font, have.name, true
 		}
 		return nil, "", false
-	}
+	}, func() { fm = nil }
 }

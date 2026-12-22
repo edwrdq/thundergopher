@@ -17,7 +17,7 @@ New files:
 | `app/soft_x11.go` | Shows frames with `XPutImage`. |
 | `app/wakeup_test.go` | Tests `Window.Invalidate` with a driver that has no window system. |
 
-Changed files, all additions but the last two:
+Changed files, all additions but the last three:
 
 | File | Change |
 | --- | --- |
@@ -28,6 +28,7 @@ Changed files, all additions but the last two:
 | `gpu/headless/headless.go` | `NewSoftWindow`, a headless window drawn by the CPU. |
 | `gpu/internal/rendertest/util_test.go` | The `-soft` flag runs the reference image tests on the CPU. |
 | `app/window.go` | **Bug fix, for both renderers.** `nextEvent` lets `Invalidate` through again after every event, not only when the loop is about to wait. Before, a call from another goroutine during the frame that an earlier call had caused was dropped, and what it announced stayed off screen until the next input. Test: `app/wakeup_test.go`. |
+| `text/lru.go`, `text/shaper.go`, `text/gotext.go`, `internal/ops/ops.go` | New `Shaper.Trim`, which limits the caches of a shaper by size. They hold 1000 entries each, and the outline of one line of text takes 30 to 60 KB. A cached outline has no spare room. Replacing a cache entry no longer leaves the old one in the list. Tests: `text/lru_test.go`. |
 | `app/os_windows.go`, `app/internal/windows/windows.go` | The wrapper `SendMessage` (Win32 window messages) is called `MessageSync`. The guard test in `core/sendguard_test.go` reads every Go file in the repository and takes a call named `Send...` for one that sends mail. |
 
 Without the option only the fix of `Invalidate` behaves differently.
@@ -36,6 +37,7 @@ Tests, from the repository root:
 
 ```
 go test -tags novulkan gioui.org/app
+(cd third_party/gio && go test ./text)
 go test -tags novulkan gioui.org/gpu
 go test -tags novulkan gioui.org/gpu/internal/rendertest
 go test -tags novulkan gioui.org/gpu/internal/rendertest -soft

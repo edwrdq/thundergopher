@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"slices"
+	"unsafe"
 
 	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
@@ -46,6 +47,17 @@ func (l *document) append(other document) {
 	l.lines = append(l.lines, other.lines...)
 	l.alignWidth = max(l.alignWidth, other.alignWidth)
 	calculateYOffsets(l.lines)
+}
+
+// bytes is about how much memory the document holds.
+func (l *document) bytes() int {
+	n := len(l.lines) * int(unsafe.Sizeof(line{}))
+	for i := range l.lines {
+		for j := range l.lines[i].runs {
+			n += int(unsafe.Sizeof(runLayout{})) + cap(l.lines[i].runs[j].Glyphs)*int(unsafe.Sizeof(glyph{}))
+		}
+	}
+	return n
 }
 
 // reset empties the document in preparation to reuse its memory.
@@ -662,7 +674,7 @@ func (s *shaperImpl) Bitmaps(ops *op.Ops, gs []Glyph) op.CallOp {
 				}
 				imgOp = paint.NewImageOp(img)
 				imgSize = img.Bounds().Size()
-				s.bitmapGlyphCache.Put(g.ID, bitmap{img: imgOp, size: imgSize})
+				s.bitmapGlyphCache.Put(g.ID, bitmap{img: imgOp, size: imgSize}, 4*imgSize.X*imgSize.Y)
 			} else {
 				imgOp = bitmapData.img
 				imgSize = bitmapData.size

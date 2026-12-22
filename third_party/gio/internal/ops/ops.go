@@ -216,6 +216,13 @@ func WriteMulti(o *Ops, n int) []byte {
 	return o.data[len(o.data)-n:]
 }
 
+// Compact gives back the spare room of o, for lists that are kept, and returns
+// how many bytes of data there are.
+func Compact(o *Ops) int {
+	o.data = append([]byte(nil), o.data...)
+	return len(o.data)
+}
+
 func PushMacro(o *Ops) StackID {
 	return o.macroStack.push()
 }

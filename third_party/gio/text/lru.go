@@ -5,6 +5,7 @@ package text
 import (
 	"image"
 	"sync/atomic"
+	"unsafe"
 
 	giofont "gioui.org/font"
 	"gioui.org/io/system"
@@ -19,17 +20,22 @@ type entry[K comparable, V any] struct {
 	next, prev *entry[K, V]
 	key        K
 	v          V
+	size       int // about how many bytes v holds
+	gen        uint32
 }
 
 // lru is a generic least-recently-used cache.
 type lru[K comparable, V any] struct {
 	m          map[K]*entry[K, V]
 	head, tail *entry[K, V]
+	bytes      int    // the sum of the sizes
+	gen        uint32 // counts calls of trim
 }
 
 // Get fetches the value associated with the given key, if any.
 func (l *lru[K, V]) Get(k K) (V, bool) {
 	if lt, ok := l.m[k]; ok {
+		lt.gen = l.gen
 		l.remove(lt)
 		l.insert(lt)
 		return lt.v, true
@@ -39,8 +45,8 @@ func (l *lru[K, V]) Get(k K) (V, bool) {
 }
 
 // Put inserts the given value with the given key, evicting old
-// cache entries if necessary.
-func (l *lru[K, V]) Put(k K, v V) {
+// cache entries if necessary. size is about how many bytes v holds.
+func (l *lru[K, V]) Put(k K, v V, size int) {
 	if l.m == nil {
 		l.m = make(map[K]*entry[K, V])
 		l.head = new(entry[K, V])
@@ -48,14 +54,35 @@ func (l *lru[K, V]) Put(k K, v V) {
 		l.head.prev = l.tail
 		l.tail.next = l.head
 	}
-	val := &entry[K, V]{key: k, v: v}
+	if old, ok := l.m[k]; ok {
+		l.evict(old)
+	}
+	val := &entry[K, V]{key: k, v: v, size: size, gen: l.gen}
 	l.m[k] = val
+	l.bytes += size
 	l.insert(val)
 	if len(l.m) > maxSize {
-		oldest := l.tail.next
-		l.remove(oldest)
-		delete(l.m, oldest.key)
+		l.evict(l.tail.next)
 	}
+}
+
+func (l *lru[K, V]) evict(e *entry[K, V]) {
+	l.remove(e)
+	delete(l.m, e.key)
+	l.bytes -= e.size
+}
+
+// trim evicts the oldest entries until the rest holds no more than budget
+// bytes. What was used since the last trim stays in any case.
+func (l *lru[K, V]) trim(budget int) {
+	for l.bytes > budget {
+		oldest := l.tail.next
+		if oldest == l.head || oldest.gen == l.gen {
+			break
+		}
+		l.evict(oldest)
+	}
+	l.gen++
 }
 
 // remove cuts e out of the lru linked list.
@@ -123,7 +150,8 @@ func (c *glyphLRU[V]) Get(key uint64, gs []Glyph) (V, bool) {
 	return v, false
 }
 
-func (c *glyphLRU[V]) Put(key uint64, glyphs []Glyph, v V) {
+// Put stores v, which holds about size bytes.
+func (c *glyphLRU[V]) Put(key uint64, glyphs []Glyph, v V, size int) {
 	gids := make([]glyphInfo, len(glyphs))
 	firstX := fixed.I(0)
 	for i, glyph := range glyphs {
@@ -137,7 +165,7 @@ func (c *glyphLRU[V]) Put(key uint64, glyphs []Glyph, v V) {
 		glyphs: gids,
 		v:      v,
 	}
-	c.cache.Put(key, val)
+	c.cache.Put(key, val, size+len(gids)*int(unsafe.Sizeof(glyphInfo{})))
 }
 
 type pathCache = glyphLRU[clip.PathSpec]

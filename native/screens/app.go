@@ -630,6 +630,9 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	a.Env.Th = th
 	env := &a.Env
+	if env.Fallback != nil {
+		defer env.Fallback.EndFrame()
+	}
 
 	a.drain()
 	if !a.statusUntil.IsZero() {
