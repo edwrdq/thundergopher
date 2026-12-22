@@ -72,6 +72,12 @@ func (a *App) MemScroll(frac float32) {
 	a.reader.list.Position = layout.Position{BeforeEnd: true, First: min(n-1, int(frac*float32(n)))}
 }
 
+// MemScrollBy scrolls the open message by px pixels.
+func (a *App) MemScrollBy(px int) { a.reader.list.Position.Offset += px }
+
+// MemScrollList scrolls the message list by px pixels.
+func (a *App) MemScrollList(px int) { a.list.MemScrollBy(px) }
+
 // MemBack leaves the open message.
 func (a *App) MemBack() { a.closeMessage() }
 
@@ -150,8 +156,8 @@ func (b memUniBackend) Inbox(email string) ([]mail.Summary, error) {
 	return out, err
 }
 
-func (b memUniBackend) Open(email string, uid uint32) (*mail.Message, error) {
-	in, err := b.Backend.Open(email, uid)
+func (b memUniBackend) OpenIn(email, folder string, uid uint32) (*mail.Message, error) {
+	in, err := b.Backend.OpenIn(email, folder, uid)
 	if err != nil || in == nil {
 		return in, err
 	}
@@ -192,7 +198,7 @@ func (s memSynthBackend) Inbox(string) ([]mail.Summary, error) {
 	return out, nil
 }
 
-func (s memSynthBackend) Open(_ string, uid uint32) (*mail.Message, error) {
+func (s memSynthBackend) OpenIn(_, _ string, uid uint32) (*mail.Message, error) {
 	return memSynth(uid, s.kb), nil
 }
 
