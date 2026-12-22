@@ -15,8 +15,9 @@ New files:
 | `app/soft.go` | Hands a frame to the window driver. |
 | `app/soft_wayland.go`, `app/soft_wayland.c` | Shows frames with `wl_shm`. |
 | `app/soft_x11.go` | Shows frames with `XPutImage`. |
+| `app/wakeup_test.go` | Tests `Window.Invalidate` with a driver that has no window system. |
 
-Changed files, all additions but the last:
+Changed files, all additions but the last two:
 
 | File | Change |
 | --- | --- |
@@ -26,13 +27,15 @@ Changed files, all additions but the last:
 | `app/os_x11.go` | A `soft` field on `x11Window`, its release in `destroy`. |
 | `gpu/headless/headless.go` | `NewSoftWindow`, a headless window drawn by the CPU. |
 | `gpu/internal/rendertest/util_test.go` | The `-soft` flag runs the reference image tests on the CPU. |
+| `app/window.go` | **Bug fix, for both renderers.** `nextEvent` lets `Invalidate` through again after every event, not only when the loop is about to wait. Before, a call from another goroutine during the frame that an earlier call had caused was dropped, and what it announced stayed off screen until the next input. Test: `app/wakeup_test.go`. |
 | `app/os_windows.go`, `app/internal/windows/windows.go` | The wrapper `SendMessage` (Win32 window messages) is called `MessageSync`. The guard test in `core/sendguard_test.go` reads every Go file in the repository and takes a call named `Send...` for one that sends mail. |
 
-Without the option nothing behaves differently.
+Without the option only the fix of `Invalidate` behaves differently.
 
 Tests, from the repository root:
 
 ```
+go test -tags novulkan gioui.org/app
 go test -tags novulkan gioui.org/gpu
 go test -tags novulkan gioui.org/gpu/internal/rendertest
 go test -tags novulkan gioui.org/gpu/internal/rendertest -soft

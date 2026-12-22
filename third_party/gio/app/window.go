@@ -582,6 +582,11 @@ func (w *Window) nextEvent() (event.Event, bool) {
 	defer func() {
 		// Every event counts as a wakeup.
 		s.wakeup = false
+		// The client may already have looked at its state when the next
+		// Invalidate comes, so from here on a call needs an event of its own.
+		w.invMu.Lock()
+		w.mayInvalidate = w.driver != nil
+		w.invMu.Unlock()
 	}()
 	switch {
 	case s.framePending:
@@ -613,9 +618,6 @@ func (w *Window) nextEvent() (event.Event, bool) {
 	case s.wakeup:
 		return wakeupEvent{}, true
 	}
-	w.invMu.Lock()
-	defer w.invMu.Unlock()
-	w.mayInvalidate = w.driver != nil
 	return nil, false
 }
 
