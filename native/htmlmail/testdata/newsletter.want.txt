@@ -1,0 +1,71 @@
+page 640 x 765 zoom 1.00
+rect 8,8 624x749 #eef1f6ff
+rect 8,8 624x749 #eef1f6ff
+rect 39,24 562x717 #ffffffff radius [8 8 8 8]
+rect 39,24 562x717 #d5dbe6ff radius [8 8 8 8] ring 1
+rect 40,25 560x85 #24476fff radius [8 8 0 0]
+rect 40,110 560x90 #0000000a
+rect 40,110 560x90 #c8c8c8ff ring 1
+rect 64,255 110x110 #00000000 radius [8 8 8 8] image 1
+rect 89,431 5x5 #333333ff radius [255 255 255 255]
+rect 89,453 5x5 #333333ff radius [255 255 255 255]
+rect 89,475 5x5 #333333ff radius [255 255 255 255]
+rect 227,502 186x45 #2f7d4fff radius [6 6 6 6]
+rect 64,567 512x36 #f3f5f9ff
+rect 64,567 202x36 #d5dbe6ff ring 1
+rect 266,567 177x1 #d5dbe6ff
+rect 442,567 1x36 #d5dbe6ff
+rect 266,603 177x1 #d5dbe6ff
+rect 443,567 133x1 #d5dbe6ff
+rect 575,567 1x36 #d5dbe6ff
+rect 443,603 133x1 #d5dbe6ff
+rect 265,604 1x35 #d5dbe6ff
+rect 64,638 202x1 #d5dbe6ff
+rect 64,604 1x35 #d5dbe6ff
+rect 442,604 1x35 #d5dbe6ff
+rect 266,638 177x1 #d5dbe6ff
+rect 575,604 1x70 #d5dbe6ff
+rect 443,673 133x1 #d5dbe6ff
+rect 265,639 1x35 #d5dbe6ff
+rect 64,673 202x1 #d5dbe6ff
+rect 64,639 1x35 #d5dbe6ff
+rect 442,639 1x35 #d5dbe6ff
+rect 266,673 177x1 #d5dbe6ff
+rect 40,694 560x46 #f3f5f9ff radius [0 0 8 8]
+text 64,65 w277 22px #ffffff bold "The Analytical Weekly"
+text 64,88 w289 13px #b9cbe2 "Issue 42 · engines, cables and proofs"
+text 44,127 w351 13px #6e6e6e "Banner: the difference engine in the workshop"
+text 64,240 w372 20px #24476f bold "Why a nanosecond is a foot long"
+text 184,271 w162 15px #333333 "Light covers about"
+text 355,271 w162 15px #333333 bold "thirty centimetres"
+text 526,271 w18 15px #333333 "in"
+text 184,293 w387 15px #333333 "one nanosecond. Cut the wire to that length"
+text 184,315 w99 15px #333333 "and you can"
+text 292,315 w36 15px #333333 italic "hold"
+text 337,315 w207 15px #333333 "the delay in your hand."
+text 184,337 w126 15px #0000ee under "Read the story"
+text 310,337 w9 15px #333333 "."
+text 64,401 w171 15px #333333 "Also in this issue:"
+text 104,438 w207 15px #333333 "Structured programming,"
+text 320,438 w90 15px #333333 strike "a rebuttal"
+text 419,438 w135 15px #333333 under "an appreciation"
+text 104,460 w216 15px #333333 "Substitution, by example"
+text 104,482 w207 15px #333333 "How to read a core dump"
+text 253,530 w134 16px #ffffff bold "Open the issue"
+text 73,590 w59 14px #000000 bold "Machine"
+text 392,590 w42 14px #000000 bold "Cycle"
+text 533,590 w34 14px #000000 bold "Year"
+text 73,625 w42 14px #000000 "EDSAC"
+text 384,625 w50 14px #000000 "1.5 ms"
+text 533,643 w34 14px #000000 "1949"
+text 73,661 w42 14px #000000 "BINAC"
+text 384,661 w50 14px #000000 "0.8 ms"
+text 90,721 w274 12px #6b7587 "You get this because you asked for it."
+text 370,721 w79 12px #6b7587 under "Unsubscribe"
+text 457,721 w7 12px #6b7587 "·"
+text 471,721 w79 12px #6b7587 under "Write to us"
+link 184,322 126x20 https://example.org/nanosecond
+link 227,502 186x45 https://example.org/issue/42
+link 253,514 134x21 https://example.org/issue/42
+link 370,709 79x16 https://example.org/unsubscribe
+link 471,709 79x16 mailto:editor@example.org

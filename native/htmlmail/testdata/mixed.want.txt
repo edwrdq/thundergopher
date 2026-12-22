@@ -1,0 +1,86 @@
+page 640 x 909 zoom 1.00
+rect 527,133 54x20 #ffef9eff
+rect 8,157 594x20 #ffef9eff
+rect 8,180 36x20 #ffef9eff
+rect 107,174 123x32 #24476fff radius [4 4 4 4]
+rect 73,270 5x5 #000000ff radius [255 255 255 255] ring 1
+rect 73,293 5x5 #000000ff radius [255 255 255 255] ring 1
+rect 8,343 4x45 #ccccccff
+rect 8,396 624x1 #9a9a9aff
+rect 631,396 1x2 #eeeeeeff
+rect 8,397 624x1 #eeeeeeff
+rect 8,396 1x2 #9a9a9aff
+rect 8,406 624x156 #9a9a9aff ring 1
+rect 9,407 476x36 #9a9a9aff ring 1
+rect 485,407 146x36 #9a9a9aff ring 1
+rect 9,443 138x118 #eef3fbff
+rect 9,443 138x118 #9a9a9aff ring 1
+rect 147,443 338x82 #9a9a9aff ring 1
+rect 485,443 146x82 #9a9a9aff ring 1
+rect 147,525 484x36 #9a9a9aff ring 1
+rect 79,574 144x38 #ffddddff
+rect 224,574 241x38 #ddffddff
+rect 465,574 96x38 #ddddffff
+rect 230,618 181x44 #2f7d4fff radius [4 4 4 4]
+rect 157,667 326x48 #888888ff radius [10 10 10 10] ring 3
+rect 80,731 120x60 #0000000a
+rect 80,731 120x60 #c8c8c8ff ring 1
+rect 281,774 109x25 #0000000a
+rect 281,774 109x25 #c8c8c8ff ring 1
+rect 435,751 40x40 #00000000 image 1
+text 8,53 w198 30px #000000 bold "Heading one"
+text 241,104 w158 17.55px #000000 bold "Centred heading"
+text 8,148 w36 15px #000000 "Some"
+text 53,148 w36 15px #000000 bold "bold"
+text 89,148 w9 15px #000000 ","
+text 107,148 w54 15px #000000 italic "italic"
+text 161,148 w9 15px #000000 ","
+text 179,148 w45 15px #000000 under "under"
+text 224,148 w9 15px #000000 ","
+text 242,148 w54 15px #000000 strike "strike"
+text 296,148 w27 15px #000000 ", x"
+text 323,143 w7 12.499999px #000000 "2"
+text 340,148 w45 15px #000000 "and H"
+text 384,151 w7 12.499999px #000000 "2"
+text 392,148 w126 15px #000000 "O with code. A"
+text 527,148 w54 15px #000000 "marked"
+text 8,172 w594 15px #000000 "passage that is long enough to wrap over more than one line of the"
+text 8,195 w36 15px #000000 "page"
+text 53,195 w45 15px #000000 "and a"
+text 119,195 w99 15px #ffffff "padded link"
+text 239,195 w72 15px #000000 "in text."
+text 24,232 w18 15px #000000 "1."
+text 48,232 w27 15px #000000 "One"
+text 24,255 w18 15px #000000 "2."
+text 48,255 w27 15px #000000 "Two"
+text 88,277 w72 15px #000000 "Nested a"
+text 88,300 w72 15px #000000 "Nested b"
+text 24,322 w18 15px #000000 "3."
+text 48,322 w45 15px #000000 "Three"
+text 24,360 w585 15px #000000 "Quoted text in a block with only a left border. It wraps too when"
+text 24,382 w243 15px #000000 "it is long enough for that."
+text 211,430 w72 15px #000000 bold "Span two"
+text 553,430 w9 15px #000000 bold "C"
+text 16,548 w36 15px #000000 "tall"
+text 154,467 w54 15px #000000 "middle"
+text 154,489 w81 15px #000000 "two lines"
+text 154,512 w45 15px #000000 "three"
+text 492,467 w27 15px #000000 "top"
+text 462,548 w162 15px #000000 "right, two columns"
+text 87,599 w27 15px #000000 "30%"
+text 232,599 w225 15px #000000 "auto with more text in it"
+text 473,599 w36 15px #000000 "80px"
+text 252,645 w135 15px #ffffff "Bordered button"
+text 190,697 w261 15px #000000 "Centred box, at most 300 wide"
+text 84,748 w55 13px #6e6e6e "blocked"
+text 84,765 w55 13px #6e6e6e "picture"
+text 8,791 w63 15px #000000 "Images:"
+text 209,791 w63 15px #000000 "inline,"
+text 285,791 w101 13px #6e6e6e "no size given"
+text 399,791 w27 15px #000000 "and"
+text 8,828 w126 15px #000000 "pre  formatted"
+text 8,851 w63 15px #000000 "   text"
+text 461,888 w171 15px #000000 rtl "right to left block"
+link 107,174 123x32 https://example.test/p
+link 119,180 99x20 https://example.test/p
+link 252,630 135x20 https://example.test/b

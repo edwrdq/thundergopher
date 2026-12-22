@@ -1,0 +1,19 @@
+page 640 x 383 zoom 1.00
+rect 8,8 624x367 #0f172aff
+rect 15,8 610x367 #ffffffff radius [12 12 12 12]
+rect 15,8 610x367 #e2e8f0ff radius [12 12 12 12] ring 1
+rect 40,33 560x100 #6366f1ff radius [8 8 8 8]
+rect 40,207 133x49 #16a34aff radius [6 6 6 6]
+rect 40,280 280x45 #f1f5f9ff
+rect 320,280 280x45 #e2e8f0ff
+rect 40,325 120x25 #0000000a
+rect 40,325 120x25 #c8c8c8ff ring 1
+rect 170,326 16x16 #00000000 image 1
+text 228,93 w185 28px #ffffff bold "Spring sale"
+text 40,176 w518 16px #334155 "Everything in the synthetic shop is reduced this week."
+text 68,237 w77 16px #ffffff bold "Shop now"
+text 52,308 w77 16px #000000 "Card one"
+text 332,308 w77 16px #000000 italic "Card two"
+text 44,342 w70 13px #6e6e6e "Shop logo"
+link 40,207 133x49 https://example.test/shop
+link 68,221 77x21 https://example.test/shop
