@@ -40,11 +40,15 @@ linux (the one i care abt):
 
 grabs the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to `~/.local`. no go or compiler needed. if theres no release for your machine, it wont run here (missing libs) or the checksum is off, it builds from source instead (a minute or two, needs go, gcc and the headers below, and on arch it offers to pacman them for you). built on arch so older distros might not run the prebuilt one, the script checks and falls back
 
-macos (experimental, untested, nobody has run it on a mac, if u are the first to do so pls add a pr saying you did):
+macos (experimental, i dont have a mac so i cant test it, if something is off pls open an issue):
 
     curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash
 
 same line. it uses a prebuilt mac binary if one is on the release, otherwise it builds from source and needs go, git and the xcode command line tools (`xcode-select --install`)
+
+the app goes in `~/Applications/thundergopher.app`, so spotlight (cmd + space) and launchpad find it, and `~/.local/bin/thundergopher` links to it. installed it before and spotlight cant find it? run the same line again, your accounts and settings stay
+
+if you download the mac archive from the releases page in a browser instead, drag `thundergopher.app` to Applications. its not notarized by apple, so macos blocks the first open until you allow it in System Settings > Privacy & Security
 
 windows (experimental, untested, nobody has run it on windows, same policy as macos if you test pls add an issue or pr <333), in powershell:
 
@@ -69,6 +73,12 @@ build the app:
 
 ```sh
 go build -tags novulkan -trimpath -o thundergopher ./cmd/thundergopher
+```
+
+on a mac, wrap it in an app so spotlight and launchpad can find it:
+
+```sh
+./install.sh app thundergopher ~/Applications/thundergopher.app
 ```
 
 build the MCP server (optional, see [MCP](#mcp-optional-off-by-default)):

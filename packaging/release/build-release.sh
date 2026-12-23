@@ -45,11 +45,14 @@ linux)
 darwin)
 	[[ "$(uname -s)" == "Darwin" ]] || { echo "the macOS build needs cgo: run this on a Mac" >&2; exit 1; }
 	arch="$(uname -m)"
-	CGO_ENABLED=1 go build -trimpath -o "$stage/bin/thundergopher" ./cmd/thundergopher
+	CGO_ENABLED=1 go build -trimpath -o "$stage/thundergopher" ./cmd/thundergopher
+	# Spotlight and Launchpad only list .app bundles. bin/thundergopher links into it.
+	./install.sh app "$stage/thundergopher" "$stage/thundergopher.app" "$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+	ln -s ../thundergopher.app/Contents/MacOS/thundergopher "$stage/bin/thundergopher"
 	go build -trimpath -o "$stage/bin/thundergopher-mcp" ./cmd/thundergopher-mcp
 	cp LICENSE THIRD_PARTY_LICENSES "$stage/"
 	name="thundergopher-darwin-$arch.tar.gz"
-	tar -C "$stage" -czf "$out/$name" bin LICENSE THIRD_PARTY_LICENSES
+	tar -C "$stage" -czf "$out/$name" bin thundergopher.app LICENSE THIRD_PARTY_LICENSES
 	sum "$name"
 	;;
 windows)

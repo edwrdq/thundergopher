@@ -1,0 +1,65 @@
+# Checks on a real macOS machine that install.sh and the release archive give an
+# app that Spotlight and Launchpad can list, that it opens, and that uninstall
+# removes it.
+name: ci-macos-install
+
+on:
+  push:
+    branches: [main]
+    paths: ['install.sh', 'packaging/release/**', '.github/workflows/ci-macos-install.yml']
+  pull_request:
+    paths: ['install.sh', 'packaging/release/**', '.github/workflows/ci-macos-install.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel] # Apple silicon, Intel
+    runs-on: ${{ matrix.runner }}
+    env:
+      APP: /Users/runner/Applications/thundergopher.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # /bin/bash is the old 3.2 that "curl ... | bash" gets on a Mac.
+      - name: published release, piped like the README says
+        run: |
+          /bin/bash < install.sh
+          .github/check-macos-app.sh "$APP"
+
+      - name: archive from this commit, installed over the previous one
+        run: |
+          packaging/release/build-release.sh darwin release-out
+          THUNDERGOPHER_RELEASE_URL="file://$PWD/release-out" /bin/bash < install.sh | tee out.txt
+          ! grep -q "building from source" out.txt
+          .github/check-macos-app.sh "$APP"
+
+      - name: uninstall
+        run: |
+          /bin/bash < install.sh -s -- uninstall
+          test ! -e "$APP"
+          test ! -L ~/.local/bin/thundergopher
+
+      - name: from a checkout
+        run: |
+          /bin/bash ./install.sh
+          .github/check-macos-app.sh "$APP"
+
+      - name: Spotlight finds it
+        run: |
+          mdutil -s / || true
+          for i in $(seq 1 30); do
+            found="$(mdfind "kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == 'thundergopher*'c" || true)"
+            [ -z "$found" ] || break
+            sleep 2
+          done
+          echo "found: $found"
+          grep -qx "$APP" <<<"$found"

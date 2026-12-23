@@ -2,6 +2,12 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- macOS: Spotlight and Launchpad could not find the app, because only a bare program was installed. `install.sh` now installs `~/Applications/thundergopher.app` (`/Applications` as root), and the macOS release archives contain `thundergopher.app`. Running the installer again fixes an existing install.
+
 ## [0.1.2] - 2026-12-21
 
 ### Changed

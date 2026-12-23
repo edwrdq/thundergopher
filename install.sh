@@ -9,6 +9,7 @@
 #
 #   ./install.sh uninstall            remove what a previous run installed
 #   curl -fsSL <url> | bash -s -- uninstall
+#   ./install.sh app BINARY OUT.app [VERSION]   macOS: only wrap a built binary in an app
 #
 # Environment:
 #   PREFIX=/usr/local   install system-wide (run as root); default ~/.local
@@ -17,13 +18,16 @@
 #
 # It installs bin/thundergopher, bin/thundergopher-mcp, a desktop entry and the
 # licence files. It never touches your config or keyring.
+# On macOS there is no desktop entry. Spotlight and Launchpad only list .app
+# bundles, so the program goes in ~/Applications/thundergopher.app
+# (/Applications when run as root) and bin/thundergopher is a link into it.
 #
 # Piped from curl it first tries the prebuilt tarball for your machine
 # (linux x86_64, macOS arm64 or x86_64) from the latest GitHub release (no Go or
 # compiler needed) and checks its sha256. If there is none, or it will not run
 # here, it builds from source (a minute or two).
-# macOS: nobody has run this there yet. Building needs Go and the Xcode command
-# line tools (xcode-select --install). The app opens links and HTML with
+# macOS: the maintainer has no Mac, so only CI checks this there. Building needs
+# Go and the Xcode command line tools (xcode-select --install). The app opens links and HTML with
 # xdg-open on Linux and `open` on macOS (v0.1.2 or newer); the macOS path has
 # compiled in CI but nobody has tried it on a Mac.
 # Run from a checkout it always builds that checkout.
@@ -48,6 +52,57 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # inst MODE SRC DST: like install -Dm (macOS install has no -D).
 inst() { mkdir -p "$(dirname "$3")" && install -m "$1" "$2" "$3"; }
+
+# make_app BINARY OUT.app [VERSION]: wrap the program in a macOS app bundle.
+make_app() {
+	local binary="$1" out="$2" version="${3:-}"
+	version="${version#v}"
+	[[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || version="0"
+	rm -rf "$out"
+	inst 755 "$binary" "$out/Contents/MacOS/thundergopher"
+	cat >"$out/Contents/Info.plist" <<-EOF
+	<?xml version="1.0" encoding="UTF-8"?>
+	<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+	<plist version="1.0">
+	<dict>
+		<key>CFBundlePackageType</key><string>APPL</string>
+		<key>CFBundleName</key><string>thundergopher</string>
+		<key>CFBundleExecutable</key><string>thundergopher</string>
+		<key>CFBundleIdentifier</key><string>io.github.edwrdq.thundergopher</string>
+		<key>CFBundleShortVersionString</key><string>$version</string>
+		<key>CFBundleVersion</key><string>$version</string>
+		<key>LSMinimumSystemVersion</key><string>12.0</string>
+		<key>NSHighResolutionCapable</key><true/>
+	</dict>
+	</plist>
+	EOF
+	# Ad-hoc signature (no Apple account): it covers the bundle, not just the binary.
+	codesign --force --sign - "$out" 2>/dev/null || say "Note: could not sign $out; macOS may refuse to open it."
+}
+
+# install_program BINARY [APP] [VERSION]: put the program in place. On macOS that
+# is an app bundle (APP if the release has one, else made here) plus a link in bin.
+install_program() {
+	local binary="$1" app="${2:-}" version="${3:-}"
+	if [[ "$OS" != "Darwin" ]]; then
+		inst 755 "$binary" "$bin/thundergopher"
+		return
+	fi
+	local out="$DESTDIR$macapp"
+	mkdir -p "$(dirname "$out")" "$bin"
+	if [[ -n "$app" && -d "$app" ]]; then
+		rm -rf "$out"
+		cp -R "$app" "$out"
+	else
+		make_app "$binary" "$out" "$version"
+	fi
+	ln -sfn "$macapp/Contents/MacOS/thundergopher" "$bin/thundergopher"
+	# Spotlight finds new apps by itself; this only makes it quicker.
+	if [[ -z "$DESTDIR" ]]; then
+		/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$out" >/dev/null 2>&1 || true
+		mdimport "$out" >/dev/null 2>&1 || true
+	fi
+}
 
 # sha_check FILE.sha256: verify, inside the file's own directory.
 sha_check() {
@@ -149,7 +204,7 @@ try_release() {
 		return 1
 	fi
 	chmod +x "$dir/rel/bin/thundergopher" "$dir/rel/bin/thundergopher-mcp"
-	inst 755 "$dir/rel/bin/thundergopher" "$bin/thundergopher"
+	install_program "$dir/rel/bin/thundergopher" "$dir/rel/thundergopher.app"
 	inst 755 "$dir/rel/bin/thundergopher-mcp" "$bin/thundergopher-mcp"
 	[[ "$OS" != "Linux" ]] || inst 644 "$dir/rel/thundergopher.desktop" "$apps/thundergopher.desktop"
 	inst 644 "$dir/rel/LICENSE" "$lic/LICENSE"
@@ -162,6 +217,7 @@ report() {
 	local prefix="$1" bin="$2"
 	say
 	say "Installed to $DESTDIR$prefix:"
+	[[ "$OS" != "Darwin" ]] || say "  $DESTDIR$macapp   (open it from Spotlight or Launchpad)"
 	say "  $bin/thundergopher"
 	say "  $bin/thundergopher-mcp   (optional MCP server, off until you enable it)"
 	case ":$PATH:" in
@@ -177,15 +233,28 @@ main() {
 	local bin="$DESTDIR$PREFIX/bin"
 	local apps="$DESTDIR$PREFIX/share/applications"
 	local lic="$DESTDIR$PREFIX/share/licenses/thundergopher"
+	local macapp="$HOME/Applications/thundergopher.app"
+	[[ "$EUID" -ne 0 ]] || macapp="/Applications/thundergopher.app"
+
+	if [[ "${1:-}" == "app" ]]; then
+		[[ "$OS" == "Darwin" ]] || die "app bundles are made on macOS."
+		[[ $# -ge 3 && -f "$2" && "$3" == *.app ]] || die "usage: install.sh app BINARY OUT.app [VERSION]"
+		make_app "$2" "$3" "${4:-}"
+		return 0
+	fi
 
 	if [[ "${1:-}" == "uninstall" ]]; then
 		rm -fv "$bin/thundergopher" "$bin/thundergopher-mcp" "$apps/thundergopher.desktop"
 		rm -rfv "$lic"
+		if [[ "$OS" == "Darwin" && -d "$DESTDIR$macapp" ]]; then
+			rm -rf "$DESTDIR$macapp"
+			say "$DESTDIR$macapp"
+		fi
 		say "Removed. Your config (~/.config/thundergopher) and keyring entries are untouched."
 		return 0
 	fi
 	if [[ $# -gt 0 ]]; then
-		say "usage: install.sh [uninstall]" >&2
+		say "usage: install.sh [uninstall | app BINARY OUT.app [VERSION]]" >&2
 		return 2
 	fi
 	[[ "$OS" == "Linux" || "$OS" == "Darwin" ]] || die "Linux and macOS only here; on Windows use install.ps1."
@@ -234,7 +303,7 @@ main() {
 	  go build -tags novulkan -trimpath -o "$tmp/thundergopher" ./cmd/thundergopher
 	  go build -trimpath -o "$tmp/thundergopher-mcp" ./cmd/thundergopher-mcp )
 
-	inst 755 "$tmp/thundergopher" "$bin/thundergopher"
+	install_program "$tmp/thundergopher" "" "$(git -C "$src" describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
 	inst 755 "$tmp/thundergopher-mcp" "$bin/thundergopher-mcp"
 	[[ "$OS" != "Linux" ]] || inst 644 "$src/packaging/aur/thundergopher.desktop" "$apps/thundergopher.desktop"
 	inst 644 "$src/LICENSE" "$lic/LICENSE"
