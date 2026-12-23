@@ -19,6 +19,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Fixed
 
+- A reply or a stored draft no longer takes the place of a message being written that is not on screen.
+- Two settings changed right after each other no longer undo one another.
 - A result that arrived while the window was being drawn, such as a message that finished loading, could stay invisible until the next key or mouse event. This was a bug in Gio, fixed in the copy.
 
 ## [0.1.2] - 2026-12-21

@@ -559,12 +559,18 @@ func (a *App) loadSettings() {
 // fields this caller does not know survive. failed runs on the frame
 // goroutine when saving did not work.
 //
-// One change is made at a time: two that load the same settings would undo each
+// The changes are made one at a time and in order: two that load the same settings would undo each
 // other, and switch on again what the person just switched off.
 func (a *App) updateSettings(change func(*core.Settings), failed func()) {
 	a.settingsGen++
 	gen := a.settingsGen
+	before, done := a.settingsDone, make(chan struct{})
+	a.settingsDone = done
 	go func() {
+		defer close(done)
+		if before != nil {
+			<-before
+		}
 		a.settingsMu.Lock()
 		defer a.settingsMu.Unlock()
 		st, err := a.be.LoadSettings()

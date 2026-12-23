@@ -157,7 +157,8 @@ type App struct {
 	settingsLoaded bool
 	settingsMu     sync.Mutex // held while the file is changed
 	settingsGen    int
-	pictures       OpenPictures // of the HTML view; nil: none are fetched
+	settingsDone   chan struct{} // closed when the newest change was made
+	pictures       OpenPictures  // of the HTML view; nil: none are fetched
 
 	// Keys and focus (keys.go, help.go).
 	km   matcher

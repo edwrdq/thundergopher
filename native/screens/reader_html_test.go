@@ -262,7 +262,7 @@ func TestHTMLViewHostile(t *testing.T) {
 // The renderer cannot reach the network, a file or another program: it imports
 // nothing that could.
 func TestHTMLMailImports(t *testing.T) {
-	ok := wordSet("bytes cmp encoding/base64 errors image image/color image/draw image/gif image/jpeg image/png " +
+	ok := wordSet("bufio bytes cmp encoding/base64 encoding/binary errors image image/color image/draw image/gif image/jpeg image/png " +
 		"io maps math slices strconv strings sync unicode unicode/utf8 " +
 		"golang.org/x/image/colornames golang.org/x/image/draw golang.org/x/image/math/fixed golang.org/x/image/webp golang.org/x/net/html golang.org/x/net/html/atom " +
 		"gioui.org/f32 gioui.org/font gioui.org/io/system gioui.org/op gioui.org/op/clip gioui.org/op/paint gioui.org/text")

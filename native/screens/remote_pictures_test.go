@@ -602,7 +602,7 @@ func TestRemotePicturesSwitchedOff(t *testing.T) {
 // pictures on again.
 func TestSettingsChangesDoNotCross(t *testing.T) {
 	h, _ := newRecHarness(t)
-	for i := range 40 {
+	for i := range 100 {
 		on := i%2 == 0
 		h.a.updateSettings(func(st *core.Settings) { time.Sleep(time.Millisecond); st.MarkReadOnOpen = on }, nil)
 		h.a.updateSettings(func(st *core.Settings) { st.RemotePictures = on }, nil)
