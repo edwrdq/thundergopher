@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - `H` shows the open message's HTML inside the app, without a browser engine and without any network request. Plain text stays the default and `b` still opens the browser. Limits are in `docs/html-view.md`.
