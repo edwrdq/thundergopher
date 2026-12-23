@@ -95,7 +95,7 @@ var Keymap = []Bind{
 	{Keys: "c", Action: ActCompose, Desc: "compose a new message"},
 	{Keys: "r", Action: ActReply, Desc: "reply to the open email (only fills compose; nothing is sent)"},
 	{Keys: "b", Action: ActOpenHTML, Desc: "open this email's HTML in the browser", Native: true},
-	{Keys: "H", Action: ActViewHTML, Desc: "switch the open email between plain text and HTML (nothing is loaded from the network)", Native: true},
+	{Keys: "H", Action: ActViewHTML, Desc: "switch the open email between plain text and HTML (pictures from the internet only if you turned them on)", Native: true},
 	{Keys: "a", Action: ActAddAccount, Desc: "add an account (opens the setup wizard)", Native: true},
 	{Keys: "x", Action: ActSetupToggle, Desc: "setup wizard: turn the highlighted option on or off", Native: true},
 	{Keys: "C-r", Action: ActSetupRetry, Desc: "setup wizard: test the connection again, or retry saving", Native: true},

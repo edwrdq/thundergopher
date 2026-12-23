@@ -1,6 +1,6 @@
 # Maintainer: Edward Quintero (edwrdq)
 pkgname=thundergopher
-pkgver=0.1.2
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Keyboard-driven desktop email client (native Gio UI) with a draft-only MCP server'
 arch=('x86_64' 'aarch64')

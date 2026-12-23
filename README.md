@@ -40,11 +40,15 @@ linux (the one i care abt):
 
 grabs the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to `~/.local`. no go or compiler needed. if theres no release for your machine, it wont run here (missing libs) or the checksum is off, it builds from source instead (a minute or two, needs go, gcc and the headers below, and on arch it offers to pacman them for you). built on arch so older distros might not run the prebuilt one, the script checks and falls back
 
-macos (experimental, untested, nobody has run it on a mac, if u are the first to do so pls add a pr saying you did):
+macos 12 or newer (experimental, i dont have a mac so only ci tests it, if something is off pls open an issue):
 
     curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash
 
 same line. it uses a prebuilt mac binary if one is on the release, otherwise it builds from source and needs go, git and the xcode command line tools (`xcode-select --install`)
+
+the app goes in `~/Applications/thundergopher.app`, so spotlight (cmd + space) and launchpad find it, and `~/.local/bin/thundergopher` links to it. installed it before and spotlight cant find it? run the same line again, your accounts and settings stay
+
+if you download the mac archive from the releases page in a browser instead, drag `thundergopher.app` to Applications. its not notarized by apple, so macos blocks the first open until you allow it in System Settings > Privacy & Security
 
 windows (experimental, untested, nobody has run it on windows, same policy as macos if you test pls add an issue or pr <333), in powershell:
 
@@ -69,6 +73,12 @@ build the app:
 
 ```sh
 go build -tags novulkan -trimpath -o thundergopher ./cmd/thundergopher
+```
+
+on a mac, wrap it in an app so spotlight and launchpad can find it:
+
+```sh
+./install.sh app thundergopher ~/Applications/thundergopher.app
 ```
 
 build the MCP server (optional, see [MCP](#mcp-optional-off-by-default)):
@@ -160,7 +170,7 @@ no key sends mail
 - mail only goes out when you press the confirm button in compose. no key, timer, autosave, MCP tool or flag sends
 - certificates are checked for every non-loopback host, and only loopback gets relaxed (Proton Bridge's self-signed cert). plaintext IMAP/SMTP is refused for anything non-loopback
 - passwords live only in the OS keyring, no plaintext fallback, so with no keyring, adding an account fails
-- no telemetry: the Go code imports no `net/http` package (you can check). it talks to your mail servers over IMAP/SMTP and, only when you press `b`, hands a local temp page to your browser . also, idk why id have telemetry .
+- no telemetry. it talks to your mail servers over IMAP/SMTP and, only when you press `b`, hands a local temp page to your browser. the one other thing that can reach the internet is loading pictures in the HTML view, which is off until you turn it on (`native/remoteimage` is the only native code that imports `net/http`, you can check). also, idk why id have telemetry .
 
 ## known limits
 
@@ -175,7 +185,7 @@ no key sends mail
 
 ## roadmap
 
-roughly in this order: in-app HTML rendering, attachments when composing, OAuth (Outlook / Microsoft 365), Windows and macOS support, packaging
+roughly in this order: attachments when composing, OAuth (Outlook / Microsoft 365), Windows and macOS support, packaging
 
 ## legacy Wails app
 

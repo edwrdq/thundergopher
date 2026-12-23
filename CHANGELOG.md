@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - `H` shows the open message's HTML inside the app, without a browser engine and without any network request. Plain text stays the default and `b` still opens the browser. Limits are in `docs/html-view.md`.
@@ -22,6 +24,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - A reply or a stored draft no longer takes the place of a message being written that is not on screen.
 - Two settings changed right after each other no longer undo one another.
 - A result that arrived while the window was being drawn, such as a message that finished loading, could stay invisible until the next key or mouse event. This was a bug in Gio, fixed in the copy.
+- macOS: Spotlight and Launchpad could not find the app, because only a bare program was installed. `install.sh` now installs `~/Applications/thundergopher.app` (`/Applications` as root), and the macOS release archives contain `thundergopher.app`. Running the installer again fixes an existing install.
+- macOS: release programs were marked as needing the macOS of the build machine (26 on Apple silicon, 15 on Intel), so an app made from them did not open on older versions. They are now built for macOS 12 and newer, and `install.sh` corrects the mark when it installs v0.1.2.
 
 ## [0.1.2] - 2026-12-21
 
