@@ -45,8 +45,11 @@ const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
       <summary>how this was measured</summary>
       <ul>
         <li>
-          One laptop: Intel graphics plus an NVIDIA GPU, Linux, KDE on Wayland, 19 December 2026, just before v0.1.0.
-          One Proton Bridge account. Medians of 2 to 3 runs.
+          One laptop for everything: Intel graphics plus an NVIDIA GPU, Linux.
+        </li>
+        <li>
+          The first two groups: KDE on Wayland, 19 December 2026, just before v0.1.0. One Proton Bridge account. Medians of
+          2 to 3 runs. Not measured again since.
         </li>
         <li>
           PSS counts a program's own memory plus its share of what it shares with others. For the Wails version it is the sum
@@ -60,7 +63,11 @@ const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
           About 26 MB of each native number is NVIDIA libraries that are loaded but do not draw. A laptop with only Intel or
           AMD graphics never loads them.
         </li>
-        <li>Not measured again since the latest features. No other email client was measured.</li>
+        <li>
+          The v0.2 group: 22 December 2026, demo mail, a second KWin without a screen, medians of three runs. It counts
+          memory only the app has, plus its window and graphics buffers.
+        </li>
+        <li>No other email client was measured.</li>
       </ul>
       <p>
         Sources:{' '}

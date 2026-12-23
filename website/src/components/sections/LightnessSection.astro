@@ -3,21 +3,34 @@
 import Section from '../shell/Section.astro';
 import BenchPanel from './BenchPanel.astro';
 import ComparePanel from './ComparePanel.astro';
+import Panel from '../shell/Panel.astro';
+
+const CPU_DOC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/cpu-renderer.md';
 ---
 
 <Section id="lightness" title="How light is it?" sub="Measured, with the caveats." band>
   <div class="split">
-    <div class="prose">
-      <p>
-        thundergopher is plain Go with the Gio UI toolkit. There is no Electron, no webview and no browser engine in it, so there is no second runtime to keep in memory.
-      </p>
-      <p>
-        The first version of this app was a web view (Wails). It took too much memory for a light mail client, so it was
-        rewritten. With the inbox open, the native app takes less than a third of what the old one did.
-      </p>
-      <p>
-        The numbers are a rough guide from one laptop. Memory goes up after you open mail, so that is shown too.
-      </p>
+    <div class="light-text">
+      <div class="prose">
+        <p>
+          thundergopher is plain Go with the Gio UI toolkit. There is no Electron, no webview and no browser engine in it, so there is no second runtime to keep in memory.
+        </p>
+        <p>
+          The first version of this app was a web view (Wails). It took too much memory for a light mail client, so it was
+          rewritten. With the inbox open, native v0.1 took less than a third of what the old one did.
+        </p>
+        <p>
+          The numbers are a rough guide from one laptop. Memory goes up after you open mail, so that is shown too.
+        </p>
+      </div>
+      <Panel label="optional: draw on the CPU" labelAs="h3" id="cpu-renderer" still>
+        <pre class="light-code" tabindex="0"><code>THUNDERGOPHER_RENDERER=cpu thundergopher</code></pre>
+        <p class="light-note">
+          Linux only and off by default. The app then draws its window on the CPU instead of the GPU. That needs less
+          memory, and more CPU time when you scroll a message at full screen. It is not checked on a real screen yet.{' '}
+          <a href={CPU_DOC} rel="noopener">Measurements and limits</a>
+        </p>
+      </Panel>
     </div>
     <BenchPanel />
   </div>
@@ -25,6 +38,24 @@ import ComparePanel from './ComparePanel.astro';
 </Section>
 
 <style>
+  .light-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space-4) + 0.5em);
+  }
+  .light-code {
+    margin: 0;
+    padding: var(--space-1) 0;
+    color: var(--text-1);
+    font-size: var(--fs-small);
+    white-space: pre-wrap;
+  }
+  .light-note {
+    margin-top: var(--space-2);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-prose);
+  }
   .light-compare {
     margin-top: var(--space-5);
   }
