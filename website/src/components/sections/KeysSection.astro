@@ -25,20 +25,32 @@ interface Bind {
 // string ("C-s" is bound twice: setup wizard first, compose second).
 const SPEC = [
   { id: 'move', glyph: 'j', ids: ['j', 'k', 'g g', 'G', 'C-d', 'C-u'] },
-  { id: 'read', glyph: 'Enter', ids: ['Enter', 'o', 'b', 'i', 'n', 'N', 'S'] },
+  { id: 'read', glyph: 'Enter', ids: ['Enter', 'o', 'H', 'b', 'i', 'n', 'N', 'S'] },
   { id: 'act', glyph: 'u', ids: ['u', 's', 'e', 'd', 'm', 'v', 't', 'A', 'y'] },
   { id: 'write', glyph: 'c', ids: ['c', 'r', 'R', 'F', 'E', 'C-s#2'] },
   { id: 'go', glyph: 'g', ids: ['g t', 'g T', 'g s', 'g n', 'g p', 'g i', '/', '?'] },
 ] as const;
 
-// The descriptions are the app's own. Where one promises more than this version
-// does, say so here instead of editing the generated file.
-const NOTES: Record<string, string> = {
+// The descriptions are the app's own. Where one is not true of this version, say
+// it right here instead of editing the generated file. An entry only applies
+// while keymap.go still has the old text (`was`); delete it after that.
+const FIXES: Record<string, { was: string; now: string }> = {
   // keys.go, ActLoadRemote: only prints a line in the status bar
-  i: 'for now it only tells you that remote content is never loaded',
+  i: {
+    was: 'load remote content in this email',
+    now: 'load remote content in this email (for now it loads nothing; pictures are a setting)',
+  },
+  // docs/html-view.md, "Pictures from the internet"
+  H: {
+    was: 'switch the open email between plain text and HTML (nothing is loaded from the network)',
+    now: 'switch the open email between plain text and HTML (nothing is loaded from the network unless you turn pictures on)',
+  },
+  // keys.go, scrollReader: scrolls the HTML view as well
+  'C-d': { was: 'scroll message down (plain text only)', now: 'scroll message down' },
+  'C-u': { was: 'scroll message up (plain text only)', now: 'scroll message up' },
 };
 
-const all = (keymap as Bind[]).map((b) => (NOTES[b.id] ? { ...b, desc: `${b.desc} (${NOTES[b.id]})` } : b));
+const all = (keymap as Bind[]).map((b) => (FIXES[b.id]?.was === b.desc ? { ...b, desc: FIXES[b.id].now } : b));
 const byId = new Map(all.map((b) => [b.id, b]));
 const used = new Set<string>();
 
