@@ -8,7 +8,7 @@
  */
 import Section from '../shell/Section.astro';
 import KeyTabs from './KeyTabs.astro';
-import KeyStrip from './KeyStrip.astro';
+import KeyBoard from './KeyBoard.astro';
 import ValueCards from './ValueCards.astro';
 import keymap from '../../data/keymap.generated.json';
 
@@ -66,14 +66,13 @@ if (rest.length) groups.push({ id: 'other', glyph: '~', binds: rest });
 
 <Section id="keys" title="Driven from the keyboard." sub="No key sends mail.">
   <div class="stack keys-body">
-    <KeyTabs groups={groups} />
-    <KeyStrip groups={groups} />
+    <KeyTabs groups={groups}><KeyBoard groups={groups} /></KeyTabs>
     <ValueCards />
   </div>
 </Section>
 
 <style>
   .keys-body {
-    --gap: var(--space-4);
+    --gap: var(--space-5);
   }
 </style>
