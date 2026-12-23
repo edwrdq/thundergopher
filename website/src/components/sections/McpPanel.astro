@@ -7,12 +7,13 @@
 import Panel from '../shell/Panel.astro';
 
 const CAN = [
-  ['list_accounts', 'lists the accounts the agent may use, by label and address'],
-  ['list_inbox', 'lists the newest messages in INBOX'],
-  ['search', 'searches the text of INBOX messages'],
-  ['read_message', 'reads one INBOX message as plain text'],
-  ['create_draft', 'saves a plain-text draft for you to review'],
+  ['list_accounts', 'the accounts the agent may use'],
+  ['list_inbox', 'the newest messages in the inbox'],
+  ['search', 'the text of messages in the inbox'],
+  ['read_message', 'one inbox message, as plain text'],
+  ['create_draft', 'a plain-text draft for you to review'],
 ] as const;
+const DOC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/mcp.md';
 const NEVER = ['send', 'delete', 'move', 'flag'] as const;
 ---
 
@@ -23,7 +24,7 @@ const NEVER = ['send', 'delete', 'move', 'flag'] as const;
       <span class="mcp-link"><span class="mcp-link-text">read, draft</span></span>
       <span class="mcp-node mcp-node--main">thundergopher-mcp</span>
       <span class="mcp-link"><span class="mcp-link-text">draft</span></span>
-      <span class="mcp-node">drafts folder</span>
+      <span class="mcp-node">drafts</span>
     </div>
     <p class="mcp-nosend" aria-hidden="true"><span class="mcp-cross"></span><span>send: no such tool</span></p>
     <h3 class="mcp-h">can</h3>
@@ -38,11 +39,11 @@ const NEVER = ['send', 'delete', 'move', 'flag'] as const;
       }
     </ul>
     <h3 class="mcp-h">never <span class="mcp-h-note">(these tools do not exist)</span></h3>
-    <ul class="mcp-list mcp-list--never" role="list">
+    <ul class="mcp-never" role="list">
       {
         NEVER.map((n) => (
           <li>
-            <span class="mcp-never-name">{n} mail</span>
+            {n} mail
           </li>
         ))
       }
@@ -50,9 +51,15 @@ const NEVER = ['send', 'delete', 'move', 'flag'] as const;
   </Panel>
   <Panel label="off by default" id="mcp-off" still>
     <p class="mcp-small">
-      It reaches only the accounts you list under <code>mcp</code> in the config (the setup wizard can add one). Drafts
-      can go only to the account's own address plus an allowlist you set, and every draft subject starts with{' '}
-      <code>[AI draft]</code>.
+      It reaches only the accounts you list under <code>mcp</code> in the config; the setup wizard can add one. Every
+      draft subject starts with <code>[AI draft]</code>.
+    </p>
+  </Panel>
+  <Panel label="how far it is tested" id="mcp-tested" still>
+    <p class="mcp-small">
+      The maintainer has tried one MCP client, opencode, which made one real draft. The recipient policy, the hidden-text
+      handling and the subject prefix were tested only against an in-memory mail server.{' '}
+      <a href={`${DOC}#threat-model`} rel="noopener">Read the threat model</a> for the full list of risks.
     </p>
   </Panel>
 </div>
@@ -62,11 +69,11 @@ const NEVER = ['send', 'delete', 'move', 'flag'] as const;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-2) 6px;
     margin-bottom: var(--space-2);
   }
   .mcp-node {
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1) 6px;
     border: var(--border-thickness) solid var(--border);
     color: var(--text-1);
     font-size: var(--fs-sm);
@@ -132,19 +139,37 @@ const NEVER = ['send', 'delete', 'move', 'flag'] as const;
     list-style: none;
   }
   .mcp-list li {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 9em minmax(0, 1fr);
+    gap: 0 var(--space-3);
+    align-items: baseline;
     padding: var(--row-pad) 0;
   }
   .mcp-line {
     color: var(--text-2);
     font-size: var(--fs-sm);
   }
-  .mcp-list--never li {
-    padding-left: var(--space-3);
+  .mcp-never {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-2);
+  }
+  .mcp-never li {
+    padding-left: var(--space-2);
     border-left: calc(var(--border-thickness) * 2) solid var(--red);
-    margin-top: var(--space-1);
     color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+  /* the drawing repeats what the lists say; a phone has no room for it */
+  @media (max-width: 559.98px) {
+    .mcp-diagram,
+    .mcp-nosend {
+      display: none;
+    }
+    .mcp-h:first-of-type {
+      margin-top: var(--space-1);
+    }
   }
   .mcp-small {
     color: var(--text-2);
