@@ -143,6 +143,15 @@ var keyEffects = map[Action]func(h *composeHarness) (done func() bool){
 	ActOpenHTML: func(h *composeHarness) func() bool {
 		return func() bool { return h.a.status == "E: no message open" }
 	},
+	ActViewHTML: func(h *composeHarness) func() bool {
+		h.newsletter()
+		return func() bool {
+			for end := time.Now().Add(2 * time.Second); h.a.reader.html.loading && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				h.a.drain()
+			}
+			return h.a.reader.html.shown()
+		}
+	},
 	ActHelp: func(h *composeHarness) func() bool {
 		return func() bool { return h.a.help }
 	},
@@ -408,7 +417,7 @@ func TestCheatSheetOrder(t *testing.T) {
 	want := [][2]string{
 		{"j", "next"}, {"k", "previous"}, {"Enter / o", "open"}, {"r", "reply"}, {"c", "compose"},
 		{"/", "search"}, {"u", "read / unread"}, {"s", "star"}, {"e", "archive"}, {"d", "delete"},
-		{"m", "move to folder"}, {"v", "select several"}, {"gt", "next account"}, {"gs", "settings"}, {"b", "HTML in browser"}, {"?", "all keys"},
+		{"m", "move to folder"}, {"v", "select several"}, {"gt", "next account"}, {"gs", "settings"}, {"H", "HTML / plain text"}, {"b", "HTML in browser"}, {"?", "all keys"},
 	}
 	if got := allIdleRows(); !slices.Equal(got, want) {
 		t.Errorf("idle rows %v, want %v", got, want)
@@ -417,7 +426,7 @@ func TestCheatSheetOrder(t *testing.T) {
 	for _, r := range allHelpRows() {
 		help = append(help, r[0])
 	}
-	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b a x ctrl-r ctrl-s u s e d m v t A y n N S gn gp gi R F E ctrl-s ? Escape"; got != want {
+	if got, want := strings.Join(help, " "), "j k gg G Enter o / ctrl-d ctrl-u i gt gT gs c r b H a x ctrl-r ctrl-s u s e d m v t A y n N S gn gp gi R F E ctrl-s ? Escape"; got != want {
 		t.Errorf("help keys %q, want %q", got, want)
 	}
 }
@@ -434,11 +443,13 @@ func (h *composeHarness) keys(ks ...string) {
 	}
 }
 
+// settleAll waits until nothing is on its way, a reply that reads its message
+// again included.
 func (h *composeHarness) settleAll() {
 	h.t.Helper()
 	h.wait(func() bool {
 		a := h.a
-		return a.accountsLoaded && !a.loading && !a.opening && (a.view != viewSettings || a.set.themesLoaded)
+		return a.accountsLoaded && !a.loading && !a.opening && a.draftIdle() && (a.view != viewSettings || a.set.themesLoaded)
 	})
 }
 

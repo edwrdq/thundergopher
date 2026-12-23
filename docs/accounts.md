@@ -86,7 +86,8 @@ password to disk.
 The native app adds accounts with a wizard: it opens by itself when there
 are no accounts, and from settings (`a` or the "add account..." button).
 Steps: welcome, provider, address and app password, connection test,
-theme, MCP access, save. Details and keys are in `docs/native.md`.
+theme, reading (HTML view and pictures, both off by default), MCP access,
+save. Details and keys are in `docs/native.md`.
 
 - The provider list is the table in `providers/`. Outlook is listed but
   cannot be chosen (no OAuth). The provider's help text and help URL are

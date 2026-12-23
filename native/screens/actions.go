@@ -548,8 +548,7 @@ func (a *App) loadSettings() {
 		st, err := a.be.LoadSettings()
 		a.post(func() {
 			if err == nil {
-				a.settings = st
-				a.settingsLoaded = true
+				a.applySettings(st)
 				a.set.syncPrefs()
 			}
 		})
@@ -559,8 +558,21 @@ func (a *App) loadSettings() {
 // updateSettings loads, changes and saves the settings on a goroutine, so
 // fields this caller does not know survive. failed runs on the frame
 // goroutine when saving did not work.
+//
+// The changes are made one at a time and in order: two that load the same settings would undo each
+// other, and switch on again what the person just switched off.
 func (a *App) updateSettings(change func(*core.Settings), failed func()) {
+	a.settingsGen++
+	gen := a.settingsGen
+	before, done := a.settingsDone, make(chan struct{})
+	a.settingsDone = done
 	go func() {
+		defer close(done)
+		if before != nil {
+			<-before
+		}
+		a.settingsMu.Lock()
+		defer a.settingsMu.Unlock()
 		st, err := a.be.LoadSettings()
 		if err == nil {
 			change(&st)
@@ -574,10 +586,19 @@ func (a *App) updateSettings(change func(*core.Settings), failed func()) {
 				}
 				return
 			}
-			a.settings = st
-			a.settingsLoaded = true
+			if gen == a.settingsGen { // else a newer change is on its way
+				a.applySettings(st)
+			}
 		})
 	}()
+}
+
+// applySettings takes over settings that were loaded or saved.
+func (a *App) applySettings(st core.Settings) {
+	a.settings, a.settingsLoaded = st, true
+	if !st.RemotePictures {
+		a.stopPictures()
+	}
 }
 
 // afterOpen runs when a message finished opening. The backend marks it read

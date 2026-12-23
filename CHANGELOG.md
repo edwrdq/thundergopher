@@ -4,8 +4,24 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- `H` shows the open message's HTML inside the app, without a browser engine and without any network request. Plain text stays the default and `b` still opens the browser. Limits are in `docs/html-view.md`.
+- Two switches in the settings and in a new step of the setup wizard, both off by default: open HTML mail in the HTML view, and load its pictures from the internet. Loading pictures tells the sender that you opened the mail; nothing is fetched in junk folders, and pictures the mail hides are left out, but not every tracking pixel can be told apart before it is loaded. Details are in `docs/html-view.md`.
+- Pictures in a message are checked for how much memory they take before they are decoded, and scaling them takes much less.
+- `THUNDERGOPHER_RENDERER=cpu` draws the UI on the CPU instead of the GPU, on Linux. It is off by default. Measurements are in `docs/cpu-renderer.md`.
+
+### Changed
+
+- Gio v0.10.3 is built from a copy in `third_party/gio` that has the CPU renderer. `third_party/gio/CHANGES.md` lists every change.
+- The native app no longer sanitizes the HTML of a message that has plain text.
+- The native app keeps less text it no longer shows. Its cache of drawn text had no limit in bytes and grew with every message that was opened.
+
 ### Fixed
 
+- A reply or a stored draft no longer takes the place of a message being written that is not on screen.
+- Two settings changed right after each other no longer undo one another.
+- A result that arrived while the window was being drawn, such as a message that finished loading, could stay invisible until the next key or mouse event. This was a bug in Gio, fixed in the copy.
 - macOS: Spotlight and Launchpad could not find the app, because only a bare program was installed. `install.sh` now installs `~/Applications/thundergopher.app` (`/Applications` as root), and the macOS release archives contain `thundergopher.app`. Running the installer again fixes an existing install.
 - macOS: release programs were marked as needing the macOS of the build machine (26 on Apple silicon, 15 on Intel), so an app made from them did not open on older versions. They are now built for macOS 12 and newer, and `install.sh` corrects the mark when it installs v0.1.2.
 

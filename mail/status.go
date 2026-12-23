@@ -83,7 +83,27 @@ type FolderInfo struct {
 	Name string
 	// Role is one of the Role constants, or "" for an ordinary folder.
 	Role string
+	// Junk is set for every folder the server marks as junk. Only the first
+	// of them has the role. See IsJunk.
+	Junk bool
 }
+
+// IsJunk reports whether the folder is for spam.
+//
+// A folder also counts by its name, or by that of a folder it is in: servers
+// without SPECIAL-USE say nothing else, and people make their own. A name that
+// only sounds like one counts too, as nothing is lost by being careful there.
+func (f FolderInfo) IsJunk() bool {
+	if f.Junk || f.Role == RoleJunk {
+		return true
+	}
+	name := strings.ToLower(f.Name)
+	return slices.ContainsFunc(junkWords, func(w string) bool { return strings.Contains(name, w) })
+}
+
+var junkWords = []string{"spam", "junk", "bulk", "indésirable", "no deseado", "unerwünscht", "indesiderata",
+	"ongewenst", "lixo eletr", "não solicitado", "skräppost", "roskaposti", "søppelpost", "uønsket", "wiadomości-śmieci",
+	"нежелательн", "спам", "垃圾", "迷惑メール", "스팸"}
 
 // ListFolders returns every selectable folder (LIST "*"): INBOX first, then
 // the special ones (drafts, sent, archive, all, junk, trash), then the rest
@@ -137,7 +157,7 @@ func buildFolderInfos(entries []ListEntry, a Account) []FolderInfo {
 		if e.Name == "" || hasAttr(e, `\Noselect`) || hasAttr(e, `\NonExistent`) {
 			continue
 		}
-		fi := FolderInfo{Name: e.Name, Role: roles[e.Name]}
+		fi := FolderInfo{Name: e.Name, Role: roles[e.Name], Junk: hasAttr(e, `\Junk`) || hasAttr(e, `\Spam`)}
 		if strings.EqualFold(e.Name, "INBOX") {
 			fi.Role = RoleInbox
 		}

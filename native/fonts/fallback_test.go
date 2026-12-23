@@ -1,12 +1,15 @@
 package fonts
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/op/clip"
 	"gioui.org/text"
 	tfont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/font/gofont/gomono"
@@ -249,5 +252,44 @@ func BenchmarkShaperForASCII100K(b *testing.B) {
 	f.resolve = rec.resolve
 	for b.Loop() {
 		f.ShaperFor(s)
+	}
+}
+
+// Text on screen is shaped once; text that is gone does not stay for ever.
+func TestEndFrame(t *testing.T) {
+	f := NewFallbackNoSystem()
+	shape := func(s string) clip.PathSpec {
+		sh := f.ShaperFor(s)
+		sh.LayoutString(text.Parameters{PxPerEm: fixed.I(16), MaxWidth: 1 << 20}, s)
+		var gs []text.Glyph
+		for g, ok := sh.NextGlyph(); ok; g, ok = sh.NextGlyph() {
+			gs = append(gs, g)
+		}
+		return sh.Shape(gs)
+	}
+	line := func(i int) string { return fmt.Sprint(i, strings.Repeat(" the quick brown fox", 5)) }
+	// More than the cache holds, but all of it is in every frame.
+	var screen [100]clip.PathSpec
+	for i := range screen {
+		screen[i] = shape(line(i))
+	}
+	f.EndFrame()
+	for i := range screen {
+		if shape(line(i)) != screen[i] {
+			t.Fatalf("line %d is on screen and was shaped again", i)
+		}
+	}
+	f.EndFrame()
+	// The next frame shows something else, and the one after the first again.
+	shape("something else")
+	f.EndFrame()
+	kept := 0
+	for i := range screen {
+		if shape(line(i)) == screen[i] {
+			kept++
+		}
+	}
+	if kept == 0 || kept > 50 {
+		t.Errorf("%d of %d lines were kept, want a few", kept, len(screen))
 	}
 }

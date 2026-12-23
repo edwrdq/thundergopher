@@ -19,7 +19,7 @@ func (a *App) openReply(kind replyKind) {
 		verb = "forward"
 	}
 	switch {
-	case a.view == viewCompose:
+	case a.view == viewCompose || a.compose != nil: // also one that is not on screen
 		a.say("E: finish or discard the open draft first", true)
 		return
 	case a.view != viewMail || a.msg == nil:
@@ -59,7 +59,7 @@ func (a *App) applyReply(gen int, kind replyKind, mv *messageView, msg *mail.Mes
 		return
 	}
 	ds.replying = false
-	if a.view != viewMail || a.msg != mv || a.composeActive() {
+	if a.view != viewMail || a.msg != mv || a.composeActive() || a.compose != nil {
 		return
 	}
 	src := replySource{Subject: mv.Subject, From: mv.From, FromAddr: mv.FromAddr, Date: mv.Date, Body: mv.Body}

@@ -5,10 +5,14 @@
 // marked read) and writes numbers only.
 //
 //	THUNDERGOPHER_MEMDRIVE_PROF=<dir>  also write a heap profile per checkpoint
+//	                                   and a CPU profile per scroll test
 //	THUNDERGOPHER_MEMDRIVE_FREEOS=1    debug.FreeOSMemory before each checkpoint
 //	THUNDERGOPHER_MEMDRIVE_SCROLL=<n>  scroll positions per message (default 0)
 //	THUNDERGOPHER_MEMDRIVE_EXIT=1      close the window when done
 //	THUNDERGOPHER_MEMDRIVE_BODYKB=<n>  with -demo only: synthetic bodies of n KB
+//	THUNDERGOPHER_MEMDRIVE_HTML=<how>  with _BODYKB: every message is an HTML
+//	                                   newsletter, shown as "plain" text or in
+//	                                   the HTML "view"
 //	THUNDERGOPHER_MEMDRIVE_PAUSE=<d>   wait d after each checkpoint line, so an
 //	                                   outside tool can read /proc/<pid>/smaps
 //	THUNDERGOPHER_MEMDRIVE_UNICODE=1   with -demo only: emoji and CJK in the
@@ -16,9 +20,17 @@
 //	THUNDERGOPHER_FONTOPT=<name>       fallback font variant (see fontOptions);
 //	                                   works without THUNDERGOPHER_MEMDRIVE
 //	THUNDERGOPHER_MEMDRIVE_FULLSCREEN=1  cover the whole output
+//	THUNDERGOPHER_MEMDRIVE_SCROLLTEST=<d>  after "inbox", scroll the list for d,
+//	                                   then open the first message and scroll it
+//	                                   for d, one step per frame, and stop. Best
+//	                                   with _BODYKB, for something to scroll
 //	THUNDERGOPHER_MEMDRIVE_LIST=1      after "inbox", report the size of the list
 //	                                   and of each account's inbox (counts and
 //	                                   bytes only; fetches the other inboxes)
+//
+// Every checkpoint has a line "<label> buffers": private memory without the
+// pages of mapped files, frame times since the previous checkpoint, processor time so far, and the memory USS leaves out (GPU buffers from
+// drm-resident in /proc/self/fdinfo, and the full size of wl_shm buffers).
 //
 // The window must stay visible: the driver advances on frames. A Wayland
 // compositor sends no frames to a covered or minimised window; X11 does not
@@ -74,8 +86,26 @@ func init() {
 
 var frameW, frameH, framePxPerDp atomic.Int64
 
+// frameStep, when set, scrolls a little at the start of every frame, and the
+// window then draws without a pause. Used on the frame goroutine only.
+var (
+	frameStep  func(px int)
+	frameSteps int
+)
+
 // memFrame records the window's real size in pixels.
 func memFrame(e app.FrameEvent) {
+	frameStart()
+	if frameStep != nil {
+		px := 12 // down for a while, then up again
+		if frameSteps/120%2 == 1 {
+			px = -px
+		}
+		frameSteps++
+		frameStep(px)
+	} else {
+		frameSteps = 0
+	}
 	frameW.Store(int64(e.Size.X))
 	frameH.Store(int64(e.Size.Y))
 	framePxPerDp.Store(int64(e.Metric.PxPerDp * 1000))
@@ -100,7 +130,7 @@ func startMemDrive(win *app.Window, a *screens.App) {
 		out = f
 	}
 	if kb, _ := strconv.Atoi(os.Getenv("THUNDERGOPHER_MEMDRIVE_BODYKB")); kb > 0 {
-		a.MemSynth(kb)
+		a.MemSynth(kb, os.Getenv("THUNDERGOPHER_MEMDRIVE_HTML") != "")
 	}
 	if os.Getenv("THUNDERGOPHER_MEMDRIVE_UNICODE") == "1" {
 		a.MemUnicode()
@@ -175,6 +205,10 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		}
 		fmt.Fprintf(out, "%s fonts=%q frees=%d free_us=%d gc_pause_total_us=%d gc_pause_max_us=%d fontfile_kB=%d\n",
 			label, a.Env.Fallback.Loaded(), frees, took.Microseconds(), ms.PauseTotalNs/1000, maxPause/1000, r.fontfile)
+		gpuKB, gpuTime, shmKB := buffers()
+		fmt.Fprintf(out, "%s buffers dirty_kB=%d gpu_kB=%d shm_kB=%d cpu_ms=%d gpu_ms=%d %s\n",
+			label, r.dirty, gpuKB, shmKB, cpuTime().Milliseconds(), gpuTime.Milliseconds(), frameStats())
+		resetFrames()
 		time.Sleep(pause)
 		if prof != "" {
 			runtime.GC() // after the numbers: makes the profile current
@@ -213,6 +247,12 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 		if !waitFor(a, out, func() bool { done, f := a.MemOpened(); bad = f; return done }) || bad {
 			failed++
 		}
+		if os.Getenv("THUNDERGOPHER_MEMDRIVE_HTML") == "view" {
+			onFrame(a, out, a.MemViewHTML)
+			if !waitFor(a, out, a.MemHTMLShown) {
+				failed++
+			}
+		}
 		opened++
 		time.Sleep(300 * time.Millisecond)
 		onFrame(a, out, func() { b, c := a.MemSize(); textBytes += b; chunks += c })
@@ -221,6 +261,27 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 			time.Sleep(150 * time.Millisecond)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+	if d, _ := time.ParseDuration(os.Getenv("THUNDERGOPHER_MEMDRIVE_SCROLLTEST")); d > 0 {
+		run := func(label string, step func(px int)) {
+			resetFrames()
+			if prof != "" {
+				if f, err := os.OpenFile(filepath.Join(prof, label+".cpu"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+					defer f.Close()
+					_ = pprof.StartCPUProfile(f)
+				}
+			}
+			onFrame(a, out, func() { frameStep = step })
+			time.Sleep(d)
+			onFrame(a, out, func() { frameStep = nil })
+			pprof.StopCPUProfile()
+			checkpoint(label)
+		}
+		run("scroll_list", a.MemScrollList)
+		open(0)
+		run("scroll_message", a.MemScrollBy)
+		finish(win, out)
+		return
 	}
 	for n := 0; n < min(5, count); n++ {
 		open(n)
@@ -237,6 +298,10 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	checkpoint("back")
 	time.Sleep(40 * time.Second)
 	checkpoint("back_idle40")
+	finish(win, out)
+}
+
+func finish(win *app.Window, out io.Writer) {
 	fmt.Fprintln(out, "done")
 	if os.Getenv("THUNDERGOPHER_MEMDRIVE_EXIT") == "1" {
 		win.Perform(system.ActionClose)
@@ -245,7 +310,9 @@ func drive(win *app.Window, a *screens.App, out io.Writer) {
 	}
 }
 
-type mem struct{ uss, pss, rss, goheap, fontfile int }
+// dirty is the part of uss that is no file's page: the rest of uss changes with
+// what other programs have the same libraries mapped.
+type mem struct{ uss, dirty, pss, rss, goheap, fontfile int }
 
 // smaps reads this process's memory totals. Only sizes are kept.
 func smaps() (m mem) {
@@ -266,6 +333,9 @@ func smaps() (m mem) {
 			m.pss = kb(l)
 		case strings.HasPrefix(l, "Private_Clean:"), strings.HasPrefix(l, "Private_Dirty:"):
 			m.uss += kb(l)
+			if strings.HasPrefix(l, "Private_Dirty:") {
+				m.dirty = kb(l)
+			}
 		}
 	}
 	full, _ := os.ReadFile("/proc/self/smaps")

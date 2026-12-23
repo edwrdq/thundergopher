@@ -71,6 +71,12 @@ func (b *draftBackend) set(gate chan struct{}, err error) {
 	b.mu.Unlock()
 }
 
+// OpenIn takes a moment, as a server does.
+func (b *draftBackend) OpenIn(e, f string, uid uint32) (*mail.Message, error) {
+	time.Sleep(20 * time.Millisecond)
+	return b.Demo.OpenIn(e, f, uid)
+}
+
 type draftHarness struct {
 	*composeHarness
 	be *draftBackend
