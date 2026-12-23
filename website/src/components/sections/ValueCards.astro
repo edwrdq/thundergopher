@@ -11,13 +11,15 @@ const CARDS = [
 ] as const;
 ---
 
-<div class="grid valuecards" style="--min: 220px">
+<div class="grid valuecards" style="--min: 260px">
   {
     CARDS.map((c) => (
       <Panel as="div" class="valuecards-card" still>
         <Keycap size="lg" k={c.cap} label={c.label || undefined} />
-        <p class="valuecards-title">{c.title}</p>
-        <p class="valuecards-line">{c.line}</p>
+        <div>
+          <p class="valuecards-title">{c.title}</p>
+          <p class="valuecards-line">{c.line}</p>
+        </div>
       </Panel>
     ))
   }
@@ -30,12 +32,22 @@ const CARDS = [
     align-items: flex-start;
     gap: var(--space-2);
   }
+  @media (max-width: 559.98px) {
+    .valuecards-card {
+      display: grid;
+      grid-template-columns: 6.5em minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+    .valuecards-card > :global(.keycap) {
+      justify-self: start;
+    }
+  }
   .valuecards-title {
-    margin-top: var(--space-2);
     color: var(--text-1);
     font-weight: 500;
   }
   .valuecards-line {
+    margin-top: var(--space-1);
     color: var(--text-3);
     font-size: var(--fs-small);
     line-height: var(--lh-prose);

@@ -95,7 +95,7 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3) var(--space-4);
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-4);
   }
   .keytabs-item {
     display: flex;
@@ -119,8 +119,8 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
   }
   .keytabs-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1) var(--space-4);
+    grid-template-columns: 6.5em minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
     align-items: center;
   }
   @media (min-width: 560px) {
@@ -149,6 +149,16 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
   .keytabs-desc {
     color: var(--text-2);
     line-height: var(--lh-prose);
+  }
+  @media (max-width: 559.98px) {
+    .keytabs-list {
+      column-gap: var(--space-2);
+      justify-content: space-between;
+    }
+    .keytabs-desc {
+      font-size: var(--fs-small);
+      line-height: var(--lh);
+    }
   }
 </style>
 
