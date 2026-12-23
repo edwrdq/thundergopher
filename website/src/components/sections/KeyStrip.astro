@@ -138,7 +138,6 @@ const everything = groups.flatMap((g) => g.binds.map((b) => ({ id: b.id, keys: b
       out.textContent = 'Press a key.';
     };
     document.addEventListener('keytabs:change', (e) => show((e as CustomEvent).detail.group));
-    if (groups[0]) show(active);
 
     const clear = (): void => {
       lit.forEach((el) => el.classList.remove('is-pressed'));
@@ -172,6 +171,8 @@ const everything = groups.flatMap((g) => g.binds.map((b) => ({ id: b.id, keys: b
       const all = binds.filter((b) => b.keys === keys);
       return all.find((b) => b.group === active) ?? all[0];
     };
+
+    if (groups[0]) show(active);
 
     box.addEventListener('keydown', (e) => {
       const name = nameOf(e);
