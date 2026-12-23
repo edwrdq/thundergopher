@@ -45,6 +45,9 @@ const tabs = [
               <pre tabindex="0"><code><span aria-hidden="true">$ </span>{install.aurCommand}</code></pre>
               <CopyButton />
             </div>
+            <p class="install-note">
+              Or any other AUR helper. It builds the release from source and includes the optional MCP server.
+            </p>
           </>
         ) : (
           <p>Coming soon: an AUR package is planned.</p>
@@ -59,7 +62,7 @@ const tabs = [
         <CopyButton />
       </div>
       <p class="install-note">
-        It downloads the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to
+        It downloads the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to{' '}
         <code>~/.local</code>; no Go or compiler needed. If there is no release for your machine, the binary
         will not run there, or the checksum is off, it builds from source instead (a minute or two; it needs Go,
         gcc and the headers, and on Arch it offers to install them with pacman). The binary is built on Arch,
@@ -71,10 +74,10 @@ const tabs = [
         On macOS the <code>b</code> key and links use <code>open</code> (v0.1.2 or newer); that has compiled in CI but nobody has tried it on a Mac.
       </p>
       <p class="install-note">
-        The checksum catches a bad download, not a tampered release. Read
+        The checksum catches a bad download, not a tampered release. Read{' '}
         <a href="https://github.com/edwrdq/thundergopher/blob/main/install.sh" rel="noopener">the script</a> first
-        if you do not want to pipe it into a shell. To force a source build put
-        <code>THUNDERGOPHER_FROM_SOURCE=1</code> before <code>bash</code>. To remove it, add
+        if you do not want to pipe it into a shell. To force a source build put{' '}
+        <code>THUNDERGOPHER_FROM_SOURCE=1</code> before <code>bash</code>. To remove it, add{' '}
         <code>-s -- uninstall</code> after <code>bash</code>, or run <code>./install.sh uninstall</code> in a checkout.
       </p>
     </div>
@@ -86,11 +89,11 @@ const tabs = [
         <CopyButton />
       </div>
       <p class="install-note">
-        <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to
+        <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to{' '}
         <code>%LOCALAPPDATA%\Programs\thundergopher</code>, adds that folder to your user PATH and makes a Start
         menu shortcut. No admin rights needed. With no release it builds from source if you have Go and git.
-        The <code>b</code> key and links use <code>rundll32</code> (v0.1.2 or newer), also untested. To remove it, set
-        <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read
+        The <code>b</code> key and links use <code>rundll32</code> (v0.1.2 or newer), also untested. To remove it, set{' '}
+        <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read{' '}
         <a href="https://github.com/edwrdq/thundergopher/blob/main/install.ps1" rel="noopener">the script</a> first
         if you like.
       </p>
@@ -116,10 +119,10 @@ const tabs = [
     <div class="install-demo">
       <h3 class="install-h">Try it without an account</h3>
       <div class="install-code">
-        <pre tabindex="0"><code><span aria-hidden="true">$ </span>./thundergopher -demo</code></pre>
+        <pre tabindex="0"><code><span aria-hidden="true">$ </span>thundergopher -demo</code></pre>
         <CopyButton />
       </div>
-      <p class="install-note">Fake accounts and mail. Sending only records the message in memory.</p>
+      <p class="install-note">Fake accounts and mail. Sending only records the message in memory. If you built it by hand, run <code>./thundergopher -demo</code> in that folder.</p>
     </div>
   </div>
 </Panel>

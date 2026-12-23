@@ -4,19 +4,23 @@ import Panel from '../shell/Panel.astro';
 
 const limits = [
   ['HTML mail', 'The reader shows plain text; b opens a sanitised page in your browser.'],
-  ['Compose attachments', 'None yet. Attachments can be saved from the reader.'],
+  ['Attachments', 'You can save them from the reader, but not add them to a message you write.'],
   ['OAuth', 'None, so no Outlook.com or Microsoft 365.'],
   ['Windows and macOS', 'Untested. Only Linux is documented.'],
-  ['X11 input method', 'No XIM, so CJK input there is likely unusable.'],
-  ['Memory', 'Not re-measured since the latest features; the numbers above are indicative only.'],
-  ['Drafts and Sent copies', 'Tested only against in-memory servers, plus one Proton Bridge account by hand. Other providers are untested.'],
-  ['Providers', 'The Gmail, iCloud, Fastmail and Yahoo presets are untested.'],
-  ['MCP', 'Only one MCP client (opencode) has been tested with it.'],
-  ['Window behaviour', 'A few things (closing the window, clipboard with other apps, some layouts) need a person in a real window to check.'],
+  ['Providers', 'Only Proton Bridge was tried on a real account. The Gmail, iCloud, Fastmail and Yahoo presets are untested.'],
+  ['Drafts and sent copies', 'Saving and filing them was only tested against in-memory servers, not real providers.'],
+  ['X11 input methods', 'No XIM, so typing Chinese, Japanese or Korean there probably does not work.'],
+  ['Memory', 'Not measured again since the latest features, so the numbers above are a rough guide.'],
+  ['MCP', 'Tested with one client only, opencode.'],
+  ['Window behaviour', 'Closing with an open draft, the clipboard with other apps and some layouts still need a person to check them.'],
 ];
+// README "roadmap", same order. No dates.
 const roadmap = [
-  ['In-app HTML rendering', 'planned'],
-  ['AUR package', 'planned'],
+  ['HTML mail in the app', 'In development, not released yet.'],
+  ['Attachments when composing', 'Planned.'],
+  ['OAuth', 'Planned, for Outlook and Microsoft 365.'],
+  ['Windows and macOS', 'Planned. Today both are experimental.'],
+  ['Packaging', 'The AUR package is out. Others are planned.'],
 ];
 ---
 

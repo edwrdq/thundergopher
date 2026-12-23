@@ -31,7 +31,14 @@ const SPEC = [
   { id: 'go', glyph: 'g', ids: ['g t', 'g T', 'g s', 'g n', 'g p', 'g i', '/', '?'] },
 ] as const;
 
-const all = keymap as Bind[];
+// The descriptions are the app's own. Where one promises more than this version
+// does, say so here instead of editing the generated file.
+const NOTES: Record<string, string> = {
+  // keys.go, ActLoadRemote: only prints a line in the status bar
+  i: 'for now it only tells you that remote content is never loaded',
+};
+
+const all = (keymap as Bind[]).map((b) => (NOTES[b.id] ? { ...b, desc: `${b.desc} (${NOTES[b.id]})` } : b));
 const byId = new Map(all.map((b) => [b.id, b]));
 const used = new Set<string>();
 
