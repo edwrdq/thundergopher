@@ -28,7 +28,7 @@ func (a *App) editDraft() {
 	case !a.inDrafts():
 		a.say("E: edit works on a message in a Drafts folder (gn / gp switch folders)", true)
 		return
-	case a.composeActive():
+	case a.composeActive() || a.compose != nil: // also one that is not on screen
 		a.say("E: finish or discard the open draft first", true)
 		return
 	}
@@ -66,7 +66,7 @@ func (a *App) applyEditDraft(gen int, acct, folder string, uid, validity uint32,
 		}
 		return
 	}
-	if a.view != viewMail || a.composeActive() {
+	if a.view != viewMail || a.composeActive() || a.compose != nil {
 		return
 	}
 	a.openCompose(&composeInit{
