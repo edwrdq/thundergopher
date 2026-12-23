@@ -168,7 +168,8 @@ inbox open, by the total as counted here 81 to 99 MB; the CPU renderer took 38 t
   touch drawing, so a difference would be a surprise.
 - Several monitors with different scales. Scales 1, 1.5 and 2 were compared in
   the hidden session and match.
-- A real screen: only one complete GPU run was made there.
+- Measurements on a real screen: only one complete GPU run was made there. The
+  maintainer has used the CPU renderer on a real screen.
 - X11 was run through Xwayland only.
 - 4K windows.
 - macOS and Windows: Windows compiles; nothing was run on either.

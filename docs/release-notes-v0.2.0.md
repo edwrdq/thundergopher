@@ -7,7 +7,7 @@ HTML mail inside the app, and an optional CPU renderer on Linux.
 - `H` shows the open message's HTML in the reader, drawn by the app without a browser engine. Plain text stays the default, a setting can change that, and `b` still opens the browser. Limits: one font, no text selection there, and pictures attached to a message (`cid:`) show their alt text. See `docs/html-view.md`.
 - Pictures from the internet can be loaded in the HTML view. **Off by default:** loading them tells the sender that you opened the mail, when, and from which IP address. Junk folders never load them. Pictures the mail hides are left out, but not every tracking pixel can be recognised.
 - The setup wizard has a new "reading" step with both switches. They are in the settings too.
-- `THUNDERGOPHER_RENDERER=cpu` draws the window on the CPU instead of the GPU. Linux only, optional, off by default. It took less memory in our measurements, and more CPU time for scrolling a message at full screen. It has not been checked on a real screen yet. See `docs/cpu-renderer.md`.
+- `THUNDERGOPHER_RENDERER=cpu` draws the window on the CPU instead of the GPU. Linux only, optional, off by default. It took less memory in our measurements, and more CPU time for scrolling a message at full screen. See `docs/cpu-renderer.md`.
 
 ## What changed
 
