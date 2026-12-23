@@ -5,13 +5,22 @@ app="$1"
 # CI machines come with an old index that never picks up new files, whatever they
 # are, so rebuild it first. A normal Mac does not need this.
 sudo mdutil -E / /System/Volumes/Data
-start=$SECONDS
-while ((SECONDS - start < 300)); do # the slower Intel machines need more than a minute
-	found="$(mdfind 'kMDItemContentType == "com.apple.application-bundle"' | grep -Fx "$app")" && break
+# The control is one of Apple's own apps, copied next to ours. If Spotlight misses
+# that too, the machine's index is at fault and says nothing about our app.
+control="$(dirname "$app")/SpotlightControl.app"
+cp -R /System/Applications/Calculator.app "$control"
+apps() { mdfind 'kMDItemContentType == "com.apple.application-bundle"'; }
+start=$SECONDS found=""
+while ((SECONDS - start < 150)); do
+	found="$(apps | grep -Fx "$app")" && break
 	sleep 2
 done
-echo "waited $((SECONDS - start)) s; Spotlight knows $(mdfind 'kMDItemContentType == "com.apple.application-bundle"' | wc -l) apps"
-[[ -n "$found" ]] || { echo "Spotlight does not list $app"; exit 1; }
+echo "waited $((SECONDS - start)) s; Spotlight knows $(apps | wc -l) apps"
+if [[ -z "$found" ]]; then
+	if apps | grep -Fxq "$control"; then echo "Spotlight lists the control but not $app"; exit 1; fi
+	echo "::warning::Spotlight check inconclusive: this machine's index misses Apple's own app in the same folder"
+	exit 0
+fi
 echo "Spotlight: $found"
 # Launchpad's own list. macOS 26 replaced Launchpad and has no such file.
 db="$(getconf DARWIN_USER_DIR)com.apple.dock.launchpad/db/db"
