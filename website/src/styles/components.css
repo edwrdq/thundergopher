@@ -19,6 +19,10 @@
 .panel--labeled {
   /* room under the label: half the label's line box sits inside */
   padding-top: calc(var(--panel-pad) + 0.15em);
+}
+/* room for the half of the label that sticks out. No specificity, so any
+   layout rule (.stack, a section's own margin) wins over it. */
+:where(.panel--labeled) {
   margin-top: 0.5em;
 }
 .panel--flush {

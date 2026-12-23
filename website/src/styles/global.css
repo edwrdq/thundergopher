@@ -49,9 +49,10 @@
   --space-3: 12px; /* = --gap */
   --space-4: 24px;
   --space-5: 48px;
-  --space-6: clamp(64px, 9vw, 120px); /* between sections */
+  --space-6: clamp(44px, 7vw, 96px); /* between sections */
 
-  --fs-hero-lead: clamp(1.0625rem, 0.95rem + 0.5vw, 1.3125rem);
+  --fs-hero-tagline: clamp(1.5rem, 1.2rem + 1.4vw, 2.25rem);
+  --fs-hero-lead: clamp(1rem, 0.95rem + 0.25vw, 1.1875rem);
   --fs-h1: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
   --fs-h2: clamp(1.5rem, 1.1rem + 1.7vw, 2.375rem);
   --fs-h3: 1.125rem;
@@ -263,6 +264,9 @@ a:hover {
 /* layout helpers for section bodies */
 .stack > * + * {
   margin-top: var(--gap);
+}
+.stack > * + .panel--labeled {
+  margin-top: calc(var(--gap) + 0.5em);
 }
 /* auto-fit cards; tune the minimum with --min */
 .grid {
