@@ -11,7 +11,8 @@ const sub = install.aurPublished ? 'From the AUR, or with one command.' : 'With 
 ---
 
 <Section id="install" title="Install." sub={sub}>
-  <div class="split">
+  <div class="install-grid">
+    <InstallPanel />
     <div class="prose install-req">
       <h3>To run it</h3>
       <p>
@@ -29,11 +30,20 @@ const sub = install.aurPublished ? 'From the AUR, or with one command.' : 'With 
         <a href="https://github.com/edwrdq/thundergopher#install-and-build" rel="noopener">README install section</a>.
       </p>
     </div>
-    <InstallPanel />
   </div>
 </Section>
 
 <style>
+  .install-grid {
+    display: grid;
+    gap: var(--space-4) var(--space-5);
+    align-items: start;
+  }
+  @media (min-width: 960px) {
+    .install-grid {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+  }
   .install-req h3:not(:first-child) {
     margin-top: var(--space-4);
   }

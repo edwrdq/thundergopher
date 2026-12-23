@@ -9,7 +9,7 @@ import ProviderTable from './ProviderTable.astro';
 ---
 
 <Section id="setup" title="A guided first run." sub="App passwords, OS keyring.">
-  <div class="stack setup-body">
+  <div class="setup-body">
     <SetupSteps />
     <ProviderTable />
     <p class="setup-more">Step by step for each provider: <a href="/setup">the setup guide</a>.</p>
@@ -20,7 +20,9 @@ import ProviderTable from './ProviderTable.astro';
   .setup-more {
     color: var(--text-2);
   }
-  .setup-body > * + * {
-    margin-top: var(--space-5);
+  .setup-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
   }
 </style>

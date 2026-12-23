@@ -122,7 +122,7 @@ const tabs = [
         <pre tabindex="0"><code><span aria-hidden="true">$ </span>thundergopher -demo</code></pre>
         <CopyButton />
       </div>
-      <p class="install-note">Fake accounts and mail. Sending only records the message in memory. If you built it by hand, run <code>./thundergopher -demo</code> in that folder.</p>
+      <p class="install-note">Fake accounts and mail. Sending only records the message in memory. If you built it by hand, run <code class="install-nowrap">./thundergopher -demo</code> in that folder.</p>
     </div>
   </div>
 </Panel>
@@ -158,12 +158,12 @@ const tabs = [
   }
   .install-code {
     display: flex;
-    flex-direction: column;
     align-items: flex-start;
     gap: var(--space-2);
   }
   .install-code pre {
-    align-self: stretch;
+    flex: 1;
+    min-width: 0;
     margin: 0;
     padding: var(--panel-pad);
     background: var(--hover);
@@ -175,12 +175,20 @@ const tabs = [
   .install-code pre code {
     font-weight: 400;
   }
+  @media (max-width: 559.98px) {
+    .install-code pre {
+      font-size: var(--fs-small);
+    }
+  }
   .install-code pre [aria-hidden='true'] {
     color: var(--label-ink);
     user-select: none;
   }
   .install-note code {
     overflow-wrap: anywhere;
+  }
+  .install-note .install-nowrap {
+    white-space: nowrap;
   }
 </style>
 
