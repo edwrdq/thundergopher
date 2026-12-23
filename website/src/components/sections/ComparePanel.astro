@@ -9,7 +9,7 @@ import Panel from '../shell/Panel.astro';
 const cols = ['thundergopher', 'Thunderbird', 'Geary', 'aerc'];
 const rows: { what: string; v: string[] }[] = [
   { what: 'built with', v: ['Go, Gio (drawn natively)', 'Mozilla platform (Gecko)', 'GTK, WebKitGTK', 'Go, terminal UI'] },
-  { what: 'HTML mail in the app', v: ['no, opens in your browser with b', 'yes', 'yes', 'through filters you configure'] },
+  { what: 'HTML mail in the app', v: ['no, b opens it in your browser', 'yes', 'yes', 'through filters you configure'] },
   { what: 'send attachments', v: ['no, not yet', 'yes', 'yes', 'yes'] },
   { what: 'OAuth sign-in (Gmail, Outlook)', v: ['no, app passwords only', 'yes', 'yes', 'supported'] },
   { what: 'themes', v: ['22 built in, plain JSON files', 'add-on themes, custom CSS', 'follows the GTK theme', 'style sets in text files'] },
@@ -42,9 +42,8 @@ const rows: { what: string; v: string[] }[] = [
 </Panel>
 
 <p class="cmp-note">
-  The other columns are the maintainer's reading of each project's public description. They were not tested here,
-  they change over time, and they may be out of date. No other client's memory was measured, so there are no
-  numbers for them. Thunderbird, Geary and aerc do things thundergopher does not yet, as the table shows.
+  The other columns are the maintainer's reading of each project's public description. They were not tested here and
+  may be out of date. No other client's memory was measured. All three do things thundergopher does not do yet.
 </p>
 
 <style>
@@ -82,8 +81,9 @@ const rows: { what: string; v: string[] }[] = [
   }
   .cmp-note {
     max-width: var(--measure);
-    margin: var(--space-4) 0 0;
+    margin: var(--space-3) 0 0;
     color: var(--text-2);
+    font-size: var(--fs-small);
     line-height: var(--lh-prose);
   }
 </style>
