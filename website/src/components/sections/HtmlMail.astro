@@ -1,0 +1,60 @@
+---
+/**
+ * HtmlMail (htmlm-): what the HTML view does and what loading pictures gives
+ * away. Facts from docs/html-view.md. Never write that it blocks trackers.
+ */
+import Panel from '../shell/Panel.astro';
+import Keycap from '../shell/Keycap.astro';
+
+const DOC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/html-view.md';
+---
+
+<div class="htmlm">
+  <Panel label="html mail" labelAs="h3" id="html-mail" still>
+    <p>
+      Mail opens as plain text. <Keycap k="H" size="sm" /> shows its HTML, drawn by the app itself without a browser
+      engine, and <Keycap k="H" size="sm" /> goes back. A setting opens HTML mail that way every time.{' '}
+      <Keycap k="b" size="sm" /> still opens it in your browser.
+    </p>
+    <p>
+      It uses one font, you cannot select text there, and pictures attached to the mail show only their alt text.{' '}
+      <a href={DOC} rel="noopener">How it works</a>
+    </p>
+  </Panel>
+  <Panel label="pictures from the internet" labelAs="h3" id="html-pictures" still>
+    <p>
+      <strong>Off by default.</strong> Loading them tells the sender that you opened the mail, when, and from which IP
+      address.
+    </p>
+    <p>
+      If you turn them on, mail in junk folders still never loads them, and pictures the mail hides are left out. Not
+      every tracking pixel can be recognised: one that looks like any other picture gets loaded, and then the sender
+      knows.
+    </p>
+  </Panel>
+</div>
+
+<style>
+  .htmlm {
+    display: grid;
+    gap: calc(var(--space-3) + 0.5em) var(--gap);
+    margin-top: var(--space-5);
+  }
+  @media (min-width: 960px) {
+    .htmlm {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .htmlm p {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-prose);
+  }
+  .htmlm p + p {
+    margin-top: var(--space-2);
+  }
+  .htmlm strong {
+    color: var(--text-1);
+    font-weight: 500;
+  }
+</style>
