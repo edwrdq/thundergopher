@@ -63,9 +63,15 @@ anything else ask the orchestrator.
   `read_message`, `create_draft`. Guarded and tested. docs/mcp.md also lists
   what it does NOT protect against. One MCP client, opencode, has been tested;
   say so.
-- HTML mail is not rendered in the app; `b` opens a sanitised page in the
-  browser. In-app HTML is in development and not released: only say it there,
-  in the roadmap.
+- HTML mail: plain text first, `H` shows the HTML drawn by the app, a setting
+  makes that the default, `b` opens a sanitised page in the browser. Say the
+  limits with it: one font, no text selection, `cid:` pictures as alt text.
+- Pictures from the internet are off by default. Say what loading them tells the
+  sender (opened, when, IP address), that junk folders never load them and that
+  not every tracking pixel can be recognised. Never write that the app blocks
+  trackers.
+- The CPU renderer is Linux only, off by default. Say "optional" wherever its
+  numbers are.
 - Compose: Cc/Bcc, reply, reply all, forward, drafts. NO attachments when
   composing yet (attachments can be saved from the reader).
 - Only Proton Mail via Bridge is tested by the maintainer on a real account.
@@ -100,7 +106,7 @@ alternating rhythm). `/setup` is a page of its own (`src/pages/setup.astro`).
 | 6 | `mcp` | McpSection | yes | Agents can read and draft. / Designed never to send. | `.split`: McpPanel left, text and "does NOT protect against" right |
 | 7 | `setup` | SetupSection | no | A guided first run. / App passwords, OS keyring. | SetupSteps row, then ProviderTable |
 | 8 | `install` | InstallSection | no | Install. / From the AUR, or with one command. | InstallPanel left (7), requirements right (5) |
-| 9 | `limits` | LimitsSection | no | Honest limits. / And what comes next. | limits (two columns) 2/3, roadmap 1/3, same height |
+| 9 | `limits` | LimitsSection | no | Honest limits. / And what comes next. | limits in three columns, roadmap in one row below |
 | - | footer | shell/Footer.astro | - | - | - |
 
 Section specs (components go in `src/components/sections/`
@@ -113,6 +119,8 @@ name):
   `go run -tags novulkan ./cmd/thundergopher -demo -png OUT.png -size 1280x800
   -screen inbox` (other names in `screens.Scenes`; `-theme` for other themes).
   Converted to `public/shots/<name>-1280.webp` and `-640.webp`.
+- Under them HtmlMail (`htmlm-`): two panels, the HTML view with its limits, and
+  pictures from the internet. Facts from docs/html-view.md.
 - Redo them when the app's look changes. The alt text says what is on them.
 
 ### #lightness: BenchPanel (`bench-`)
@@ -122,12 +130,15 @@ name):
   conditions (same table in the docs); the group says what they are. Never put
   numbers with different conditions in one group.
 - Every bar says what it is and has its value beside it. All groups share one
-  scale that starts at zero. `--accent` = the app as people get it, `--text-4` =
-  what it is compared with. Bars are static.
+  scale that starts at zero. `--accent` = this app, `--text-4` = what it is
+  compared with. Bars are static.
 - What makes the numbers look worse is visible (growth after opening mail). The
   method is in a `<details>` under the bars, with links to the docs.
 - The docs compare with the project's own earlier Wails app; other email
   clients were never measured, so no other client has a bar.
+- PSS (real account) and "total" from docs/cpu-renderer.md (demo mail, buffers
+  counted) are different things: separate groups, and the note says so.
+- Left, under the text: the panel about the optional CPU renderer.
 - ComparePanel is qualitative, without numbers. It says that the other columns
   were not tested here.
 
@@ -159,8 +170,8 @@ name):
 ### #keys: KeyTabs (`keytabs-`) + ValueCards
 - Tabs = the groups in `SPEC` in KeysSection.astro. Keys and descriptions come
   from `native/screens/keymap.go` through build_keymap.py. A key in no group
-  lands in an "other" tab, so give new keys a group. `NOTES` there adds a remark
-  when a description promises more than the app does.
+  lands in an "other" tab, so give new keys a group. `FIXES` there
+  corrects a description that is not true of this version, until keymap.go is.
 - KeyStrip ("try the keys") needs a keyboard and is hidden on phones.
 - Markup: `<div role="tablist" aria-label="key groups">` of `<Keycap as="button"
   k="j" role="tab" aria-selected id aria-controls>`, each with a text caption
@@ -187,8 +198,8 @@ name):
   away, folded or hidden on phones.
 
 ### #setup: SetupSteps (`steps-`) + ProviderTable (`prov-`)
-- SetupSteps: `<ol role="list">` of 7 Panels in `.grid --min:150px`, label =
-  `01`..`07`, body = step name (500) + one line. Steps and lines from README
+- SetupSteps: `<ol role="list">` of 8 Panels, 4 by 2 from 720px, label =
+  `01`..`08`, body = step name (500) + one line. Steps and lines from README
   "First run". The connection-test card says it never sends mail.
 - ProviderTable: `<Panel label="providers" flush>` containing a real
   `<table>` (caption sr-only) with columns provider | imap | smtp | status.
@@ -212,9 +223,9 @@ name):
   via a `<span aria-hidden="true">`.
 
 ### #limits: LimitsList (`limits-`)
-- Two Panels, `limits` (two columns from 720px) and `roadmap`, side by side and
-  equally tall from 960px.
-- limits: one `<li>` per README "Known limits" item, a short name and one plain
+- Two Panels under each other: `limits` (two columns from 720px, three from
+  960px) and `roadmap` (one row of four from 960px). Keep the rows full.
+- limits: one `<li>` per README "Known limits" item (plus the CPU renderer), a short name and one plain
   sentence.
 - roadmap: the README's roadmap items in its order. Write "planned" or "in
   development", never dates. Remove what is done.
