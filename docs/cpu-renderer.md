@@ -11,12 +11,12 @@ start, the app says so in the log and uses the GPU.
 
 **Is it worth making the default?** On this laptop, yes, on Linux, once a person
 has checked the points under "Not checked" on a real desktop. It needs less than half
-the memory: 33 MB instead of 83 MB with the inbox open, 40 instead of 92 at full
+the memory: 34 MB instead of 84 MB with the inbox open, 43 instead of 94 at full
 screen, buffers counted for both. Starting and scrolling the list take less CPU
 time, opening mail about the same, and none of it takes GPU time. The price is
-scrolling a message at full screen: 16% more CPU time for plain text and about
-50% more for the HTML view (`docs/html-view.md`), 3.8 ms a frame instead of 2.6
-and 2.2 instead of 1.3, of the 16.7 ms a 60 Hz screen allows.
+scrolling a message at full screen: 39% more CPU time for plain text and 12% more
+for the HTML view (`docs/html-view.md`), 2.4 and 1.7 ms a frame instead of 1.3, of
+the 16.7 ms a 60 Hz screen allows. In a 1280x800 window it is 4 to 5% more.
 The default was not changed.
 
 ## How it works
@@ -79,44 +79,64 @@ MB, demo messages, three runs per row.
 
 | window | state | renderer | private | USS | PSS | GPU buffers | wl_shm | **total** | CPU ms | GPU ms | frame median ms | frame p95 ms |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1280x800 | `inbox` | gpu | 53.9 (51.8-70.0) | 123.2 (121.2-125.2) | 126.5 (124.3-128.3) | 29.1 (29.0-29.1) | 0.0 | **82.9** (80.8-99.0) | 109 (105-112) | 11 (8-13) | 1.39 (1.16-1.70) | 38.96 (37.52-50.38) |
-| 1280x800 | `inbox` | cpu | 24.9 (23.6-25.0) | 39.8 (38.4-39.8) | 43.8 (42.4-43.8) | 0.0 | 8.2 | **33.1** (31.8-33.2) | 68 (68-69) | 0 | 0.93 (0.90-0.94) | 8.75 (8.64-8.98) |
-| 1280x800 | `after5` | gpu | 60.7 (59.6-74.8) | 130.0 (129.0-130.1) | 133.1 (132.1-133.4) | 37.5 (33.5-37.5) | 0.0 | **98.3** (93.1-112.4) | 79 (76-80) | 66 (53-73) | 1.11 (1.07-1.17) | 7.76 (7.62-8.25) |
-| 1280x800 | `after5` | cpu | 33.3 (31.6-33.5) | 48.2 (46.5-48.4) | 52.2 (50.6-52.4) | 0.0 | 8.2 | **41.6** (39.8-41.7) | 78 (75-79) | 0 | 0.90 (0.85-0.93) | 9.16 (9.08-9.23) |
-| 1280x800 | `after5_idle40` | gpu | 52.4 (50.2-52.5) | 121.8 (119.5-122.0) | 125.0 (122.7-125.2) | 33.5 (33.5-37.5) | 0.0 | **86.0** (83.6-89.9) | 16 (16-18) | 0 |  |  |
-| 1280x800 | `after5_idle40` | cpu | 27.1 (25.4-27.6) | 42.0 (40.3-42.5) | 46.0 (44.4-46.5) | 0.0 | 8.2 | **35.3** (33.6-35.8) | 12 (11-13) | 0 |  |  |
-| full | `inbox` | gpu | 56.1 (56.0-60.1) | 125.6 (125.5-129.4) | 128.8 (128.6-132.7) | 35.8 | 0.0 | **92.0** (91.8-96.0) | 110 (108-110) | 20 (13-25) | 1.65 (1.49-1.81) | 38.05 (37.18-42.76) |
-| full | `inbox` | cpu | 24.5 (23.1-25.0) | 39.3 (38.0-39.8) | 47.1 (45.7-47.6) | 0.0 | 15.8 | **40.3** (38.9-40.8) | 73 (70-75) | 0 | 0.72 (0.71-0.77) | 10.00 (9.21-10.40) |
-| full | `after5` | gpu | 64.3 (61.8-67.3) | 133.6 (131.3-136.8) | 136.8 (134.5-139.9) | 47.5 (47.5-47.6) | 0.0 | **111.8** (109.4-114.8) | 81 (81-89) | 94 (77-110) | 1.10 (1.09-1.19) | 7.49 (7.22-9.06) |
-| full | `after5` | cpu | 31.5 (31.0-33.5) | 46.5 (45.9-48.4) | 54.3 (53.8-56.3) | 0.0 | 15.8 | **47.4** (46.8-49.3) | 86 (86-87) | 0 | 1.03 (0.96-1.09) | 9.56 (9.29-9.81) |
-| full | `after5_idle40` | gpu | 52.9 (50.5-52.9) | 122.1 (119.7-122.4) | 125.3 (123.0-125.5) | 47.5 (0.0-47.6) | 0.0 | **98.1** (52.9-100.5) | 17 (15-17) | 0 |  |  |
-| full | `after5_idle40` | cpu | 26.6 (25.3-27.4) | 41.5 (40.1-42.3) | 49.4 (48.0-50.1) | 0.0 | 15.8 | **42.4** (41.2-43.2) | 12 (12-13) | 0 |  |  |
+| 1280x800 | `inbox` | gpu | 54.7 (52.0-55.5) | 119.8 (117.1-120.4) | 123.8 (121.3-124.6) | 29.0 | 0.0 | **83.7** (81.0-84.5) | 111 (109-118) | 14 (13-19) | 1.48 (1.29-1.48) | 52.26 (41.90-53.66) |
+| 1280x800 | `inbox` | cpu | 25.4 (23.8-27.0) | 39.3 (37.8-40.9) | 43.3 (41.8-44.9) | 0.0 | 8.2 | **33.6** (32.0-35.2) | 70 | 0 | 0.52 (0.52-0.87) | 7.92 (7.72-8.43) |
+| 1280x800 | `after5` | gpu | 60.6 (60.1-62.1) | 125.7 (125.4-127.4) | 129.9 (129.5-131.6) | 33.2 (31.7-33.5) | 0.0 | **94.1** (91.7-95.4) | 97 (91-100) | 76 (62-77) | 1.13 (1.10-1.19) | 8.32 (8.02-9.69) |
+| 1280x800 | `after5` | cpu | 33.5 (31.1-33.5) | 47.5 (45.3-47.5) | 51.6 (49.3-51.6) | 0.0 | 8.2 | **41.7** (39.3-41.8) | 83 (81-84) | 0 | 0.62 (0.59-0.68) | 10.07 (9.64-10.75) |
+| 1280x800 | `after5_idle40` | gpu | 48.8 (48.6-50.6) | 113.8 (113.8-116.1) | 118.0 (118.0-120.2) | 0.1 (0.0-31.7) | 0.0 | **48.8** (48.7-82.3) | 16 (16-17) | 0 |  |  |
+| 1280x800 | `after5_idle40` | cpu | 25.8 (24.6-25.8) | 39.9 (38.9-40.0) | 44.0 (42.9-44.0) | 0.0 | 8.2 | **34.0** (32.8-34.1) | 13 (11-13) | 0 |  |  |
+| full | `inbox` | gpu | 58.3 (56.0-60.2) | 123.5 (121.0-125.2) | 127.6 (125.2-129.4) | 35.8 | 0.0 | **94.1** (91.8-96.0) | 119 (113-122) | 25 (24-26) | 1.83 (1.55-2.53) | 52.40 (42.43-57.11) |
+| full | `inbox` | cpu | 27.2 (25.1-27.2) | 41.1 (39.2-41.2) | 48.9 (46.9-49.0) | 0.0 | 15.8 | **43.0** (41.0-43.0) | 74 (72-81) | 0 | 0.55 (0.54-0.57) | 10.88 (10.04-14.81) |
+| full | `after5` | gpu | 65.8 (61.9-70.6) | 130.9 (127.3-135.7) | 135.1 (131.4-139.9) | 47.5 (47.3-47.5) | 0.0 | **113.0** (109.5-118.1) | 94 (93-106) | 133 (110-137) | 1.15 (1.12-1.27) | 7.68 (7.62-8.04) |
+| full | `after5` | cpu | 31.3 (29.8-33.0) | 45.5 (43.8-47.2) | 53.4 (51.7-55.0) | 0.0 | 15.8 | **47.2** (45.6-48.8) | 93 (89-96) | 0 | 0.69 (0.67-0.78) | 10.08 (10.00-12.05) |
+| full | `after5_idle40` | gpu | 50.8 (49.2-50.8) | 116.1 (114.5-116.3) | 120.3 (118.7-120.3) | 47.5 (11.8-47.5) | 0.0 | **96.7** (62.6-98.3) | 16 (16-20) | 0 |  |  |
+| full | `after5_idle40` | cpu | 25.5 (24.8-25.6) | 39.7 (38.9-39.9) | 47.6 (46.8-47.8) | 0.0 | 15.8 | **41.3** (40.6-41.4) | 13 (13-14) | 0 |  |  |
 
-In one of the three full screen GPU runs the driver reported 0 bytes of buffers
-after 40 idle seconds; that is the low end of that range.
+After 40 idle seconds the driver reported 0 bytes of GPU buffers in some runs,
+which makes the low end of those totals, and one median, too low. Compare
+**private** there.
 
 ## Scrolling
 
-From an earlier build of the same day, before the HTML view and before the
-private column existed; here **total** is USS plus buffers.
+The messages are the generated 20 KB newsletters of `docs/html-view.md`, shown as
+plain text.
 
-| window | state | renderer | USS | PSS | GPU buffers | wl_shm | **total** | CPU ms | GPU ms | frame median ms | frame p95 ms |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1280x800 | `scroll_list` | gpu | 57.6 (54.7-57.8) | 87.2 (85.0-87.3) | 28.7 | 0.0 | **86.3** (83.3-86.4) | 646 (606-673) | 632 (585-739) | 0.89 (0.85-0.93) | 1.26 (1.04-1.42) |
-| 1280x800 | `scroll_list` | cpu | 33.9 (33.8-34.0) | 38.0 (38.0-38.1) | 0.0 | 8.2 | **42.1** (42.0-42.2) | 467 (426-498) | 0 | 0.76 (0.58-0.80) | 1.22 (0.94-1.26) |
-| 1280x800 | `scroll_message` | gpu | 118.1 (115.5-120.4) | 147.8 (146.0-149.8) | 51.4 (49.8-55.6) | 0.0 | **169.6** (165.3-175.9) | 1370 (1355-1721) | 1541 (1502-1718) | 1.90 (1.87-3.01) | 2.87 (2.72-4.22) |
-| 1280x800 | `scroll_message` | cpu | 65.0 (64.8-67.3) | 69.2 (69.0-71.5) | 0.0 | 8.2 | **73.2** (73.0-75.5) | 1352 (1348-1429) | 0 | 2.10 (2.09-2.22) | 2.75 (2.75-3.08) |
-| full | `scroll_list` | gpu | 57.3 (56.6-59.4) | 86.7 (86.6-89.1) | 36.8 (36.8-36.9) | 0.0 | **94.1** (93.4-96.2) | 649 (618-716) | 1039 (992-1278) | 0.93 (0.90-1.17) | 1.30 (1.15-1.38) |
-| full | `scroll_list` | cpu | 36.1 (34.0-36.1) | 43.8 (41.9-44.0) | 0.0 | 15.8 | **51.9** (49.8-51.9) | 478 (447-499) | 0 | 0.72 (0.62-0.85) | 1.33 (1.16-1.40) |
-| full | `scroll_message` | gpu | 130.8 (127.8-131.4) | 160.2 (157.9-161.1) | 75.9 (75.7-75.9) | 0.0 | **206.6** (203.6-207.1) | 1851 (1791-1886) | 2839 (2364-2841) | 2.62 (2.54-2.73) | 5.59 (5.55-5.93) |
-| full | `scroll_message` | cpu | 79.4 (77.8-82.5) | 87.3 (85.8-90.6) | 0.0 | 15.8 | **95.2** (93.6-98.4) | 2154 (2107-2256) | 0 | 3.75 (3.60-3.83) | 4.76 (4.24-5.30) |
+| window | state | renderer | private | USS | PSS | GPU buffers | wl_shm | **total** | CPU ms | GPU ms | frame median ms | frame p95 ms |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1280x800 | `scroll_list` | gpu | 53.2 (49.9-53.3) | 120.1 (115.8-121.8) | 123.3 (119.5-124.4) | 28.8 (28.8-28.9) | 0.0 | **82.0** (78.8-82.2) | 618 (610-626) | 874 (598-924) | 0.87 (0.87-0.89) | 1.11 (1.07-1.26) |
+| 1280x800 | `scroll_list` | cpu | 29.3 (29.2-29.6) | 43.3 (43.2-43.5) | 47.3 (47.2-47.5) | 0.0 | 8.2 | **37.5** (37.4-37.8) | 396 (390-396) | 0 | 0.50 (0.50-0.51) | 0.88 (0.88-0.91) |
+| 1280x800 | `scroll_message` | gpu | 100.5 (100.3-102.2) | 168.0 (167.0-173.3) | 172.0 (171.5-177.1) | 41.0 (40.8-41.1) | 0.0 | **141.6** (141.3-143.1) | 939 (937-994) | 1503 (1205-1629) | 1.10 (1.10-1.17) | 1.81 (1.68-1.91) |
+| 1280x800 | `scroll_message` | cpu | 53.8 (52.9-54.9) | 68.5 (67.6-73.5) | 73.2 (72.4-77.6) | 0.0 | 8.2 | **62.0** (61.1-63.2) | 990 (982-1016) | 0 | 1.39 (1.36-1.42) | 1.96 (1.87-2.15) |
+| full | `scroll_list` | gpu | 50.8 (50.2-51.3) | 118.2 (116.8-119.0) | 121.2 (120.0-121.8) | 36.9 (36.9-37.0) | 0.0 | **87.9** (87.1-88.1) | 656 (654-657) | 986 (925-996) | 0.93 (0.92-0.94) | 1.33 (1.32-1.33) |
+| full | `scroll_list` | cpu | 27.1 (26.8-29.2) | 41.2 (40.8-43.2) | 48.9 (48.6-51.0) | 0.0 | 15.8 | **43.0** (42.6-45.0) | 393 (384-399) | 0 | 0.52 (0.51-0.52) | 1.07 (1.02-1.08) |
+| full | `scroll_message` | gpu | 110.4 (109.2-112.3) | 178.5 (176.6-179.6) | 183.2 (180.6-183.4) | 59.2 (58.4-59.2) | 0.0 | **169.6** (168.4-170.7) | 1095 (1081-1162) | 2213 (1811-2244) | 1.27 (1.26-1.33) | 2.21 (2.07-2.33) |
+| full | `scroll_message` | cpu | 59.9 (59.3-61.4) | 74.7 (74.0-77.3) | 83.3 (82.5-85.8) | 0.0 | 15.8 | **75.7** (75.1-77.2) | 1527 (1486-1554) | 0 | 2.38 (2.29-2.40) | 3.36 (3.10-3.45) |
 
 Every run drew about 480 frames in 8 s, so neither renderer missed the 60 Hz
-pace. The same for HTML messages is in `docs/html-view.md`.
+pace. The same messages in the HTML view are in `docs/html-view.md`.
+
+## What was made faster
+
+A CPU profile of scrolling an HTML message at full screen showed three things that
+stood out. Median of three runs, CPU time for 8 s:
+
+| what | share of the profile | change |
+| --- | ---: | --- |
+| filtering pictures | 21% | a picture at its own size is copied; an enlarged one works out its columns once and not for every row |
+| blending text | 27% | the result for a coverage is remembered per colour and background |
+| hashing glyph outlines, twice a frame | 9% | the hash `clip.Path` has made already is used |
+
+| full screen, `scroll_message` | CPU ms before | after | GPU renderer | frame p95 ms before | after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HTML view | 1528 | 1178 | 1048 | 5.07 | 2.37 |
+| plain text | 1847 | 1527 | 1095 | 3.81 | 3.36 |
+
+What is left is drawing text. A partial redraw still gives the pixels of a full
+one (`TestSoftPartialEqualsFull`, `TestCPURendererPartialRedraw`).
 
 ## USS depends on what else runs
 
-The GPU rows above show 123 MB of USS for the inbox. An earlier series the same
+In one series the GPU renderer had 123 MB of USS with the inbox open. An earlier one the same
 day, same laptop and same settings, had 58 MB (54-62), and the one run on the
 real desktop 119 MB. The CPU renderer had 32 MB and 40 MB in the two series.
 
@@ -128,8 +148,9 @@ other programs. (That this is why the first series was low is a conclusion, not
 something that was measured then.) The kernel can drop those pages when memory is
 short, which is why the total here uses private memory only.
 
-By USS plus buffers the GPU renderer took 84 to 154 MB with the inbox open, by
-the total above 81 to 99 MB; the CPU renderer took 38 to 48 MB and 32 to 33 MB.
+In those series, by USS plus buffers the GPU renderer took 84 to 154 MB with the
+inbox open, by the total as counted here 81 to 99 MB; the CPU renderer took 38 to
+48 MB and 32 to 33 MB.
 
 ## Limits
 
@@ -178,6 +199,9 @@ THUNDERGOPHER_MEMDRIVE_SCROLLTEST=8s THUNDERGOPHER_MEMDRIVE_BODYKB=20
 # add for HTML messages in the HTML view, or the same ones as "plain" text
 THUNDERGOPHER_MEMDRIVE_BODYKB=20 THUNDERGOPHER_MEMDRIVE_HTML=view
 
+# add for heap profiles at every state and CPU profiles of scrolling
+THUNDERGOPHER_MEMDRIVE_PROF=<dir>
+
 grep buffers cpu.txt gpu.txt
 ```
 
@@ -185,6 +209,6 @@ Tests: `task native:check` runs all of them, or
 
 ```
 go test -tags novulkan ./native/screens -run CPU
-go test -tags novulkan gioui.org/gpu
+go test -tags novulkan gioui.org/app gioui.org/gpu
 go test -tags novulkan gioui.org/gpu/internal/rendertest -soft
 ```
