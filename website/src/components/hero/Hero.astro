@@ -1,7 +1,7 @@
 ---
 /**
  * Hero: section #top. Wordmark as the page's only <h1>, tagline, lead,
- * actions, facts row, then the live app preview in a labeled frame.
+ * actions, then the live app preview in a labeled frame.
  */
 import Wordmark from '../shell/Wordmark.astro';
 import Panel from '../shell/Panel.astro';
@@ -17,6 +17,8 @@ import { SITE } from '../../data/site';
         <li>{SITE.version}</li>
         <li>{SITE.licence}</li>
         <li>linux first</li>
+        <li>go + gio</li>
+        <li>imap / smtp</li>
       </ul>
       <h1 id="hero-title" class="hero__title" tabindex="-1">
         <span class="sr-only">thundergopher</span>
@@ -25,23 +27,15 @@ import { SITE } from '../../data/site';
       <div class="hero__grid">
         <div>
           <p class="hero__tagline">{SITE.tagline}.</p>
-          <p class="hero__lead">
-            A native desktop client for IMAP and SMTP, written in Go with Gio. No Electron, no
-            webview, no browser engine. Driven from the keyboard, with 22 themes and room for your own.
-          </p>
-        </div>
-        <div class="hero__side">
           <div class="hero__actions">
             <a class="btn btn--primary" href="#install">install</a>
             <a class="btn" href={SITE.repo} rel="noopener">source on github</a>
           </div>
-          <ul class="hero__facts bars" role="list">
-            <li>go + gio</li>
-            <li>imap / smtp</li>
-            <li>22 themes</li>
-            <li>mcp: opt-in</li>
-          </ul>
         </div>
+        <p class="hero__lead">
+          A native desktop client for IMAP and SMTP, written in Go with Gio. No Electron, no
+          webview, no browser engine. Driven from the keyboard, with 22 themes and room for your own.
+        </p>
       </div>
     </div>
 
@@ -68,7 +62,7 @@ import { SITE } from '../../data/site';
     padding-block: var(--space-4) var(--space-6);
   }
   .hero__meta {
-    margin-bottom: var(--space-3);
+    margin-bottom: calc(var(--space-3) + var(--space-2));
     color: var(--text-2);
     font-size: var(--fs-small);
     font-weight: 400;
@@ -78,7 +72,7 @@ import { SITE } from '../../data/site';
     line-height: 1;
   }
   .hero__title .wordmark {
-    width: min(100%, 60rem);
+    width: 100%;
     height: auto;
   }
   .hero__grid {
@@ -89,7 +83,7 @@ import { SITE } from '../../data/site';
   @media (min-width: 960px) {
     .hero__grid {
       grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-      align-items: end;
+      align-items: start;
     }
   }
   .hero__tagline {
@@ -103,32 +97,15 @@ import { SITE } from '../../data/site';
   }
   .hero__lead {
     max-width: 62ch;
-    margin-top: var(--space-3);
     color: var(--text-2);
     font-size: var(--fs-hero-lead);
     line-height: var(--lh-prose);
-  }
-  .hero__side {
-    display: grid;
-    gap: var(--space-4);
-    justify-items: start;
-  }
-  @media (min-width: 960px) {
-    .hero__side {
-      justify-items: end;
-    }
   }
   .hero__actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-  }
-  .hero__facts > :last-child {
-    padding-right: 0;
-  }
-  .hero__facts {
-    color: var(--text-2);
-    font-size: var(--fs-small);
+    margin-top: var(--space-4);
   }
   .hero__frame {
     --panel-bg: var(--bg-3);
@@ -151,9 +128,9 @@ import { SITE } from '../../data/site';
   .hero__hint-touch {
     display: none;
   }
-  /* already in the text above; without it the row fits a phone */
+  /* the facts the text below repeats; without them the row fits a phone */
   @media (max-width: 559.98px) {
-    .hero__facts > :nth-child(3) {
+    .hero__meta > :nth-child(n + 4) {
       display: none;
     }
   }
