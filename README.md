@@ -170,7 +170,7 @@ no key sends mail
 - mail only goes out when you press the confirm button in compose. no key, timer, autosave, MCP tool or flag sends
 - certificates are checked for every non-loopback host, and only loopback gets relaxed (Proton Bridge's self-signed cert). plaintext IMAP/SMTP is refused for anything non-loopback
 - passwords live only in the OS keyring, no plaintext fallback, so with no keyring, adding an account fails
-- no telemetry: the Go code imports no `net/http` package (you can check). it talks to your mail servers over IMAP/SMTP and, only when you press `b`, hands a local temp page to your browser . also, idk why id have telemetry .
+- no telemetry. it talks to your mail servers over IMAP/SMTP and, only when you press `b`, hands a local temp page to your browser. the one other thing that can reach the internet is loading pictures in the HTML view, which is off until you turn it on (`native/remoteimage` is the only native code that imports `net/http`, you can check). also, idk why id have telemetry .
 
 ## known limits
 
@@ -185,7 +185,7 @@ no key sends mail
 
 ## roadmap
 
-roughly in this order: in-app HTML rendering, attachments when composing, OAuth (Outlook / Microsoft 365), Windows and macOS support, packaging
+roughly in this order: attachments when composing, OAuth (Outlook / Microsoft 365), Windows and macOS support, packaging
 
 ## legacy Wails app
 
