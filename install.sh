@@ -28,9 +28,8 @@
 # here, it builds from source (a minute or two).
 # macOS: the maintainer has no Mac, so only CI checks this there. Building needs
 # Go and the Xcode command line tools (xcode-select --install). The app opens
-# links and HTML with
-# xdg-open on Linux and `open` on macOS (v0.1.2 or newer); the macOS path has
-# compiled in CI but nobody has tried it on a Mac.
+# links and HTML with xdg-open on Linux and `open` on macOS (v0.1.2 or newer);
+# the macOS path has compiled in CI but nobody has tried it on a Mac.
 # Run from a checkout it always builds that checkout.
 #   THUNDERGOPHER_FROM_SOURCE=1   skip the prebuilt tarball
 # Everything is inside main(), which runs only on the last line, so a download

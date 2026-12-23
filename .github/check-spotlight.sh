@@ -5,10 +5,12 @@ app="$1"
 # CI machines come with an old index that never picks up new files, whatever they
 # are, so rebuild it first. A normal Mac does not need this.
 sudo mdutil -E / /System/Volumes/Data
-for _ in $(seq 1 30); do
+start=$SECONDS
+while ((SECONDS - start < 300)); do # the slower Intel machines need more than a minute
 	found="$(mdfind 'kMDItemContentType == "com.apple.application-bundle"' | grep -Fx "$app")" && break
 	sleep 2
 done
+echo "waited $((SECONDS - start)) s; Spotlight knows $(mdfind 'kMDItemContentType == "com.apple.application-bundle"' | wc -l) apps"
 [[ -n "$found" ]] || { echo "Spotlight does not list $app"; exit 1; }
 echo "Spotlight: $found"
 # Launchpad's own list. macOS 26 replaced Launchpad and has no such file.
