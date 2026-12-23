@@ -27,7 +27,8 @@
 # compiler needed) and checks its sha256. If there is none, or it will not run
 # here, it builds from source (a minute or two).
 # macOS: the maintainer has no Mac, so only CI checks this there. Building needs
-# Go and the Xcode command line tools (xcode-select --install). The app opens links and HTML with
+# Go and the Xcode command line tools (xcode-select --install). The app opens
+# links and HTML with
 # xdg-open on Linux and `open` on macOS (v0.1.2 or newer); the macOS path has
 # compiled in CI but nobody has tried it on a Mac.
 # Run from a checkout it always builds that checkout.
@@ -52,6 +53,29 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # inst MODE SRC DST: like install -Dm (macOS install has no -D).
 inst() { mkdir -p "$(dirname "$3")" && install -m "$1" "$2" "$3"; }
+
+# lower_min_macos BINARY: the v0.1.1 and v0.1.2 programs are marked as needing the
+# macOS of the machine that built them (15 or 26), so an app made from them would
+# not open on anything older. Mark them for macOS 12, like later releases are.
+lower_min_macos() {
+	perl -e '
+		open(my $f, "+<:raw", $ARGV[0]) or die "open: $!\n";
+		read($f, my $head, 32) == 32 or die "short file\n";
+		my ($magic, $ncmds) = (unpack("V5", $head))[0, 4];
+		$magic == 0xfeedfacf or die "not a 64-bit Mach-O file\n";
+		for (my $at = 32; $ncmds > 0; $ncmds--) {
+			seek($f, $at, 0);
+			read($f, my $cmd, 16) == 16 or die "short file\n";
+			my ($type, $size, $platform, $min) = unpack("V4", $cmd);
+			if ($type == 0x32 && $platform == 1 && $min > 0xc0000) { # LC_BUILD_VERSION, macOS, 12.0
+				seek($f, $at + 12, 0);
+				print $f pack("V", 0xc0000);
+			}
+			$at += $size;
+		}
+		close($f) or die "close: $!\n";
+	' "$1"
+}
 
 # make_app BINARY OUT.app [VERSION]: wrap the program in a macOS app bundle.
 make_app() {
@@ -94,6 +118,7 @@ install_program() {
 		rm -rf "$out"
 		cp -R "$app" "$out"
 	else
+		lower_min_macos "$binary" || say "Note: the app may not open on this version of macOS."
 		make_app "$binary" "$out" "$version"
 	fi
 	ln -sfn "$macapp/Contents/MacOS/thundergopher" "$bin/thundergopher"

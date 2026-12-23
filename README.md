@@ -40,7 +40,7 @@ linux (the one i care abt):
 
 grabs the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to `~/.local`. no go or compiler needed. if theres no release for your machine, it wont run here (missing libs) or the checksum is off, it builds from source instead (a minute or two, needs go, gcc and the headers below, and on arch it offers to pacman them for you). built on arch so older distros might not run the prebuilt one, the script checks and falls back
 
-macos (experimental, i dont have a mac so i cant test it, if something is off pls open an issue):
+macos 12 or newer (experimental, i dont have a mac so only ci tests it, if something is off pls open an issue):
 
     curl -fsSL https://raw.githubusercontent.com/edwrdq/thundergopher/main/install.sh | bash
 

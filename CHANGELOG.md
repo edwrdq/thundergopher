@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Fixed
 
 - macOS: Spotlight and Launchpad could not find the app, because only a bare program was installed. `install.sh` now installs `~/Applications/thundergopher.app` (`/Applications` as root), and the macOS release archives contain `thundergopher.app`. Running the installer again fixes an existing install.
+- macOS: release programs were marked as needing the macOS of the build machine (26 on Apple silicon, 15 on Intel), so an app made from them did not open on older versions. They are now built for macOS 12 and newer, and `install.sh` corrects the mark when it installs v0.1.2.
 
 ## [0.1.2] - 2026-12-21
 

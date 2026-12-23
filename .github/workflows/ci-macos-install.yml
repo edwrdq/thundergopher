@@ -6,9 +6,9 @@ name: ci-macos-install
 on:
   push:
     branches: [main]
-    paths: ['install.sh', 'packaging/release/**', '.github/check-macos-app.sh', '.github/workflows/ci-macos-install.yml']
+    paths: ['install.sh', 'packaging/release/**', '.github/check-*.sh', '.github/workflows/ci-macos-install.yml']
   pull_request:
-    paths: ['install.sh', 'packaging/release/**', '.github/check-macos-app.sh', '.github/workflows/ci-macos-install.yml']
+    paths: ['install.sh', 'packaging/release/**', '.github/check-*.sh', '.github/workflows/ci-macos-install.yml']
   workflow_dispatch:
 
 permissions:
@@ -39,11 +39,6 @@ jobs:
           /bin/bash -s -- uninstall < install.sh
           test ! -e "$APP"
           test ! -L ~/.local/bin/thundergopher
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: window-${{ matrix.runner }}
-          path: window.png
 
   # What the next release and a source build will give.
   built:

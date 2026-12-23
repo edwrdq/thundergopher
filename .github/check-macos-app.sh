@@ -13,5 +13,4 @@ vtool -show-build "$app/Contents/MacOS/thundergopher"
 open -a "$app" --args -demo
 sleep 5
 pgrep -fl "$app/Contents/MacOS/thundergopher"
-screencapture -x window.png || true
 pkill -f "$app/Contents/MacOS/thundergopher"

@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# check-spotlight.sh APP: does Spotlight list the app? Used by ci-macos-install.
+# check-spotlight.sh APP: do Spotlight and Launchpad list the app? Used by ci-macos-install.
 set -uo pipefail
 app="$1"
-mdutil -s /
-mdutil -s /System/Volumes/Data
-for _ in $(seq 1 20); do
-	found="$(mdfind 'kMDItemContentType == "com.apple.application-bundle"' | grep -Fx "$app")" && { echo "found: $found"; exit 0; }
+# CI machines come with an old index that never picks up new files, whatever they
+# are, so rebuild it first. A normal Mac does not need this.
+sudo mdutil -E / /System/Volumes/Data
+for _ in $(seq 1 30); do
+	found="$(mdfind 'kMDItemContentType == "com.apple.application-bundle"' | grep -Fx "$app")" && break
 	sleep 2
 done
-echo "not found; what Spotlight knows:"
-mdls "$app"
-mdfind 'kMDItemContentType == "com.apple.application-bundle"' | wc -l
-mdfind 'kMDItemCFBundleIdentifier == "com.apple.Safari"'
-mdfind -name thundergopher
-exit 1
+[[ -n "$found" ]] || { echo "Spotlight does not list $app"; exit 1; }
+echo "Spotlight: $found"
+# Launchpad's own list. macOS 26 replaced Launchpad and has no such file.
+db="$(getconf DARWIN_USER_DIR)com.apple.dock.launchpad/db/db"
+if [[ -f "$db" ]]; then
+	title="$(sqlite3 "$db" "select title from apps where bundleid = 'io.github.edwrdq.thundergopher'")"
+	[[ "$title" == thundergopher ]] || { echo "Launchpad does not list it"; exit 1; }
+	echo "Launchpad: $title"
+fi
