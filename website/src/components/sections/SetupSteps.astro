@@ -1,9 +1,8 @@
 ---
 /**
  * SetupSteps (#setup): the eight first-run wizard steps, README "First run".
- * Ordered list of labeled panels 01..08.
+ * Ordered list, 01..08, each step a stop on a line.
  */
-import Panel from '../shell/Panel.astro';
 
 const steps = [
   { name: 'Welcome', line: 'Opens by itself when no account is configured.' },
@@ -17,13 +16,14 @@ const steps = [
 ];
 ---
 
-<ol class="steps-list grid" role="list" style="--min: 150px">
+<ol class="steps-list" role="list">
   {
     steps.map((s, i) => (
-      <Panel as="li" label={String(i + 1).padStart(2, '0')} class="steps-card">
+      <li class="steps-card">
+        <span class="steps-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
         <p class="steps-name">{s.name}</p>
         <p class="steps-line">{s.line}</p>
-      </Panel>
+      </li>
     ))
   }
 </ol>
@@ -33,6 +33,26 @@ const steps = [
     list-style: none;
     margin: 0;
     padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: calc(var(--space-4) + var(--space-3));
+  }
+  /* the line runs on through the row; the number sits on it like a panel label */
+  .steps-card {
+    position: relative;
+    padding: var(--space-4) var(--space-4) 0 0;
+    border-top: var(--border-thickness) solid var(--border);
+  }
+  .steps-num {
+    position: absolute;
+    top: calc(var(--border-thickness) / -2);
+    left: calc(-1 * var(--space-2));
+    transform: translateY(-50%);
+    padding-inline: var(--space-2);
+    background: var(--bg-3);
+    color: var(--text-1);
+    font-weight: 500;
+    line-height: 1.2;
   }
   /* eight steps: two full rows of four */
   @media (min-width: 720px) {
@@ -45,9 +65,9 @@ const steps = [
     font-weight: 500;
   }
   .steps-line {
-    margin-top: var(--space-2);
+    margin-top: var(--space-1);
     color: var(--text-2);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-small);
     line-height: var(--lh-prose);
   }
 </style>
