@@ -40,11 +40,6 @@ const FIXES: Record<string, { was: string; now: string }> = {
     was: 'load remote content in this email',
     now: 'load remote content in this email (for now it loads nothing; pictures are a setting)',
   },
-  // docs/html-view.md, "Pictures from the internet"
-  H: {
-    was: 'switch the open email between plain text and HTML (nothing is loaded from the network)',
-    now: 'switch the open email between plain text and HTML (nothing is loaded from the network unless you turn pictures on)',
-  },
   // keys.go, scrollReader: scrolls the HTML view as well
   'C-d': { was: 'scroll message down (plain text only)', now: 'scroll message down' },
   'C-u': { was: 'scroll message up (plain text only)', now: 'scroll message up' },
