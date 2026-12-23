@@ -1,0 +1,258 @@
+---
+/**
+ * KeyBoard (kb-): the app's keys on a drawn US keyboard, beside the key list.
+ * The keys of the chosen group (KeyTabs, `keytabs:change`) are lit. While the
+ * board has focus, a pressed key goes down (.is-pressed until keyup) and its
+ * description from the real key table appears in an aria-live line; clicking a
+ * drawn key says what it does in the chosen group. Site keys are suspended in
+ * [data-keys="local"]. Nothing is sent anywhere; it only shows text. Hidden
+ * without JS and on phones: everything on it is in the list as well.
+ */
+import Panel from '../shell/Panel.astro';
+
+interface Bind {
+  id: string;
+  keys: string;
+  desc: string;
+}
+interface Group {
+  id: string;
+  binds: Bind[];
+}
+interface Props {
+  groups: Group[];
+}
+const { groups } = Astro.props;
+
+// [cap id, width in units, text]. Every row is 15 units wide.
+type Cap = [id: string, w: number, text?: string];
+const letters = (s: string): Cap[] => [...s].map((c) => [c, 1]);
+const ROWS: Cap[][] = [
+  [['esc', 1.5], ...letters('qwertyuiop[]'), ['', 1.5]],
+  [['', 1.75], ...letters("asdfghjkl;'"), ['enter', 2.25]],
+  [['shift', 2.25], ...letters('zxcvbnm,./'), ['', 2.75]],
+  [['ctrl', 1.75], ['', 1.25], ['', 1.25], ['space', 6.5, ' '], ['', 1.25], ['', 1.25], ['', 1.75]],
+];
+const known = new Set(ROWS.flat().map(([id]) => id));
+
+/** The caps of one step: "G" -> shift g, "C-d" -> ctrl d, "?" -> shift /. */
+const capsOf = (step: string): string[] => {
+  if (step === 'Enter') return ['enter'];
+  if (step === 'Escape') return ['esc'];
+  if (step === '?') return ['shift', '/'];
+  if (step.startsWith('C-') && step.length > 2) return ['ctrl', ...capsOf(step.slice(2))];
+  if (/^[A-Z]$/.test(step)) return ['shift', step.toLowerCase()];
+  return [step];
+};
+const everything = groups.flatMap((g) =>
+  g.binds.map((b) => {
+    const steps = b.keys.split(' ').map(capsOf);
+    const missing = steps.flat().find((c) => !known.has(c));
+    if (missing) throw new Error(`KeyBoard: "${b.keys}" needs a key that is not drawn: ${missing}`);
+    return { id: b.id, keys: b.keys, desc: b.desc, group: g.id, steps };
+  }),
+);
+const bound = new Set(everything.flatMap((b) => b.steps.flat()));
+---
+
+<Panel label="try the keys" id="keyboard" class="kb" data-requires-js still>
+  <div
+    class="kb-box"
+    data-keys="local"
+    data-keyboard
+    role="group"
+    aria-label="Drawn keyboard. Press a key to see what it does in thundergopher."
+    aria-describedby="kb-out"
+    data-binds={JSON.stringify(everything)}
+  >
+    <div class="kb-board" aria-hidden="true">
+      {
+        ROWS.map((row) => (
+          <div class="kb-row">
+            {row.map(([id, w, text]) => (
+              <span
+                class:list={['kb-cap', { 'kb-cap--bound': bound.has(id) }]}
+                style={`--w:${w}`}
+                data-cap={bound.has(id) ? id : undefined}
+              >
+                {text ?? id}
+              </span>
+            ))}
+          </div>
+        ))
+      }
+    </div>
+  </div>
+  <p class="kb-out" id="kb-out" aria-live="polite" data-keyboard-out>Click the keyboard, then press a key.</p>
+</Panel>
+
+<style is:global>
+  /* nothing to press on a phone */
+  @media (hover: none) and (pointer: coarse), (max-width: 559.98px) {
+    .kb {
+      display: none;
+    }
+  }
+  .kb-box {
+    padding: var(--space-2);
+    border: var(--border-thickness) solid transparent;
+    border-radius: var(--radius-key);
+    cursor: pointer;
+  }
+  .kb-box:focus,
+  .kb-box:focus-visible {
+    border-color: var(--border-hover);
+    outline: none;
+  }
+  .kb-board {
+    display: grid;
+    gap: 5px;
+    user-select: none;
+  }
+  .kb-row {
+    display: flex;
+    gap: 5px;
+  }
+  .kb-cap {
+    display: flex;
+    flex: var(--w) 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: clamp(34px, 3.6vw, 46px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-key);
+    color: var(--text-3);
+    font-size: var(--fs-small);
+    line-height: 1;
+    transition:
+      border-color var(--dur) var(--ease),
+      background-color var(--dur) var(--ease),
+      transform var(--dur) var(--ease);
+  }
+  .kb-cap:not(.kb-cap--bound) {
+    opacity: 0.45;
+  }
+  /* in the chosen group: the keycap look, with the accent on its lower edge */
+  .kb-cap.is-in {
+    border: var(--border-thickness) solid var(--border-hover);
+    border-bottom: calc(var(--border-thickness) * 2.5) solid var(--accent);
+    background: var(--hover);
+    color: var(--text-1);
+    font-size: 1rem;
+    font-weight: 500;
+  }
+  .kb-cap.is-pressed {
+    border: var(--border-thickness) solid var(--border-hover);
+    background: var(--active);
+    color: var(--text-1);
+    transform: translateY(3px);
+  }
+  .kb-out {
+    min-height: calc(2em * var(--lh-prose));
+    margin-top: var(--space-2);
+    padding-inline: var(--space-2);
+    color: var(--text-1);
+    line-height: var(--lh-prose);
+  }
+</style>
+
+<script>
+  interface B {
+    id: string;
+    keys: string;
+    desc: string;
+    group: string;
+    steps: string[][];
+  }
+  const box = document.querySelector<HTMLElement>('[data-keyboard]');
+  const out = document.querySelector<HTMLElement>('[data-keyboard-out]');
+  if (box && out) {
+    const binds: B[] = JSON.parse(box.dataset.binds ?? '[]');
+    const caps = new Map(Array.from(box.querySelectorAll<HTMLElement>('[data-cap]')).map((c) => [c.dataset.cap ?? '', c]));
+    const idle = out.textContent ?? '';
+    const MODIFIERS = ['shift', 'ctrl'];
+    box.tabIndex = 0;
+    let active = binds[0]?.group ?? '';
+    let pending: string[] = [];
+    let pendingAt = 0;
+
+    const clear = (): void => caps.forEach((c) => c.classList.remove('is-pressed'));
+    const press = (ids: string[]): void => ids.forEach((id) => caps.get(id)?.classList.add('is-pressed'));
+    const show = (group: string): void => {
+      active = group;
+      const lit = new Set(binds.filter((b) => b.group === group).flatMap((b) => b.steps.flat()));
+      caps.forEach((c, id) => c.classList.toggle('is-in', lit.has(id)));
+      clear();
+      pending = [];
+      out.textContent = idle;
+    };
+    document.addEventListener('keytabs:change', (e) => show((e as CustomEvent).detail.group));
+    show(active);
+
+    const nice = (keys: string): string => keys.replace(/C-/g, 'ctrl-');
+    const say = (b: B): string => `${nice(b.keys)}: ${b.desc}`;
+
+    /** The key's name as the app's keymap writes it: "j", "G", "C-d", "Enter", "Escape". */
+    const nameOf = (e: KeyboardEvent): string => {
+      if (e.altKey || e.metaKey) return '';
+      if (e.key === 'Enter' || e.key === 'Escape') return e.key;
+      if (e.key.length !== 1) return '';
+      return e.ctrlKey ? 'C-' + e.key.toLowerCase() : e.key;
+    };
+    // prefer a bind of the shown group when a key string is bound twice
+    const pick = (keys: string): B | undefined => {
+      const all = binds.filter((b) => b.keys === keys);
+      return all.find((b) => b.group === active) ?? all[0];
+    };
+
+    box.addEventListener('keydown', (e) => {
+      const name = nameOf(e);
+      if (!name) return;
+      const now = Date.now();
+      if (pending.length && now - pendingAt >= 1000) pending = [];
+      let seq = pending.length ? [...pending, name] : [name];
+      let hit = pick(seq.join(' '));
+      if (!hit && pending.length) {
+        seq = [name];
+        hit = pick(name);
+      }
+      clear();
+      if (hit) {
+        pending = [];
+        press(hit.steps[hit.steps.length - 1] ?? []);
+        out.textContent = say(hit);
+        // Only keys of the shown group may be swallowed; never other browser shortcuts.
+        if (hit.group === active) e.preventDefault();
+        return;
+      }
+      const start = seq.join(' ') + ' ';
+      const next = binds.filter((b) => b.keys.startsWith(start));
+      if (next.length) {
+        pending = seq;
+        pendingAt = now;
+        press(next[0]?.steps[seq.length - 1] ?? []);
+        out.textContent = `${seq.join(' ')}, then ${next.map((b) => b.keys.slice(start.length)).join(' ')}`;
+        if (!e.ctrlKey) e.preventDefault();
+        return;
+      }
+      pending = [];
+      out.textContent = `${nice(name)}: not bound in the app`;
+      // Unbound: leave the browser alone (Tab, shortcuts, scrolling keys).
+    });
+    box.addEventListener('keyup', clear);
+    box.addEventListener('blur', () => {
+      clear();
+      pending = [];
+    });
+    box.addEventListener('click', (e) => {
+      const id = (e.target as Element).closest<HTMLElement>('[data-cap]')?.dataset.cap;
+      if (!id) return;
+      const on = binds.filter((b) => b.steps.some((s) => s.includes(id) && (MODIFIERS.includes(id) || s[s.length - 1] === id)));
+      const here = on.filter((b) => b.group === active);
+      const hit = here[0] ?? on[0];
+      if (MODIFIERS.includes(id)) out.textContent = `${id}: hold it with ${on.map((b) => nice(b.keys)).join(', ')}`;
+      else if (hit) out.textContent = (here.length ? here : on.filter((b) => b.group === hit.group)).map(say).join('. ');
+    });
+  }
+</script>

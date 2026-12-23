@@ -42,7 +42,7 @@ const rows = [
     }
   </div>
 
-  <ul class="grid tg-gal-grid" id="tg-gal-grid" role="list" style="--min: 170px">
+  <ul class="tg-gal-grid" id="tg-gal-grid" role="list" data-show="all">
     {
       THEMES.map((t) => (
         <li data-kind={t.kind}>
@@ -75,6 +75,12 @@ const rows = [
         </li>
       ))
     }
+    <li class="tg-gal-own">
+      <a href="#tg-gal-json" class="tg-gal-ownlink">
+        <strong>+ your own</strong>
+        <span>One JSON file: a base theme and the colours you change.</span>
+      </a>
+    </li>
   </ul>
 </div>
 
@@ -89,7 +95,45 @@ const rows = [
     list-style: none;
     margin: 0;
     padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3);
+  }
+  /* the last card takes what is left of the row. 22, 15 or 7 themes in 3 to 6
+     columns (phones hide it): change these when a theme is added */
+  .tg-gal-own {
+    grid-column: span var(--own, 2);
+  }
+  @media (min-width: 560px) {
+    .tg-gal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    [data-show='dark'] { --own: 3; }
+    [data-show='light'] { --own: 2; }
+  }
+  @media (min-width: 720px) {
+    .tg-gal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    [data-show='dark'], [data-show='light'] { --own: 1; }
+  }
+  @media (min-width: 1024px) {
+    .tg-gal-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    [data-show='dark'] { --own: 3; }
+    [data-show='light'] { --own: 5; }
+  }
+  .tg-gal-ownlink {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-1);
+    height: 100%;
+    padding: var(--panel-pad);
+    border: var(--border-thickness) dashed var(--border);
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-prose);
+    text-decoration: none;
+    transition: border-color var(--border-hover-transition);
+  }
+  .tg-gal-ownlink:hover {
+    border-color: var(--border-hover);
   }
   .tg-gal-card {
     display: block;
@@ -171,7 +215,6 @@ const rows = [
   /* phones: name and colours only, so 22 themes stay a short list */
   @media (max-width: 559.98px) {
     .tg-gal-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-2);
     }
     .tg-gal-card {
@@ -180,6 +223,7 @@ const rows = [
     .tg-gal-prev {
       padding: 10px 6px 6px;
     }
+    .tg-gal-own,
     .tg-gal-row,
     .tg-gal-meta {
       display: none;
@@ -223,6 +267,7 @@ const rows = [
         if (li) li.hidden = f !== 'all' && li.dataset.kind !== f;
       }
       grid?.setAttribute('aria-labelledby', tab.id);
+      if (grid) grid.dataset.show = f;
       if (focus) tab.focus();
     };
     grid?.setAttribute('role', 'tabpanel');

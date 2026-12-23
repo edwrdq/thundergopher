@@ -3,7 +3,8 @@
  * KeyTabs: key groups as ARIA tabs made of keycap buttons, one panel per group
  * with a key -> description list. Without JS every panel is visible and the tab
  * row is hidden. Roving tabindex; Left/Right/Home/End move and activate.
- * Broadcasts `keytabs:change` (detail.group) on document for KeyStrip.
+ * Broadcasts `keytabs:change` (detail.group) on document for KeyBoard, which goes
+ * in the slot beside the list.
  */
 import Panel from '../shell/Panel.astro';
 import Keycap from '../shell/Keycap.astro';
@@ -51,6 +52,8 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
       ))
     }
   </div>
+  <div class="keytabs-body">
+    <div class="keytabs-panels">
   {
     groups.map((g) => (
       <Panel
@@ -88,6 +91,9 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
       </Panel>
     ))
   }
+    </div>
+    <slot />
+  </div>
 </div>
 
 <style>
@@ -107,11 +113,25 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
     color: var(--text-2);
     font-size: var(--fs-small);
   }
+  .keytabs-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space-4) + 0.5em) var(--space-4);
+    align-items: start;
+  }
+  @media (min-width: 1100px) {
+    :global(html:not(.no-js)) .keytabs-body {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+  }
   .keytabs-panel[hidden] {
     display: none;
   }
-  .keytabs-panel + .keytabs-panel {
-    margin-top: var(--space-4);
+  /* several only without JS */
+  .keytabs-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
   }
   .keytabs-dl {
     display: grid;
@@ -125,7 +145,7 @@ const spoken = (id: string) => (id === 'other' ? 'other keys' : `${id} keys`);
   }
   @media (min-width: 560px) {
     .keytabs-row {
-      grid-template-columns: 11em minmax(0, 1fr);
+      grid-template-columns: 7.5em minmax(0, 1fr);
     }
   }
   .keytabs-keys {

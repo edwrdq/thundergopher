@@ -112,4 +112,14 @@ const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(
   .prov-notes li + li {
     margin-top: var(--space-2);
   }
+  @media (min-width: 960px) {
+    .prov-notes {
+      max-width: none;
+      columns: 2;
+      column-gap: var(--space-5);
+    }
+    .prov-notes li {
+      break-inside: avoid;
+    }
+  }
 </style>

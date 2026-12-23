@@ -88,10 +88,17 @@ const hasAside = Astro.slots.has('aside');
     letter-spacing: 0.04em;
   }
   .section__title {
-    max-width: 34ch;
+    max-width: 24em;
   }
+  /* the second clause: a line of its own, so the heading never breaks inside it */
   .section__sub {
+    display: block;
+    margin-top: 0.45em;
     color: var(--text-3);
+    font-size: 0.56em;
+    font-weight: 400;
+    line-height: var(--lh);
+    letter-spacing: 0;
   }
   .section__lead {
     max-width: var(--measure);

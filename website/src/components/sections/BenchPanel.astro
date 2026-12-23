@@ -4,17 +4,32 @@
  * conditions and their sources live in src/data/memory.ts. All groups share one
  * scale that starts at zero, so bars can be compared by eye across groups, but
  * each group states its own conditions.
+ *
+ * Props: `groups` (ids, in order), `label`, `id`, `method` (adds the details).
  */
 import Panel from '../shell/Panel.astro';
 import { MEMORY_GROUPS, MEMORY_SOURCES } from '../../data/memory';
 
+interface Props {
+  id: string;
+  label: string;
+  groups: string[];
+  method?: boolean;
+}
+const { id, label, groups, method = false } = Astro.props;
+const shown = groups.map((g) => {
+  const group = MEMORY_GROUPS.find((m) => m.id === g);
+  if (!group) throw new Error(`BenchPanel: no memory group "${g}"`);
+  return group;
+});
+// from all groups, not only the shown ones: every panel has the same scale
 const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
 ---
 
-<Panel as="figure" label="memory in MB · lower is better" labelAs="figcaption" id="bench" still>
+<Panel as="figure" label={label} labelAs="figcaption" id={id} still>
   <div class="bench">
     {
-      MEMORY_GROUPS.map((g) => (
+      shown.map((g) => (
         <section class="bench__group" aria-labelledby={`bench-${g.id}`}>
           <h3 class="bench__title" id={`bench-${g.id}`}>{g.title}</h3>
           <p class="bench__cond">{g.conditions}</p>
@@ -41,6 +56,7 @@ const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
       ))
     }
 
+    {method && (
     <details class="bench__details">
       <summary>how this was measured</summary>
       <ul>
@@ -74,6 +90,7 @@ const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
         {MEMORY_SOURCES.map((s, i) => <>{i > 0 && ', '}<a href={s.href} rel="noopener">{s.label}</a></>)}
       </p>
     </details>
+    )}
   </div>
 </Panel>
 
@@ -84,7 +101,7 @@ const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
     padding-top: var(--space-2);
   }
   .bench__group + .bench__group,
-  .bench__details {
+  .bench__group + .bench__details {
     padding-top: var(--space-4);
     border-top: 1px solid var(--border);
   }

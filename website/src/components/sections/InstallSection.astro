@@ -10,7 +10,7 @@ import install from '../../data/install.json';
 const sub = install.aurPublished ? 'From the AUR, or with one command.' : 'With one command.';
 ---
 
-<Section id="install" title="Install." sub={sub}>
+<Section id="install" title="Install." sub={sub} band>
   <div class="install-grid">
     <InstallPanel />
     <div class="prose install-req">

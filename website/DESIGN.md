@@ -95,18 +95,20 @@ footer's plain text "built for Hack Club" is allowed).
 
 Order and ids are fixed (`SECTIONS` in `src/data/site.ts`). Each section is
 one file in `src/components/sections/` and renders one `<Section>`. "band" = `<Section band>` (full-bleed `--bg-4` band; gives the page its
-alternating rhythm). `/setup` is a page of its own (`src/pages/setup.astro`).
+alternating rhythm). `/setup` is a page of its own (`src/pages/setup.astro`):
+what you need and the wizard steps once, side by side, then one card per provider
+with only what differs.
 
 | # | id | file | band | heading (h2 + sub) | body layout |
 |---|----|------|------|--------------------|-------------|
 | 1 | `top` | hero/Hero.astro | no | h1 = wordmark | intro, then AppMock |
 | 2 | `screens` | ScreenshotsSection | no | What it looks like. / Real screenshots, demo mode, fake mail. | ScreenshotTabs full width |
-| 3 | `lightness` | LightnessSection | yes | How light is it? / Measured, with the caveats. | `.split`: text left, BenchPanel right; ComparePanel full width below |
+| 3 | `lightness` | LightnessSection | yes | How light is it? / Measured, with the caveats. | two `.split` rows: text left, its BenchPanel right; ComparePanel full width below |
 | 4 | `themes` | ThemesSection | no | 22 themes. / Or write your own. | ThemeGallery full width, then `.split` with the JSON example |
-| 5 | `keys` | KeysSection | no | Driven from the keyboard. / No key sends mail. | KeyTabs, KeyStrip, then ValueCards `.grid --min:260px` |
+| 5 | `keys` | KeysSection | no | Driven from the keyboard. / No key sends mail. | KeyTabs with KeyBoard beside the list, then ValueCards |
 | 6 | `mcp` | McpSection | yes | Agents can read and draft. / Designed never to send. | `.split`: McpPanel left, text and "does NOT protect against" right |
 | 7 | `setup` | SetupSection | no | A guided first run. / App passwords, OS keyring. | SetupSteps row, then ProviderTable |
-| 8 | `install` | InstallSection | no | Install. / From the AUR, or with one command. | InstallPanel left (7), requirements right (5) |
+| 8 | `install` | InstallSection | yes | Install. / From the AUR, or with one command. | InstallPanel left (7), requirements right (5) |
 | 9 | `limits` | LimitsSection | no | Honest limits. / And what comes next. | limits in three columns, roadmap in one row below |
 | - | footer | shell/Footer.astro | - | - | - |
 
@@ -139,7 +141,8 @@ name):
   clients were never measured, so no other client has a bar.
 - PSS (real account) and "total" from docs/cpu-renderer.md (demo mail, buffers
   counted) are different things: separate groups, and the note says so.
-- Left, under the text: the panel about the optional CPU renderer.
+- Two panels, each beside the text it belongs to: the two versions (PSS), then
+  the optional CPU renderer (total, with the method in `<details>`).
 - ComparePanel is qualitative, without numbers. It says that the other columns
   were not tested here.
 
@@ -152,7 +155,9 @@ name):
   gruvbox-dark on `:root`. The build runs `contrast.py --check` for all 22.
 - Filter: a `role="tablist"` of three Keycap buttons: `all 22`, `dark 15`,
   `light 7`.
-- Grid `.grid` with `--min: 170px`. Each card is a `<button type="button"
+- Grid with 2, 3, 4 or 6 fixed columns. The last card, "your own", links to the
+  JSON example and fills what is left of the last row (`--own` per filter and
+  width; change it when a theme is added). Phones hide it. Each card is a `<button type="button"
   class="tg-gal-card" data-set-theme="<name>" aria-pressed="true|false">`
   whose inner preview is wrapped in `<span data-theme="<name>">` so it shows
   that theme's own colours (subtree theming works: every theme block is an
@@ -173,7 +178,10 @@ name):
   from `native/screens/keymap.go` through build_keymap.py. A key in no group
   lands in an "other" tab, so give new keys a group. `FIXES` there
   corrects a description that is not true of this version, until keymap.go is.
-- KeyStrip ("try the keys") needs a keyboard and is hidden on phones.
+- KeyBoard ("try the keys", `kb-`): a drawn US keyboard in the KeyTabs slot,
+  beside the list from 1100px. Keys of the chosen group are lit, a pressed key
+  goes down, a clicked one says what it does. A bind that needs a key that is not
+  drawn stops the build. Hidden on phones and without JS; the list has it all.
 - Markup: `<div role="tablist" aria-label="key groups">` of `<Keycap as="button"
   k="j" role="tab" aria-selected id aria-controls>`, each with a text caption
   under it (`move`...). Roving tabindex: selected tab `tabindex="0"`, others
@@ -181,7 +189,7 @@ name):
   `role="tabpanel"` Panel per group (`hidden` when not selected) with a
   `<dl>` of key -> description, keys drawn as `<Keycap size="sm">`.
 - Without JS all panels are visible (render all, hide with JS on load).
-- ValueCards: 4 `.panel`s in `.grid --min:260px`, each a big Keycap
+- ValueCards: 4 columns without boxes, each a big Keycap
   (`size="lg"`) + a 500-weight line + one `--text-3` line. Content only from
   facts: "no key sends mail", "? lists every key (one key table)", "vim-style
   j / k", "works the same in every theme".
@@ -199,8 +207,8 @@ name):
   away, folded or hidden on phones.
 
 ### #setup: SetupSteps (`steps-`) + ProviderTable (`prov-`)
-- SetupSteps: `<ol role="list">` of 8 Panels, 4 by 2 from 720px, label =
-  `01`..`08`, body = step name (500) + one line. Steps and lines from README
+- SetupSteps: `<ol role="list">` of 8 stops on a line, 4 by 2 from 720px, number
+  `01`..`08` on the line, step name (500) + one line, no boxes. Steps and lines from README
   "First run". The connection-test card says it never sends mail.
 - ProviderTable: `<Panel label="providers" flush>` containing a real
   `<table>` (caption sr-only) with columns provider | imap | smtp | status.
@@ -219,7 +227,7 @@ name):
   "copied" for 1.5 s (`aria-live="polite"`). Hidden without JS
   (`data-requires-js`). Under the tabs: `thundergopher -demo`.
 - Right: what is needed to run it, and what only a source build needs.
-- Code blocks: `--hover` background, `--text-1`, weight 400, `overflow-x:
+- Code blocks: `--bg-4` background (the section is a band), `--text-1`, weight 400, `overflow-x:
   auto`, `tabindex="0"`, padding `--panel-pad`, prompt `$ ` in `--label-ink`
   via a `<span aria-hidden="true">`.
 
@@ -239,7 +247,8 @@ name):
   - `560px` small: below it everything stacks; hero mock stacks its panels.
   - `720px` medium: footer 2 columns; hero mock shows the folders panel;
     header source link appears.
-  - `960px` large: `.split`, section heading aside, hero 7/5 grid.
+  - `960px` large: `.split`, section heading aside, hero 7/5 grid (tagline and
+    buttons, then the lead).
   - `1024px` header shows the inline nav instead of the menu.
   - Write max-width queries as `max-width: 559.98px` / `719.98px`.
 - Layout helpers (global.css): `.grid` (auto-fit, `--min` default 280px),
@@ -260,7 +269,7 @@ separators and swatches in CSS (`.bars`, `.swatch`), never type them.
 |-------|-------|-----|
 | `--fs-h1` | clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem) | h1 of `/setup` and the 404 page |
 | `--fs-hero-tagline` | clamp(1.5rem, 1.2rem + 1.4vw, 2.25rem) | hero tagline (the h1 is the wordmark) |
-| `--fs-h2` | clamp(1.5rem, 1.1rem + 1.7vw, 2.375rem) | section h2 |
+| `--fs-h2` | clamp(1.75rem, 1.2rem + 2.2vw, 3rem) | section h2 |
 | `--fs-h3` | 1.125rem | card / panel headings |
 | `--fs-hero-lead` | clamp(1rem, 0.95rem + 0.25vw, 1.1875rem) | hero lead, section lead |
 | `--fs-body` | 1rem (16px) | body |
@@ -270,7 +279,7 @@ separators and swatches in CSS (`.bars`, `.swatch`), never type them.
 
 Headings use sentence case; labels, nav and kickers are
 lowercase like the app. h2 pattern: main clause in `--text-1`, second clause
-in `.section__sub` (`--text-3`). Measure: `--measure` 68ch.
+in `.section__sub` (`--text-3`, 0.56em, on its own line). Measure: `--measure` 68ch.
 
 ## 5. Spacing
 
@@ -383,8 +392,8 @@ Base only. Nav links have `[data-nav-link=<id>]`; the status script sets
 5. Header menu (< 1024px): `<details>`, works without JS; closes on link
    click and Esc.
 6. Panel hover/focus-within border change.
-7. Theme gallery (re-themes the page), keycap tabs (screens, keys, install), try
-   the keys, copy buttons, one `<details>` (how memory was measured). No other interactions without orchestrator approval.
+7. Theme gallery (re-themes the page), keycap tabs (screens, keys, install), the
+   drawn keyboard, copy buttons, one `<details>` (how memory was measured). No other interactions without orchestrator approval.
 
 ## 9. Motion
 
@@ -452,8 +461,8 @@ Reference screenshots are third-party; never copy, trace or embed them.
   block with a copy button near the top. A list-plus-detail layout for
   several related tools.
 - Pacing we follow: hero, then alternate dense panels with calm text, one
-  band for the numbers and one for agents, end with honest limits before the
-  footer.
+  band each for the numbers, agents and install, end with honest limits before
+  the footer.
 
 ## 14. Before you ship a change
 

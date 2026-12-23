@@ -10,14 +10,11 @@ import Panel from '../components/shell/Panel.astro';
 import { PROVIDERS } from '../data/providers';
 
 const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(--text-4)', no: 'var(--red)' };
-const wizard = (name: string, id: string) => [
+// the same for every provider, so shown once
+const wizard = [
   'Install thundergopher and start it. With no account the setup wizard opens by itself (or press a in settings).',
-  `Choose ${name} as the provider.`,
-  id === 'proton'
-    ? 'Enter your address and the password Bridge generated. It is masked.'
-    : id === 'custom'
-      ? 'Enter your address and your app password. It is masked.'
-      : 'Enter your address and your app password (help link below). It is masked.',
+  'Choose your provider. A preset fills in the hosts and ports below.',
+  'Enter your address and your app password. For Proton, use the password Bridge generated. It is masked.',
   'The connection test signs in to IMAP and SMTP. It never sends mail.',
   'Pick a theme, choose how mail opens (plain text by default), decide about MCP (off by default), and save. The password goes to your OS keyring.',
 ];
@@ -39,13 +36,20 @@ const wizard = (name: string, id: string) => [
       </p>
     </header>
 
-    <Panel label="before you start" still>
-      <ul class="setup-list">
-        <li>An <strong>app password</strong> from your provider, never your normal password. Each section links the provider's help page for it.</li>
-        <li>A working OS keyring (for example gnome-keyring or KWallet). Passwords live only there. With no keyring nothing is saved, and the wizard tells you to start or unlock one.</li>
-        <li>Not installed yet? See <a href="/#install">install</a>. You can also try <code class="setup-nowrap">thundergopher -demo</code> first: fake accounts and mail.</li>
-      </ul>
-    </Panel>
+    <div class="setup-pair">
+      <Panel label="before you start" still>
+        <ul class="setup-list">
+          <li>An <strong>app password</strong> from your provider, never your normal password. Each section links the provider's help page for it.</li>
+          <li>A working OS keyring (for example gnome-keyring or KWallet). Passwords live only there. With no keyring nothing is saved, and the wizard tells you to start or unlock one.</li>
+          <li>Not installed yet? See <a href="/#install">install</a>. You can also try <code class="setup-nowrap">thundergopher -demo</code> first: fake accounts and mail.</li>
+        </ul>
+      </Panel>
+      <Panel label="in the wizard, for every provider" still>
+        <ol class="setup-list setup-steps">
+          {wizard.map((w) => <li>{w}</li>)}
+        </ol>
+      </Panel>
+    </div>
 
     <nav class="setup-toc" aria-label="Providers">
       <ul role="list">
@@ -53,9 +57,10 @@ const wizard = (name: string, id: string) => [
       </ul>
     </nav>
 
+    <div class="setup-grid">
     {
       PROVIDERS.map((p) => (
-        <section id={p.id} class="setup-prov" aria-labelledby={`${p.id}-h`}>
+        <section id={p.id} class:list={['setup-prov', { 'setup-prov--wide': p.kind === 'tested' }]} aria-labelledby={`${p.id}-h`}>
           <Panel as="div" label={p.kind === 'no' ? 'not supported' : p.status} still>
             <h2 id={`${p.id}-h`} class="setup-h2" tabindex="-1">
               <span class="swatch" aria-hidden="true" style={`--swatch: ${swatch[p.kind]}`} />
@@ -73,14 +78,12 @@ const wizard = (name: string, id: string) => [
                   <div><dt>IMAP</dt><dd>{p.imap}</dd></div>
                   <div><dt>SMTP</dt><dd>{p.smtp}</dd></div>
                 </dl>
-                {p.kind === 'custom' ? (
+                {p.kind === 'custom' && (
                   <p class="setup-p">
                     Pick <strong>Custom</strong> in the wizard and enter the IMAP and SMTP host, port and whether it
                     uses STARTTLS. Use an app password if your provider offers one. Certificates are verified for
                     every host that is not loopback, and plaintext IMAP or SMTP is refused for those hosts.
                   </p>
-                ) : (
-                  <p class="setup-p">Pick <strong>{p.name}</strong> in the wizard. The preset fills in the hosts and ports above.</p>
                 )}
                 {p.detail && p.kind !== 'custom' && <p class="setup-p">{p.detail}</p>}
                 {p.id === 'proton' && (
@@ -90,12 +93,9 @@ const wizard = (name: string, id: string) => [
                     loopback addresses only.
                   </p>
                 )}
-                <ol class="setup-steps">
-                  {wizard(p.name, p.id).map((s) => <li>{s}</li>)}
-                </ol>
                 {p.help && (
                   <p class="setup-p">
-                    App password and setup help: <a href={p.help} rel="noopener">{p.name} help page</a>
+                    {p.kind === 'tested' ? 'Setup help' : 'App password help'}: <a href={p.help} rel="noopener">{p.name} help page</a>
                   </p>
                 )}
               </>
@@ -104,6 +104,7 @@ const wizard = (name: string, id: string) => [
         </section>
       ))
     }
+    </div>
 
     <section id="troubleshooting" class="setup-prov" aria-labelledby="troubleshooting-h">
       <Panel as="div" label="troubleshooting" still>
@@ -129,7 +130,28 @@ const wizard = (name: string, id: string) => [
 <style is:global>
   .setup-page {
     padding-block: var(--space-6);
-    max-width: 52rem;
+  }
+  .setup-pair,
+  .setup-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space-4) + 0.5em) var(--space-4);
+  }
+  @media (min-width: 960px) {
+    .setup-pair,
+    .setup-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* four presets in pairs, Proton with its notes, then custom and Outlook */
+    .setup-prov--wide {
+      grid-column: 1 / -1;
+    }
+    .setup-prov--wide .setup-p {
+      max-width: 110ch;
+    }
+  }
+  .setup-grid > .setup-prov {
+    display: grid;
   }
   .setup-page > * + * {
     margin-top: var(--space-5);
@@ -154,15 +176,13 @@ const wizard = (name: string, id: string) => [
     margin-top: var(--space-3);
     color: var(--text-2);
   }
-  .setup-list,
-  .setup-steps {
+  .setup-list {
     margin: 0;
     padding-left: 1.2em;
     line-height: var(--lh-prose);
     color: var(--text-2);
   }
   .setup-steps {
-    margin-top: var(--space-3);
     padding-left: 2em; /* room for "1." inside the panel */
   }
   .setup-nowrap {
@@ -171,8 +191,7 @@ const wizard = (name: string, id: string) => [
   .setup-h2 + .setup-list {
     margin-top: var(--space-3);
   }
-  .setup-list li + li,
-  .setup-steps li + li {
+  .setup-list li + li {
     margin-top: var(--space-2);
   }
   .setup-toc ul {
