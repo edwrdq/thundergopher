@@ -551,3 +551,25 @@ func TestOpenDoesNotSetSeen(t *testing.T) {
 		t.Fatal("OpenIn set \\Seen")
 	}
 }
+
+// Every spam folder is known as one, not only the first.
+func TestJunkFolders(t *testing.T) {
+	got := buildFolderInfos([]ListEntry{
+		{Name: "INBOX"}, {Name: "Junk", Attrs: []string{`\Junk`}}, {Name: "Verdacht", Attrs: []string{`\junk`}},
+		{Name: "Quarantaine", Attrs: []string{`\Spam`}}, {Name: "INBOX.Spam"}, {Name: "Junk E-mail"}, {Name: "Spam/2024"},
+		{Name: "Projects"}, {Name: "Trash"},
+	}, Account{Host: "junk.test", User: "u"})
+	want := map[string]bool{"Junk": true, "Verdacht": true, "Quarantaine": true, "INBOX.Spam": true, "Junk E-mail": true, "Spam/2024": true}
+	roles := 0
+	for _, f := range got {
+		if f.IsJunk() != want[f.Name] {
+			t.Errorf("%s: junk %v", f.Name, f.IsJunk())
+		}
+		if f.Role == RoleJunk {
+			roles++
+		}
+	}
+	if roles != 1 {
+		t.Errorf("%d folders have the junk role, want 1 as before", roles)
+	}
+}
