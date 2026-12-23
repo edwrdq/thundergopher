@@ -209,6 +209,14 @@ func (f *Fallback) ShaperFor(s string) *text.Shaper {
 	return f.sha
 }
 
+// shaperCache is how much each cache of the shaper may hold beyond the text on
+// screen, in bytes.
+const shaperCache = 1 << 20
+
+// EndFrame drops cached text that is no longer on screen. Call it from the
+// frame loop when a frame is laid out.
+func (f *Fallback) EndFrame() { f.sha.Trim(shaperCache) }
+
 // invisible reports runes that draw nothing of their own, so no font is loaded
 // for them: spaces, format controls (ZWJ, ZWNJ, bidi marks, tags), variation
 // selectors and the other default ignorables mail likes to pad text with.

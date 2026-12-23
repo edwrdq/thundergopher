@@ -34,6 +34,10 @@ tasks:
       - go build -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
       - go vet -tags novulkan . ./mail ./config ./cmd/... ./core ./native/...
       - go test -tags novulkan -race . ./mail ./config ./cmd/... ./core ./native/...
+      - go test -tags novulkan -race gioui.org/app
+      - cd third_party/gio && go test -tags novulkan ./text
+      - go test -tags novulkan gioui.org/gpu
+      - go test -tags novulkan gioui.org/gpu/internal/rendertest -soft
   build:
     summary: Builds the application
     cmds:

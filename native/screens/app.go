@@ -155,6 +155,10 @@ type App struct {
 	pAtt           ui.Panel
 	settings       core.Settings
 	settingsLoaded bool
+	settingsMu     sync.Mutex // held while the file is changed
+	settingsGen    int
+	settingsDone   chan struct{} // closed when the newest change was made
+	pictures       OpenPictures  // of the HTML view; nil: none are fetched
 
 	// Keys and focus (keys.go, help.go).
 	km   matcher
@@ -461,6 +465,7 @@ func (a *App) closeMessage() {
 		a.trimLater()
 	}
 	a.sel, a.msg, a.opening, a.msgErr = selection{}, nil, false, ""
+	a.reader.html.drop()
 }
 
 // summaryAccount is the account a summary belongs to.
@@ -486,6 +491,7 @@ func (a *App) openItem(idx int) {
 	a.sel = selection{acct: acct, uid: m.UID, ok: true}
 	a.cancelLink()
 	a.msg, a.msgErr, a.opening = nil, "", true
+	a.reader.html.drop()
 	a.openGen++
 	gen := a.openGen
 	uid, folder := m.UID, a.listFolder()
@@ -511,6 +517,9 @@ func (a *App) applyOpen(gen int, mv *messageView, err error) {
 	}
 	a.msg = mv
 	a.reader.reset()
+	if a.settings.HTMLView && mv.html != "" {
+		a.showHTML(true)
+	}
 	a.trimLater()
 	a.afterOpen(mv)
 }
@@ -628,6 +637,9 @@ func (a *App) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	a.Env.Th = th
 	env := &a.Env
+	if env.Fallback != nil {
+		defer env.Fallback.EndFrame()
+	}
 
 	a.drain()
 	if !a.statusUntil.IsZero() {

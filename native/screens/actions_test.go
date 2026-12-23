@@ -112,8 +112,16 @@ func (r *recBackend) PermanentDelete(e, f string, v uint32, u []uint32) error {
 }
 
 func (r *recBackend) ListFolders(e string) ([]mail.FolderInfo, error) {
-	r.rec(call{name: "ListFolders", acct: e})
+	if err := r.rec(call{name: "ListFolders", acct: e}); err != nil {
+		return nil, err
+	}
 	return r.Demo.ListFolders(e)
+}
+
+// DownloadDir takes a moment, as looking at a disk does.
+func (r *recBackend) DownloadDir() (string, error) {
+	time.Sleep(20 * time.Millisecond)
+	return r.Demo.DownloadDir()
 }
 
 func (r *recBackend) FolderStatus(e string, names []string) ([]mail.FolderCount, error) {
@@ -132,6 +140,13 @@ func (r *recBackend) SaveAttachment(e, f string, v, uid uint32, idx int, dest st
 		return "", err
 	}
 	return r.Demo.SaveAttachment(e, f, v, uid, idx, dest, ow)
+}
+
+func (r *recBackend) SaveSettings(st core.Settings) error {
+	if err := r.rec(call{name: "SaveSettings"}); err != nil {
+		return err
+	}
+	return r.Demo.SaveSettings(st)
 }
 
 func (r *recBackend) OpenIn(e, f string, uid uint32) (*mail.Message, error) {
@@ -185,6 +200,15 @@ func (h *composeHarness) idle() {
 // press sends a keymap key and lets the result land.
 func (h *composeHarness) pressKeys(ks ...string) {
 	h.keys(ks...)
+	h.idle()
+}
+
+// askSave presses S and waits for the question. It comes once the backend said
+// which folder is the default, and nothing in the app shows that it is asked.
+func (h *composeHarness) askSave() {
+	h.t.Helper()
+	h.keys("S")
+	h.wait(func() bool { return h.a.pending != nil })
 	h.idle()
 }
 
@@ -635,7 +659,7 @@ func TestAttachmentsSaveAndOverwriteFlow(t *testing.T) {
 	if a.reader.att != 1 {
 		t.Fatalf("att %d", a.reader.att)
 	}
-	h.pressKeys("S")
+	h.askSave()
 	p := a.pending
 	if p == nil || p.input == nil || p.title != "save this attachment?" || !strings.Contains(p.details[0], "notes.txt") {
 		t.Fatalf("pending %+v", p)
@@ -652,7 +676,7 @@ func TestAttachmentsSaveAndOverwriteFlow(t *testing.T) {
 		t.Fatal("Escape did not cancel")
 	}
 	// First save works and shows the path.
-	h.pressKeys("S")
+	h.askSave()
 	h.pressKeys("y")
 	sv := be.named("SaveAttachment")
 	if len(sv) != 1 || sv[0].overwrite || sv[0].index != 1 || sv[0].dest != "" || sv[0].validity != demoValidity {
@@ -663,7 +687,7 @@ func TestAttachmentsSaveAndOverwriteFlow(t *testing.T) {
 		t.Fatalf("status %q", a.status)
 	}
 	// Saving again hits ErrExists: a second bar, nothing overwritten yet.
-	h.pressKeys("S")
+	h.askSave()
 	h.pressKeys("y")
 	if a.pending == nil || !strings.Contains(a.pending.title, "already exists") || len(be.named("SaveAttachment")) != 2 {
 		t.Fatalf("pending %+v calls %d", a.pending, len(be.named("SaveAttachment")))
@@ -672,7 +696,7 @@ func TestAttachmentsSaveAndOverwriteFlow(t *testing.T) {
 	if len(be.named("SaveAttachment")) != 2 {
 		t.Fatal("cancel saved")
 	}
-	h.pressKeys("S")
+	h.askSave()
 	h.pressKeys("y")
 	h.pressKeys("y")
 	sv = be.named("SaveAttachment")
@@ -692,7 +716,7 @@ func TestAttachmentTypedFolderAndSymlinkError(t *testing.T) {
 	a := h.a
 	openWithAttachments(h)
 	elsewhere := t.TempDir()
-	h.pressKeys("S")
+	h.askSave()
 	a.pending.input.SetText(elsewhere)
 	h.pressKeys("y")
 	sv := be.named("SaveAttachment")
@@ -704,7 +728,7 @@ func TestAttachmentTypedFolderAndSymlinkError(t *testing.T) {
 	}
 	// A symbolic link is a final error: no second bar.
 	be.errs["SaveAttachment"] = []error{mail.ErrSymlink}
-	h.pressKeys("S")
+	h.askSave()
 	h.pressKeys("y")
 	if a.pending != nil || !a.statusErr || !strings.Contains(a.status, "symbolic link") {
 		t.Fatalf("pending %v status %q", a.pending, a.status)
@@ -715,7 +739,7 @@ func TestReaderDrawsAttachmentsAndBars(t *testing.T) {
 	h, _ := newRecHarness(t)
 	openWithAttachments(h)
 	h.frame()
-	h.pressKeys("S")
+	h.askSave()
 	h.frame()
 	h.a.cancelPending()
 	h.keys("A")

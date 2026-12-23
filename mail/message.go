@@ -41,6 +41,8 @@ type Message struct {
 	// It is hostile input. It is never serialized, so the Wails frontend
 	// cannot receive it.
 	RawHTML string `json:"-"`
+	// lazyHTML leaves HTML empty; see OpenUnsanitized.
+	lazyHTML bool
 
 	// UIDValidity is the UIDVALIDITY of the folder the message was read from;
 	// pass it to the action functions (SetSeen, Move, SaveAttachment, ...).
@@ -57,6 +59,23 @@ type Message struct {
 	References []string
 	To, Cc     []string
 	ReplyTo    []string
+}
+
+// SanitizedHTML returns HTML, or the same thing made from RawHTML when the
+// message came from OpenUnsanitized. It is made anew on every call.
+func (m *Message) SanitizedHTML() string {
+	if m.HTML != "" || m.RawHTML == "" {
+		return m.HTML
+	}
+	return htmlPolicy.Sanitize(m.RawHTML)
+}
+
+// setHTML stores a decoded text/html part.
+func (m *Message) setHTML(raw string) {
+	m.HTML, m.RawHTML = "", raw
+	if !m.lazyHTML {
+		m.HTML = htmlPolicy.Sanitize(raw)
+	}
 }
 
 // envAddrs formats envelope addresses for Message.To and friends.
@@ -104,6 +123,17 @@ func Open(a Account, uid uint32) (*Message, error) {
 // OpenIn reads one message of the given folder. It never sets \Seen (every
 // fetch is a PEEK); marking it read is a separate, explicit SetSeen.
 func OpenIn(a Account, folder string, uid uint32) (*Message, error) {
+	return openIn(a, folder, uid, false)
+}
+
+// OpenUnsanitized is OpenIn for a caller that seldom needs the sanitized HTML,
+// which takes longer to make than anything else here: HTML stays empty and
+// SanitizedHTML makes it on demand. Everything else is as OpenIn returns it.
+func OpenUnsanitized(a Account, folder string, uid uint32) (*Message, error) {
+	return openIn(a, folder, uid, true)
+}
+
+func openIn(a Account, folder string, uid uint32, lazyHTML bool) (*Message, error) {
 	c, err := dialTimeout(a, callTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
@@ -138,7 +168,7 @@ func OpenIn(a Account, folder string, uid uint32) (*Message, error) {
 	}
 	m := msgs[0]
 
-	out := &Message{UIDValidity: box.UIDValidity}
+	out := &Message{UIDValidity: box.UIDValidity, lazyHTML: lazyHTML}
 	h0, p0 := findTextParts(m.BodyStructure)
 	out.Attachments = listAttachments(m.BodyStructure, h0, p0)
 	if m.Envelope != nil {
@@ -201,7 +231,7 @@ func fetchCapped(c *imapclient.Client, uidSet imap.UIDSet, out *Message) error {
 	}
 	raw := msgs[0].FindBodySection(section)
 	if err := parseBody(raw, out); err != nil {
-		if len(raw) >= maxFallbackBytes && (out.HTML != "" || out.Text != "") {
+		if len(raw) >= maxFallbackBytes && (out.Text != "" || out.SanitizedHTML() != "") {
 			return nil
 		}
 		return err
@@ -282,7 +312,7 @@ func fetchTextParts(c *imapclient.Client, uidSet imap.UIDSet, htmlPart, plainPar
 			return err
 		}
 		if tp == htmlPart {
-			out.HTML, out.RawHTML = htmlPolicy.Sanitize(text), text
+			out.setHTML(text)
 		} else {
 			out.Text = text
 		}
@@ -341,7 +371,7 @@ func fallbackText(b []byte) string {
 	return string(out)
 }
 
-// parseBody fills out.HTML and out.Text from a raw RFC 5322 message.
+// parseBody fills out.HTML, out.RawHTML and out.Text from a raw RFC 5322 message.
 func parseBody(raw []byte, out *Message) error {
 	mr, err := gomail.CreateReader(bytes.NewReader(raw))
 	if err != nil && !message.IsUnknownCharset(err) {
@@ -371,7 +401,7 @@ func parseBody(raw []byte, out *Message) error {
 			}
 			switch ct {
 			case "text/html":
-				out.HTML, out.RawHTML = htmlPolicy.Sanitize(text), text
+				out.setHTML(text)
 			case "text/plain":
 				out.Text = text
 			}

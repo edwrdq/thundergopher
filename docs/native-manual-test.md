@@ -679,6 +679,31 @@ to look at the folders. Never use an account whose mail matters.
   with a recipient that is yourself. Marker: **has automated test**:
   `TestSaveNeverCallsTheSender`, `TestDraftAndReplySourcesNeverSend`.
 
+## 22. HTML view (`H`)
+
+Real newsletters are what the automated tests cannot judge.
+
+- [ ] **[real account]** Open 20 real newsletters. In each press `H`, then `b`,
+  and compare. Expected: the same order, columns, buttons and colours; pictures
+  from the network are boxes with their description in both. Marker: **not
+  verifiable automatically**.
+- [ ] Press `H` on a demo HTML message, then scroll with the arrows, PageDown,
+  Space, Home, End, `C-d` and the wheel. Marker: **has automated test (check feel
+  only)**: `TestHTMLViewKeys` in `native/screens/reader_html_test.go`.
+- [ ] Click a link in the HTML view. Expected: the **open this link in your
+  browser?** bar with the whole address; nothing opens before you confirm.
+  Marker: **has automated test (check feel only)**: `TestHTMLViewLinks`.
+- [ ] Resize the window with the HTML view open. Expected: the text wraps again
+  and stays at about the same place. Marker: **not verifiable automatically**.
+
+## 23. CPU renderer (`THUNDERGOPHER_RENDERER=cpu`)
+
+- [ ] Start with `THUNDERGOPHER_RENDERER=cpu` and use the app for a while: open,
+  scroll, resize, full screen, a second monitor, fractional scaling. Expected: it
+  looks and behaves as without it. Marker: **not verifiable automatically**.
+- [ ] In the same session type with an input method (accents, CJK) in compose and
+  copy and paste to another program. Marker: **not verifiable automatically**.
+
 ## Tests cited
 
 These test names were found by reading the `*_test.go` files in the repo.
@@ -717,6 +742,7 @@ They were not run for this checklist.
 - `native/screens/htmlview_fixtures_test.go`: `TestPageFixtures`
 - `native/screens/htmlview_hostile_test.go`: `TestHostileHTML`
 - `native/screens/htmlview_signal_test.go`: `TestPageRemovedOnSignal`, `TestPageSweptAfterKill`
+- `native/screens/reader_html_test.go`: `TestHTMLViewKeys`, `TestHTMLViewLinks`
 - `native/screens/readernav_test.go`: `TestArrowsAndPagesScroll`, `TestArrowsMoveTheCaret`, `TestScrollKeysNeedBodyFocus`
 - `native/screens/actions_test.go`: `TestFolderPanelListsFoldersWithLazyCounts`, `TestStaleFolderCountsAreDropped`,
   `TestSwitchingFoldersLoadsThatFolder`, `TestEachActionCallsBackendWithValidityAndUIDs`,

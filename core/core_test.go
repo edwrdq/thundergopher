@@ -9,6 +9,7 @@ import (
 
 	"github.com/edwrdq/thundergopher/config"
 	"github.com/edwrdq/thundergopher/mail"
+	"github.com/emersion/go-imap/v2"
 	keyring "github.com/zalando/go-keyring"
 )
 
@@ -213,6 +214,44 @@ func TestNoSendPath(t *testing.T) {
 			if strings.Contains(string(data), n) {
 				t.Errorf("%s references %s", f, n)
 			}
+		}
+	}
+}
+
+// Service.OpenIn leaves the HTML unmade; the plain body must be the one the
+// sanitized HTML of mail.Open gives.
+func TestPlainBodyOfUnsanitizedMessage(t *testing.T) {
+	s := setup(t)
+	u := memIMAP(t, s)
+	for i, body := range []string{
+		`<head><title>t</title></head><style>p{}</style><p onclick="x()">caf&eacute; <b>one</b></p><script>marker()</script><ul><li>two</li></ul>`,
+		`<script>marker()</script>`,
+		`<p>unclosed <a href="javascript:x()">link<p>&lt;script&gt;text&lt;/script&gt;`,
+	} {
+		raw := "From: S <s@example.test>\r\nTo: " + chkUser + "\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + body
+		if _, err := u.Append("INBOX", lit{strings.NewReader(raw)}, &imap.AppendOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		uid := uint32(i + 1)
+		got, err := s.OpenIn(chkUser, "INBOX", uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := s.resolve(chkUser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := mail.OpenIn(a, "INBOX", uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.HTML != "" || got.RawHTML != body {
+			t.Errorf("HTML %q, RawHTML %q", got.HTML, got.RawHTML)
+		}
+		gt, gh := PlainBody(got)
+		wt, wh := PlainBody(want)
+		if gt != wt || gh != wh || !gh || strings.Contains(gt, "marker") {
+			t.Errorf("plain body %q, want %q", gt, wt)
 		}
 	}
 }

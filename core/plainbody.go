@@ -22,7 +22,7 @@ var (
 )
 
 // PlainBody returns a plain-text rendering of m. Text is preferred; otherwise
-// the (already sanitized) HTML is converted and fromHTML is true.
+// the sanitized HTML is converted and fromHTML is true.
 // Link targets are dropped; only link text is kept.
 func PlainBody(m *mail.Message) (text string, fromHTML bool) {
 	if m == nil {
@@ -31,7 +31,7 @@ func PlainBody(m *mail.Message) (text string, fromHTML bool) {
 	if t := strings.TrimSpace(m.Text); t != "" {
 		return m.Text, false
 	}
-	s := reDropBlocks.ReplaceAllString(m.HTML, "")
+	s := reDropBlocks.ReplaceAllString(m.SanitizedHTML(), "")
 	s = reComments.ReplaceAllString(s, "")
 	s = reLiOpen.ReplaceAllString(s, "- ")
 	s = reParaEnd.ReplaceAllString(s, "\n\n")

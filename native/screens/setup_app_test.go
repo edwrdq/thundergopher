@@ -101,7 +101,11 @@ func TestWizardFirstRunEndToEnd(t *testing.T) {
 	orig := h.a.Env.Th.Name
 	h.wait(func() bool { return h.a.Env.Th.Name != orig || h.a.th.Load().Name != orig })
 	chosen := h.m().Themes()[h.m().ThemeCursor()].Name
-	h.keys("Enter") // mcp
+	h.keys("Enter") // reading
+	h.waitStep(SetupReading)
+	h.keys("j", "x") // pictures
+	h.keys("k", "x") // html view
+	h.keys("Enter")  // mcp
 	h.waitStep(SetupMCP)
 	h.keys("x")
 	if !h.m().MCP() {
@@ -124,6 +128,9 @@ func TestWizardFirstRunEndToEnd(t *testing.T) {
 	if !h.be.MCPEnabled("grace@example.org") {
 		t.Fatal("mcp not enabled though turned on")
 	}
+	if st, _ := h.be.LoadSettings(); !st.HTMLView || !st.RemotePictures || h.a.settings != st {
+		t.Fatalf("settings saved %+v, in use %+v", st, h.a.settings)
+	}
 	if st, _ := h.be.LoadSettings(); st.Theme != chosen || h.a.themeName != chosen {
 		t.Fatalf("theme saved %q, app %q, want %q", st.Theme, h.a.themeName, chosen)
 	}
@@ -136,7 +143,7 @@ func TestWizardMCPOffByDefaultSavesNoGrant(t *testing.T) {
 	h := newWizardHarness(t, false)
 	h.toConnectionTest("a@example.org", "pw-1234")
 	h.wait(func() bool { return h.m().TestOK() })
-	h.keys("Enter", "Enter", "Enter") // theme, mcp, save (mcp untouched)
+	h.keys("Enter", "Enter", "Enter", "Enter") // theme, reading, mcp, save (all untouched)
 	h.wait(func() bool { return h.a.setup == nil })
 	if h.be.MCPEnabled("a@example.org") {
 		t.Fatal("mcp enabled without being asked")
@@ -189,7 +196,7 @@ func TestWizardKeyringUnavailableIsClearAndNothingHalfSaved(t *testing.T) {
 	h.be.NoKeyring = true
 	h.toConnectionTest("k@example.org", "pw-keyring")
 	h.wait(func() bool { return h.m().TestOK() })
-	h.keys("Enter", "Enter", "Enter")
+	h.keys("Enter", "Enter", "Enter", "Enter")
 	h.wait(func() bool { return h.m().KeyringError() })
 	if h.a.setup == nil || h.m().Step() != SetupSaving || !strings.Contains(h.m().SaveError(), "keyring") {
 		t.Fatal("keyring failure not shown")

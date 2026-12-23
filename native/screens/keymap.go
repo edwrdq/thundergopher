@@ -30,6 +30,8 @@ const (
 	ActReply       Action = "reply"
 	// ActOpenHTML is native only: the web app draws HTML itself.
 	ActOpenHTML Action = "openHTML"
+	// ActViewHTML switches the reader between plain text and HTML (native only).
+	ActViewHTML Action = "viewHTML"
 	// The setup wizard's keys are native only. Enter, Escape, j and k also
 	// drive the wizard (open, close, down, up); these are the extra ones.
 	ActAddAccount      Action = "addAccount"
@@ -93,8 +95,9 @@ var Keymap = []Bind{
 	{Keys: "c", Action: ActCompose, Desc: "compose a new message"},
 	{Keys: "r", Action: ActReply, Desc: "reply to the open email (only fills compose; nothing is sent)"},
 	{Keys: "b", Action: ActOpenHTML, Desc: "open this email's HTML in the browser", Native: true},
+	{Keys: "H", Action: ActViewHTML, Desc: "switch the open email between plain text and HTML (nothing is loaded from the network)", Native: true},
 	{Keys: "a", Action: ActAddAccount, Desc: "add an account (opens the setup wizard)", Native: true},
-	{Keys: "x", Action: ActSetupToggle, Desc: "setup wizard: turn the highlighted option on or off (MCP access)", Native: true},
+	{Keys: "x", Action: ActSetupToggle, Desc: "setup wizard: turn the highlighted option on or off", Native: true},
 	{Keys: "C-r", Action: ActSetupRetry, Desc: "setup wizard: test the connection again, or retry saving", Native: true},
 	{Keys: "C-s", Action: ActSetupSaveAnyway, Desc: "setup wizard: after a failed test, continue without a working connection (the account may not work)", Native: true},
 	{Keys: "u", Action: ActToggleRead, Desc: "mark the email (or the ticked ones) read or unread", Native: true},
@@ -175,6 +178,7 @@ var idleShown = []idleKey{
 	{ActSelectMode, "select several"},
 	{ActNextAccount, "next account"},
 	{ActSettings, "settings"},
+	{ActViewHTML, "HTML / plain text"},
 	{ActOpenHTML, "HTML in browser"},
 	{ActHelp, "all keys"},
 }

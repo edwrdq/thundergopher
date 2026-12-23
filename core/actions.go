@@ -11,13 +11,14 @@ import (
 
 // OpenIn fetches one message of folder without marking it read, unless the
 // MarkReadOnOpen setting is on: then \Seen is set after a successful read
-// (a failure to set it never fails the open).
+// (a failure to set it never fails the open). The message's HTML is empty: use
+// PlainBody, SanitizedHTML or RawHTML.
 func (s *Service) OpenIn(email, folder string, uid uint32) (*mail.Message, error) {
 	a, err := s.resolve(email)
 	if err != nil {
 		return nil, err
 	}
-	m, err := mail.OpenIn(a, folder, uid)
+	m, err := mail.OpenUnsanitized(a, folder, uid)
 	if err != nil {
 		return nil, err
 	}

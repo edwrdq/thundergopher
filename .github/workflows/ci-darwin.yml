@@ -5,7 +5,7 @@ name: ci-darwin
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'cmd/**', 'core/**', 'config/**', 'mail/**', 'providers/**', 'go.mod', 'go.sum', '.github/workflows/ci-darwin.yml']
+    paths: ['native/**', 'cmd/**', 'core/**', 'config/**', 'mail/**', 'providers/**', 'third_party/**', 'go.mod', 'go.sum', '.github/workflows/ci-darwin.yml']
   workflow_dispatch:
 
 permissions:
