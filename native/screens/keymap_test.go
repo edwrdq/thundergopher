@@ -443,11 +443,13 @@ func (h *composeHarness) keys(ks ...string) {
 	}
 }
 
+// settleAll waits until nothing is on its way, a reply that reads its message
+// again included.
 func (h *composeHarness) settleAll() {
 	h.t.Helper()
 	h.wait(func() bool {
 		a := h.a
-		return a.accountsLoaded && !a.loading && !a.opening && (a.view != viewSettings || a.set.themesLoaded)
+		return a.accountsLoaded && !a.loading && !a.opening && a.draftIdle() && (a.view != viewSettings || a.set.themesLoaded)
 	})
 }
 
