@@ -1,0 +1,23 @@
+name: scratch
+on: {push: {branches: [scratch-spotlight]}}
+jobs:
+  s:
+    strategy: {fail-fast: false, matrix: {runner: [macos-14, macos-15, macos-latest]}}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          /bin/bash < install.sh
+          .github/check-macos-app.sh ~/Applications/thundergopher.app || echo OPENFAIL
+      - run: |
+          set +e
+          cp -R /System/Applications/Calculator.app ~/Applications/ControlHome.app
+          cp -R /System/Applications/Calculator.app /Applications/ControlSys.app
+          cp -R ~/Applications/thundergopher.app /Applications/tgsys.app
+          mkdir -p ~/Documents; echo zebrafish > ~/Documents/zebra.txt
+          mdimport -t -d1 ~/Applications/thundergopher.app
+          for i in 1 2 3 4 5 6 7 8; do sleep 8; echo "--- $i"; mdfind 'kMDItemContentType == "com.apple.application-bundle"' | grep -E 'Control|gopher|tgsys'; mdfind -name zebra.txt; done
+          echo users; mdfind -onlyin /Users 'kMDItemFSName == "*"' | head -5
+          ls -la ~/Applications; ls -la / | grep -i metadata
+      - uses: actions/upload-artifact@v4
+        with: {name: "win-${{ matrix.runner }}", path: window.png}
