@@ -27,7 +27,8 @@
 # compiler needed) and checks its sha256. If there is none, or it will not run
 # here, it builds from source (a minute or two).
 # macOS: the maintainer has no Mac, so only CI checks this there. Building needs
-# Go and the Xcode command line tools (xcode-select --install). The app opens links and HTML with
+# Go and the Xcode command line tools (xcode-select --install). The app opens
+# links and HTML with
 # xdg-open on Linux and `open` on macOS (v0.1.2 or newer); the macOS path has
 # compiled in CI but nobody has tried it on a Mac.
 # Run from a checkout it always builds that checkout.
