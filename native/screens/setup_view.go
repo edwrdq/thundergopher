@@ -235,6 +235,7 @@ func (u *setupUI) startSave(gen int) {
 		if err == nil {
 			if req.Theme != "" || req.Reading != nil {
 				// Load first, so settings this wizard does not know survive.
+				a.settingsMu.Lock()
 				st, serr := a.be.LoadSettings()
 				if serr == nil {
 					if req.Theme != "" {
@@ -245,6 +246,7 @@ func (u *setupUI) startSave(gen int) {
 					}
 					serr = a.be.SaveSettings(st)
 				}
+				a.settingsMu.Unlock()
 				if serr != nil {
 					what := "settings"
 					if req.Reading == nil {
@@ -265,7 +267,7 @@ func (u *setupUI) startSave(gen int) {
 		w := strings.Join(warn, "; ")
 		a.post(func() {
 			if saved != nil {
-				a.settings, a.settingsLoaded = *saved, true
+				a.applySettings(*saved)
 				a.set.syncPrefs()
 			}
 			if a.setup != u {

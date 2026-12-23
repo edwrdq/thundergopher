@@ -5,23 +5,23 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"golang.org/x/net/html"
 
-	"github.com/edwrdq/thundergopher/mail"
 	"github.com/edwrdq/thundergopher/native/htmlmail"
 	"github.com/edwrdq/thundergopher/native/remoteimage"
 )
 
 // Pictures from the internet in the HTML view. Off unless the person switched
-// them on (core.Settings.RemotePictures), and never in the junk folder.
+// them on (core.Settings.RemotePictures), and never in a junk folder.
 //
 // The sanitizer (cleanPage) stays as it is and lets no remote address through.
 // Before it runs, markRemote puts a data: address that stands for the picture
@@ -31,12 +31,16 @@ import (
 // PictureLoader fetches one picture. It must be safe for concurrent use.
 type PictureLoader func(ctx context.Context, address string) ([]byte, error)
 
-// SetPictureLoader sets how pictures are fetched. Without one none are.
-func (a *App) SetPictureLoader(l PictureLoader) { a.pictures = l }
+// OpenPictures returns the loader for one message, which downloads at most
+// limit bytes and then answers with remoteimage.ErrLimit.
+type OpenPictures func(limit int64) PictureLoader
+
+// SetPictureLoader sets how pictures are fetched. Without it none are.
+func (a *App) SetPictureLoader(open OpenPictures) { a.pictures = open }
 
 const (
 	maxRemotePictures = 100      // fetched per message
-	maxRemoteBytes    = 20 << 20 // kept per message, as received
+	maxRemoteBytes    = 20 << 20 // downloaded per message, whatever comes of it
 	remoteAtOnce      = 4
 )
 
@@ -45,13 +49,17 @@ func (a *App) mayFetch(m *messageView) bool {
 	if a.pictures == nil || !a.settings.RemotePictures {
 		return false
 	}
-	f, _ := a.folderInfo(m.folder)
-	return f.Role != mail.RoleJunk
+	// Only in a folder known to be no junk folder. Without a list, or with one
+	// that is being loaded again or belongs to another account, it is not known.
+	// That is so for the list of all accounts, too.
+	f, ok := a.folderInfo(m.folder)
+	return ok && !a.foldersLoading && a.foldersOf != "" && sameAccount(m.acct, a.foldersOf) && !f.IsJunk()
 }
 
 // markRemote replaces the remote addresses of pictures in a message as
 // received. The result still has to go through cleanPage. The map leads from
-// what stands in their place to the https addresses.
+// what stands in their place to the https addresses, without those of pictures
+// the message hides.
 func markRemote(in string) (string, map[string]string) {
 	var out []byte
 	stands := map[string]string{} // by address
@@ -62,7 +70,12 @@ func markRemote(in string) (string, map[string]string) {
 	for {
 		kind := z.Next()
 		if kind == html.ErrorToken {
-			return string(append(out, z.Raw()...)), remote
+			marked := string(append(out, z.Raw()...))
+			if len(remote) > 0 {
+				shown := shownPictures(marked)
+				maps.DeleteFunc(remote, func(uri, _ string) bool { return !shown[uri] })
+			}
+			return marked, remote
 		}
 		start := len(out)
 		out = append(out, z.Raw()...)
@@ -94,26 +107,34 @@ func markRemote(in string) (string, map[string]string) {
 
 // remotePictures is the fetching for one page. The frame goroutine owns it.
 type remotePictures struct {
+	load   PictureLoader
 	ctx    context.Context
 	cancel context.CancelFunc
 	asked  map[string]bool
 	slots  chan struct{}
-	bytes  atomic.Int64
 	wait   sync.WaitGroup
 }
 
-func newRemotePictures() *remotePictures {
-	r := &remotePictures{asked: map[string]bool{}, slots: make(chan struct{}, remoteAtOnce)}
+func newRemotePictures(load PictureLoader) *remotePictures {
+	r := &remotePictures{load: load, asked: map[string]bool{}, slots: make(chan struct{}, remoteAtOnce)}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	return r
+}
+
+// stopPictures ends the fetching for the open message for good. What is shown
+// already stays.
+func (a *App) stopPictures() {
+	if r := a.reader.html.remote; r != nil {
+		r.cancel()
+	}
 }
 
 // fetchPictures starts fetching what the page has room for. Each picture is
 // asked for once, whatever comes of it. It reports whether any was.
 func (a *App) fetchPictures() (asked bool) {
 	v := &a.reader.html
-	r, page, load := v.remote, v.page, a.pictures
-	if r == nil || load == nil {
+	r, page := v.remote, v.page
+	if r == nil || r.ctx.Err() != nil || !a.mayFetch(a.msg) {
 		return false
 	}
 	for _, address := range v.doc.Remote() {
@@ -130,11 +151,14 @@ func (a *App) fetchPictures() (asked bool) {
 			case <-r.ctx.Done():
 				return
 			}
-			if r.ctx.Err() != nil || r.bytes.Load() >= maxRemoteBytes {
+			if r.ctx.Err() != nil {
 				return
 			}
-			raw, err := load(r.ctx, address)
-			if err != nil || r.bytes.Add(int64(len(raw))) > maxRemoteBytes {
+			raw, err := r.load(r.ctx, address)
+			if errors.Is(err, remoteimage.ErrLimit) {
+				r.cancel() // no more for this message
+			}
+			if err != nil {
 				return // the alternative text stays
 			}
 			pic, ok := htmlmail.NewPicture(raw)
@@ -142,7 +166,7 @@ func (a *App) fetchPictures() (asked bool) {
 				return
 			}
 			a.post(func() {
-				if v := &a.reader.html; v.page == page {
+				if v := &a.reader.html; v.page == page && a.settings.RemotePictures {
 					page.SetPicture(address, pic)
 					v.stale = true
 				}
@@ -152,9 +176,11 @@ func (a *App) fetchPictures() (asked bool) {
 	return asked
 }
 
-// DemoPictures is the loader of demo mode. It uses no network: it draws the
-// banner of the demo newsletter and knows no other picture.
-func DemoPictures(_ context.Context, address string) ([]byte, error) {
+// DemoPictures is for SetPictureLoader in demo mode. It uses no network: it
+// draws the banner of the demo newsletter and knows no other picture.
+func DemoPictures(int64) PictureLoader { return drawDemoBanner }
+
+func drawDemoBanner(_ context.Context, address string) ([]byte, error) {
 	if address != demoBannerURL {
 		return nil, errNoPicture
 	}

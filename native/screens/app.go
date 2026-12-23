@@ -155,7 +155,9 @@ type App struct {
 	pAtt           ui.Panel
 	settings       core.Settings
 	settingsLoaded bool
-	pictures       PictureLoader // of the HTML view; nil: none are fetched
+	settingsMu     sync.Mutex // held while the file is changed
+	settingsGen    int
+	pictures       OpenPictures // of the HTML view; nil: none are fetched
 
 	// Keys and focus (keys.go, help.go).
 	km   matcher

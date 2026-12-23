@@ -7,7 +7,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 
 - `H` shows the open message's HTML inside the app, without a browser engine and without any network request. Plain text stays the default and `b` still opens the browser. Limits are in `docs/html-view.md`.
-- Two switches in the settings and in a new step of the setup wizard, both off by default: open HTML mail in the HTML view, and load its pictures from the internet. Loading pictures tells the sender that you opened the mail; what is fetched and what never is, is in `docs/html-view.md`.
+- Two switches in the settings and in a new step of the setup wizard, both off by default: open HTML mail in the HTML view, and load its pictures from the internet. Loading pictures tells the sender that you opened the mail; nothing is fetched in junk folders, and pictures the mail hides are left out, but not every tracking pixel can be told apart before it is loaded. Details are in `docs/html-view.md`.
+- Pictures in a message are checked for how much memory they take before they are decoded, and scaling them takes much less.
 - `THUNDERGOPHER_RENDERER=cpu` draws the UI on the CPU instead of the GPU, on Linux. It is off by default. Measurements are in `docs/cpu-renderer.md`.
 
 ### Changed

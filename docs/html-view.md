@@ -11,7 +11,7 @@ Two switches in the settings, and in the setup wizard, both off by default:
 - **load pictures from the internet** fetches the pictures a message only links
   to. See "Pictures from the internet".
 
-They take effect with the next message, and are `html_view` and `remote_pictures`
+Switched on they take effect with the next message, and are `html_view` and `remote_pictures`
 in `~/.config/thundergopher/native.json`.
 
 Code: `native/htmlmail` (the renderer), `native/screens/reader_html.go` (the
@@ -70,19 +70,34 @@ the notice above the page says so.
 
 What limits it:
 
-- Only the HTML view fetches, only for the open message, and never in the junk
-  folder. In search results and in the list of all accounts, which show the
-  inbox, it works as in the inbox.
-- Only pictures the page shows are asked for: not hidden ones, and not those the
-  message itself makes at most a few pixels wide or high, which is what tracking
-  pixels are. A picture that is shown can still track.
+- Only the HTML view fetches, only for the open message, and never in a junk
+  folder: one the server marks as junk or spam, or whose name, or that of a
+  folder it is in, says so. While it is not known which folders those are (the
+  list is missing, being loaded again or failed to load), nothing is fetched. That
+  is always so in the list of all accounts, which has no folder list. Open the
+  message from its own account to see its pictures.
+- Pictures the message hides are not asked for: `display:none`,
+  `visibility:hidden`, `opacity:0`, the `hidden` attribute, or a width or height
+  (also `max-width` and `max-height`) of at most 3 pixels or less than 1%, on the
+  picture or on an element around it (`native/screens/remote_hidden.go`).
+- **Not every tracking pixel can be told apart.** One that gives no size, or is
+  hidden by a style sheet or in another way, looks like any other picture until
+  it was loaded, and then the sender knows. A picture that is shown can track as
+  well.
 - Only `https` on port 443; `http` addresses are asked for with `https`. A server
   without it shows the alt text.
 - Only public addresses, checked when the connection is made and again for every
   redirect, so a message cannot reach the router or a program on this computer.
 - No cookies, no referrer, no language, and `Mozilla/5.0` as the only name.
 - At most 5 MB and 20 seconds a picture, 100 pictures and 20 MB a message, four at
-  a time. Closing the message stops them.
+  a time. The 20 MB count every byte read from the network, also for what is
+  thrown away: pictures that are too big, error pages, redirects. Once they are
+  used up nothing more is asked for.
+- Closing the message stops them, and so does switching the setting off: requests
+  on their way are cancelled and no new ones begin. Pictures already shown stay
+  until the message is closed.
+- How much memory a picture takes to decode is worked out from its header first,
+  as for pictures in the message: see "Limits".
 - Nothing is written to disk. Opening the message again asks again.
 - The system's proxy settings are **not** used, as the check of addresses could not
   see past a proxy. If all your traffic has to go through one, leave this off.
@@ -117,6 +132,10 @@ by the program, to show what the switch does.
 - Right-to-left and left-to-right text are ordered within a piece of one style,
   not across styles.
 - Remote background images, `srcset` and SVG pictures are not loaded.
+- A picture, in the message or fetched, is not shown if it has more than 8 million
+  pixels or would take more than 32 MB to decode (`native/htmlmail/decode.go`).
+  That leaves out PNG with 16 bits a channel and progressive JPEG from about 4
+  million pixels. One whose data is too short for its size is left out as well.
 
 ## Compared with Chromium
 

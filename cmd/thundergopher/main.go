@@ -123,7 +123,7 @@ func main() {
 	if *demo {
 		a.app.SetPictureLoader(screens.DemoPictures)
 	} else {
-		a.app.SetPictureLoader(remoteimage.New().Get)
+		a.app.SetPictureLoader(func(limit int64) screens.PictureLoader { return remoteimage.New(limit).Get })
 	}
 	pages.CloseOnSignal()
 	startWatcher(ctx, a.app, name)

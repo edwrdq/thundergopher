@@ -6,8 +6,8 @@
 // Only https on its usual port is used, only public addresses are connected to
 // (a message must not reach a router or a service on this computer), and
 // nothing is sent along that says more than the request itself: no cookies, no
-// referrer, no stored state. The size of a picture and the time it may take are
-// limited. What comes back is bytes for a picture decoder and nothing else.
+// referrer, no stored state. The size of a picture, the time it may take and
+// what is downloaded for a message are limited. What comes back is bytes for a picture decoder and nothing else.
 //
 // What a sender still learns is that the message was opened, when, and from
 // which IP address. That is why it is off by default.
@@ -23,6 +23,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -34,11 +35,17 @@ const (
 	maxAddress   = 8 << 10
 	maxRedirects = 5
 	timeout      = 20 * time.Second
+
+	readBuffer = 256 << 10
+	readMost   = 16 << 10
 )
 
 var (
 	errAddress = errors.New("remoteimage: address not allowed")
 	errTooBig  = errors.New("remoteimage: the picture is too big")
+
+	// ErrLimit is what Get returns once the loader has used up its bytes.
+	ErrLimit = errors.New("remoteimage: download limit reached")
 )
 
 // Loader fetches pictures. It is safe for concurrent use.
@@ -46,10 +53,14 @@ type Loader struct {
 	client *http.Client
 	// allowed decides on every connection, after the name was looked up.
 	allowed func(netip.AddrPort) bool
+	left    atomic.Int64 // bytes that may still be read
+	spent   atomic.Bool
+	dial    func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
-// New returns a Loader. It opens no connection.
-func New() *Loader {
+// New returns a Loader that downloads at most limit bytes. It opens no
+// connection.
+func New(limit int64) *Loader {
 	l := &Loader{allowed: func(a netip.AddrPort) bool { return a.Port() == 443 && public(a.Addr()) }}
 	dialer := &net.Dialer{
 		Timeout: 10 * time.Second,
@@ -63,11 +74,13 @@ func New() *Loader {
 			return nil
 		},
 	}
+	l.left.Store(limit)
+	l.dial = dialer.DialContext
 	l.client = &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
 			Proxy:                  nil, // it would hide the address from the check
-			DialContext:            dialer.DialContext,
+			DialContext:            l.connect,
 			ForceAttemptHTTP2:      true,
 			TLSHandshakeTimeout:    10 * time.Second,
 			ResponseHeaderTimeout:  10 * time.Second,
@@ -91,6 +104,50 @@ func New() *Loader {
 		},
 	}
 	return l
+}
+
+// connect opens a connection whose bytes count towards the limit. Counting here
+// and not in the pictures leaves nothing out: not what is thrown away, nor
+// error pages, redirects and headers.
+func (l *Loader) connect(ctx context.Context, network, address string) (net.Conn, error) {
+	c, err := l.dial(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	// What the system takes in before it is read is not counted, so not much.
+	if t, ok := c.(*net.TCPConn); ok {
+		_ = t.SetReadBuffer(readBuffer)
+	}
+	return &conn{c, l}, nil
+}
+
+// conn is a connection of a Loader.
+type conn struct {
+	net.Conn
+	l *Loader
+}
+
+// Read sets the bytes aside before it reads them, so that several connections
+// together stay within the limit.
+func (c *conn) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return c.Conn.Read(p)
+	}
+	n := int64(min(len(p), readMost))
+	for {
+		left := c.l.left.Load()
+		n = min(n, left)
+		if n <= 0 {
+			c.l.spent.Store(true)
+			return 0, ErrLimit
+		}
+		if c.l.left.CompareAndSwap(left, left-n) {
+			break
+		}
+	}
+	got, err := c.Conn.Read(p[:n])
+	c.l.left.Add(n - int64(got))
+	return got, err
 }
 
 // Address returns the https address to fetch the picture with address s from.
@@ -125,8 +182,20 @@ func Address(s string) (string, bool) {
 	return u.String(), true
 }
 
-// Get fetches the picture at address.
+// Get fetches the picture at address. When the bytes of the loader are used up
+// it returns ErrLimit, and from then on it asks for nothing.
 func (l *Loader) Get(ctx context.Context, address string) ([]byte, error) {
+	if l.spent.Load() {
+		return nil, ErrLimit
+	}
+	data, err := l.get(ctx, address)
+	if err != nil && l.spent.Load() {
+		return nil, ErrLimit
+	}
+	return data, err
+}
+
+func (l *Loader) get(ctx context.Context, address string) ([]byte, error) {
 	u, ok := Address(address)
 	if !ok {
 		return nil, errAddress

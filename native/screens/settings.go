@@ -263,7 +263,7 @@ const (
 	htmlViewHint  = "off by default: mail opens as plain text. H switches the open message either way"
 	picturesLabel = "load pictures from the internet"
 	picturesHint  = "off by default: loading them tells the sender that you opened the mail, when, and your IP address. " +
-		"only in the HTML view, never in junk"
+		"only in the HTML view, never in junk. pictures the mail hides are left out, but not every tracking picture can be told apart"
 )
 
 // prefSwitch is a switch of the preferences and the setting it is for.
@@ -388,6 +388,9 @@ func (a *App) layoutSettings(gtx layout.Context) {
 			continue
 		}
 		*sw.setting(&a.settings) = want // used at once; undone if saving fails
+		if !a.settings.RemotePictures {
+			a.stopPictures()
+		}
 		a.updateSettings(func(st *core.Settings) { *sw.setting(st) = want }, func() {
 			*sw.setting(&a.settings) = !want
 			sw.box.Checked = !want

@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -61,14 +64,14 @@ func TestPublic(t *testing.T) {
 }
 
 // testLoader talks to a TLS server on this computer, whatever the host name.
-func testLoader(t *testing.T, h http.HandlerFunc) *Loader {
+func testLoader(t *testing.T, limit int64, h http.HandlerFunc) *Loader {
 	t.Helper()
 	srv := httptest.NewTLSServer(h)
 	t.Cleanup(srv.Close)
-	l := New()
+	l := New(limit)
 	tr := l.client.Transport.(*http.Transport)
 	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+	l.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, srv.Listener.Addr().String())
 	}
 	t.Cleanup(tr.CloseIdleConnections)
@@ -76,7 +79,7 @@ func testLoader(t *testing.T, h http.HandlerFunc) *Loader {
 }
 
 func TestGet(t *testing.T) {
-	l := testLoader(t, func(w http.ResponseWriter, r *http.Request) {
+	l := testLoader(t, 1<<30, func(w http.ResponseWriter, r *http.Request) {
 		for _, name := range []string{"Cookie", "Referer", "Authorization", "Accept-Language"} {
 			if v := r.Header.Get(name); v != "" {
 				t.Errorf("%s: sends %s: %q", r.URL.Path, name, v)
@@ -128,7 +131,7 @@ func TestGetPrivate(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 	defer srv.Close()
-	l := New()
+	l := New(1 << 20)
 	for _, a := range []string{"https://127.0.0.1/x", "https://localhost/x", "https://[::1]/x", "https://0.0.0.0/x"} {
 		if _, err := l.Get(t.Context(), a); err == nil || !strings.Contains(err.Error(), errAddress.Error()) {
 			t.Errorf("%s: %v", a, err)
@@ -146,7 +149,7 @@ func TestGetPrivate(t *testing.T) {
 
 func TestGetCancelled(t *testing.T) {
 	stop := make(chan struct{})
-	l := testLoader(t, func(_ http.ResponseWriter, r *http.Request) {
+	l := testLoader(t, 1<<30, func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 		case <-stop:
@@ -158,5 +161,107 @@ func TestGetCancelled(t *testing.T) {
 	start := time.Now()
 	if _, err := l.Get(ctx, "https://a.example/x"); err == nil || time.Since(start) > 5*time.Second {
 		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
+
+// countedConn counts what was read from it.
+type countedConn struct {
+	net.Conn
+	n *atomic.Int64
+}
+
+func (c countedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+// Every byte counts, whatever comes of the request: a picture that is too big,
+// an error page, a redirect. Once they are used up nothing is asked for.
+func TestLimit(t *testing.T) {
+	const limit = 12 << 20
+	for _, path := range []string{"/endless", "/toobig", "/missing", "/moved", "/ok"} {
+		t.Run(path[1:], func(t *testing.T) {
+			var hits atomic.Int32
+			var read atomic.Int64
+			chunk := make([]byte, 256<<10)
+			send := func(w http.ResponseWriter, n int) {
+				for ; n > 0; n -= len(chunk) {
+					if _, err := w.Write(chunk); err != nil {
+						return
+					}
+				}
+			}
+			l := testLoader(t, limit, func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				switch r.URL.Path {
+				case "/endless":
+					w.(http.Flusher).Flush()
+					send(w, 1<<40)
+				case "/toobig":
+					w.Header().Set("Content-Length", strconv.Itoa(64<<20))
+					send(w, 64<<20)
+				case "/missing":
+					w.WriteHeader(http.StatusNotFound)
+					send(w, 4<<20)
+				case "/moved":
+					w.Header().Set("Location", "/x")
+					w.WriteHeader(http.StatusFound)
+					send(w, 4<<20)
+				default:
+					send(w, 1<<20)
+				}
+			})
+			dial := l.dial
+			l.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+				c, err := dial(ctx, network, address)
+				return countedConn{c, &read}, err
+			}
+			reached := false
+			for range 400 {
+				if _, err := l.Get(t.Context(), "https://a.example"+path); errors.Is(err, ErrLimit) {
+					reached = true
+					break
+				}
+			}
+			before := hits.Load()
+			_, err := l.Get(t.Context(), "https://b.example/ok")
+			if n := read.Load(); n > limit || !reached && n > limit/2 {
+				t.Errorf("read %d bytes of %d, limit reached: %v", n, limit, reached)
+			}
+			if !reached && (path == "/endless" || path == "/ok") {
+				t.Error("the limit was never reached")
+			}
+			if reached && (!errors.Is(err, ErrLimit) || hits.Load() != before) {
+				t.Errorf("asked again after the limit: %v", err)
+			}
+		})
+	}
+}
+
+// Several at once share the limit.
+func TestLimitShared(t *testing.T) {
+	const limit = 6 << 20
+	var read atomic.Int64
+	l := testLoader(t, limit, func(w http.ResponseWriter, _ *http.Request) { w.Write(make([]byte, 3<<20)) })
+	dial := l.dial
+	l.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		return countedConn{c, &read}, err
+	}
+	var wg sync.WaitGroup
+	var got atomic.Int32
+	for i := range 8 {
+		wg.Go(func() {
+			if _, err := l.Get(t.Context(), "https://a.example/"+strconv.Itoa(i)); err == nil {
+				got.Add(1)
+			} else if !errors.Is(err, ErrLimit) {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if read.Load() > limit || got.Load() > 1 {
+		t.Errorf("read %d bytes of %d, %d pictures", read.Load(), limit, got.Load())
 	}
 }

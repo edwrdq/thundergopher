@@ -43,6 +43,7 @@ func (h *composeHarness) newsletter() {
 func (h *composeHarness) showHTML(html string) {
 	h.t.Helper()
 	h.a.msg = newMessageView(&mail.Message{Subject: "s", Text: "the plain text", RawHTML: html})
+	h.a.msg.acct, h.a.msg.folder = h.a.active, inboxName
 	h.a.reader.reset()
 	h.a.sel.ok = true
 	h.frame()

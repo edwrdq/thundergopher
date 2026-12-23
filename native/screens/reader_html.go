@@ -119,8 +119,8 @@ func (a *App) showHTML(auto bool) {
 			}
 			// Opened by itself it leaves the keyboard where it was.
 			v.page, v.focus = page, !v.auto
-			if len(remote) > 0 {
-				v.remote = newRemotePictures()
+			if len(remote) > 0 && a.settings.RemotePictures {
+				v.remote = newRemotePictures(a.pictures(maxRemoteBytes))
 			}
 			v.images = htmlmail.NewImages(page, a.wake)
 			a.trimLater()

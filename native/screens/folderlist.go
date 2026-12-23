@@ -129,6 +129,9 @@ func (a *App) applyFolders(gen int, email string, fs []mail.FolderInfo, err erro
 	}
 	a.folders = fs
 	a.foldersOf = config.Normalize(email)
+	if v := &a.reader.html; v.remote != nil {
+		v.stale = true // its pictures may have waited for the list
+	}
 	a.refreshCounts()
 }
 
