@@ -5,7 +5,9 @@ export const SITE = {
   name: 'thundergopher',
   url: 'https://thundergopher.edwrdq.com',
   repo: 'https://github.com/edwrdq/thundergopher',
-  version: 'v0.1.0',
+  // The latest published GitHub release. design/og.svg reads it from here too
+  // (design/tools/build_art.py); regenerate public/og.png after a change.
+  version: 'v0.1.2',
   licence: 'MIT',
   // Approved phrasing. Never write an unqualified "the lightest".
   tagline: 'aiming to be the lightest fully themeable email client',
