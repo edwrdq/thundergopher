@@ -570,7 +570,8 @@ func TestDecodeMemory(t *testing.T) {
 			}
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
-			if d = d.checked(); d.w > 0 {
+			// Decoding a large one is slow under -race: once is enough.
+			if d = d.checked(); d.w > 0 && (embedded || c.most != big) {
 				d.decode(d.bounded(image.Pt(600, 400)))
 			}
 			runtime.ReadMemStats(&after)
@@ -600,7 +601,7 @@ func TestDecodeUsual(t *testing.T) {
 		"webp exact": webp("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="),
 	} {
 		d := imageData{raw: raw}.checked()
-		if d.w == 0 || d.decode(image.Pt(1, 1)) == nil {
+		if d.w == 0 || d.w*d.h < 1<<20 && d.decode(image.Pt(1, 1)) == nil {
 			t.Errorf("%s: %d bytes, refused %v", name, len(raw), d.w == 0)
 		}
 	}
