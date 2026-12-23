@@ -13,12 +13,12 @@ import (
 	"sync"
 
 	"gioui.org/op/paint"
-	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
 const (
-	// maxPixels and maxSide bound a picture before it is decoded.
+	// maxPixels and maxSide bound a picture before it is decoded, and so does
+	// maxDecode.
 	maxPixels = 8 << 20
 	maxSide   = 8192
 	// imageBudget is the most decoded pictures may take together, and
@@ -49,6 +49,9 @@ func newImageData(uri string) imageData {
 func (d imageData) checked() imageData {
 	c, ok := readConfig(d.reader())
 	if !ok || c.Width <= 0 || c.Height <= 0 || c.Width > maxSide || c.Height > maxSide || c.Width*c.Height > maxPixels {
+		return imageData{}
+	}
+	if d.memory(c) > maxDecode {
 		return imageData{}
 	}
 	d.w, d.h = c.Width, c.Height
@@ -104,8 +107,7 @@ func (d *imageData) decode(size image.Point) (out *image.RGBA) {
 	if err != nil || src.Bounds().Dx() > d.w || src.Bounds().Dy() > d.h || src.Bounds().Empty() {
 		return nil
 	}
-	dst := image.NewRGBA(image.Rectangle{Max: size})
-	draw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	dst := scaled(src, size)
 	linearAlpha(dst)
 	return dst
 }

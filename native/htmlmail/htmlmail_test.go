@@ -3,9 +3,13 @@ package htmlmail
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"flag"
+	"hash/crc32"
 	"image"
 	"image/color"
+	"image/gif"
+	"image/jpeg"
 	"image/png"
 	"math"
 	"os"
@@ -20,6 +24,7 @@ import (
 	"gioui.org/text"
 
 	"github.com/edwrdq/thundergopher/native/fonts"
+	xdraw "golang.org/x/image/draw"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.want.txt")
@@ -508,4 +513,164 @@ func TestRemotePictures(t *testing.T) {
 			t.Errorf("%q is accepted", bad)
 		}
 	}
+}
+
+// pngOf encodes m; interlaced only claims to be, which a decoder believes until
+// the data does not fit.
+func pngOf(m image.Image, interlaced bool) []byte {
+	var b bytes.Buffer
+	_ = png.Encode(&b, m)
+	p := b.Bytes()
+	if interlaced {
+		p[28] = 1
+		binary.BigEndian.PutUint32(p[29:], crc32.ChecksumIEEE(p[12:29]))
+	}
+	return p
+}
+
+func jpegOf(w, h int, progressive bool) []byte {
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, image.NewYCbCr(image.Rect(0, 0, w, h), image.YCbCrSubsampleRatio420), nil)
+	p := b.Bytes()
+	if progressive {
+		p[bytes.Index(p, []byte{0xff, 0xc0})+1] = 0xc2
+		// The first scan of a progressive one: the DC coefficients.
+		p[bytes.Index(p, []byte{0xff, 0xda})+12] = 0
+	}
+	return p
+}
+
+// A few bytes can claim to be a picture that takes hundreds of megabytes to
+// decode. That is found out before it is decoded, for pictures in the message
+// and for those that were fetched.
+func TestDecodeMemory(t *testing.T) {
+	const big = 40 << 20 // the limit, and the picture as it is shown
+	side := image.Rect(0, 0, 3800, 2200)
+	deep := pngOf(image.NewNRGBA64(side), false)
+	for _, c := range []struct {
+		name string
+		raw  []byte
+		most uint64
+	}{
+		{"deep", deep, 1 << 20},
+		{"deep interlaced", pngOf(image.NewNRGBA64(side), true), 1 << 20},
+		{"interlaced", pngOf(image.NewNRGBA(side), true), 1 << 20},
+		{"broken deep", deep[:200], 1 << 20},
+		{"broken", pngOf(image.NewNRGBA(side), false)[:200], 1 << 20},
+		{"broken small", pngOf(image.NewNRGBA(image.Rect(0, 0, 1900, 1900)), false)[:200], 1 << 20},
+		{"8 bit", pngOf(image.NewNRGBA(side), false), big},
+		{"progressive jpeg", jpegOf(3800, 2200, true), 1 << 20},
+		{"broken jpeg", jpegOf(3800, 2200, false)[:700], 1 << 20},
+		{"jpeg", jpegOf(3800, 2200, false), big},
+	} {
+		for _, embedded := range []bool{true, false} {
+			d := imageData{raw: c.raw}
+			if embedded {
+				d = imageData{b64: base64.StdEncoding.EncodeToString(c.raw)}
+			}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			if d = d.checked(); d.w > 0 {
+				d.decode(d.bounded(image.Pt(600, 400)))
+			}
+			runtime.ReadMemStats(&after)
+			if n := after.TotalAlloc - before.TotalAlloc; n > c.most {
+				t.Errorf("%s, embedded %v: %d bytes took %d KB, want at most %d", c.name, embedded, len(c.raw), n>>10, c.most>>10)
+			}
+		}
+	}
+}
+
+// Pictures as they come in mail are still shown.
+func TestDecodeUsual(t *testing.T) {
+	r := func(w, h int) image.Rectangle { return image.Rect(0, 0, w, h) }
+	webp := func(s string) []byte { b, _ := base64.StdEncoding.DecodeString(s); return b }
+	var g bytes.Buffer
+	_ = gif.Encode(&g, image.NewGray(r(1200, 800)), nil)
+	for name, raw := range map[string][]byte{
+		"png":        pngOf(image.NewNRGBA(r(2048, 2048)), false),
+		"opaque png": pngOf(image.NewRGBA(r(3600, 2300)), false),
+		"deep png":   pngOf(image.NewNRGBA64(r(2000, 2000)), false),
+		"palette":    pngOf(image.NewPaletted(r(3000, 2000), color.Palette{color.Black, color.White}), false),
+		"tiny":       pngOf(image.NewGray(r(1, 1)), false),
+		"jpeg":       jpegOf(3600, 2300, false),
+		"small jpeg": jpegOf(16, 16, false),
+		"gif":        g.Bytes(),
+		"webp":       webp("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"),
+		"webp exact": webp("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="),
+	} {
+		d := imageData{raw: raw}.checked()
+		if d.w == 0 || d.decode(image.Pt(1, 1)) == nil {
+			t.Errorf("%s: %d bytes, refused %v", name, len(raw), d.w == 0)
+		}
+	}
+	if d := (imageData{raw: jpegOf(1920, 1080, true)}).checked(); d.w == 0 {
+		t.Error("a progressive jpeg of usual size is refused")
+	}
+}
+
+// Taking less memory must not change how a picture looks.
+func TestScaledLikeBiLinear(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(3, 5, 260, 190))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(i*i*7 + i>>3)
+	}
+	ycc := image.NewYCbCr(image.Rect(0, 0, 300, 201), image.YCbCrSubsampleRatio420)
+	for i := range ycc.Y {
+		ycc.Y[i] = uint8(i * 13 >> 2)
+	}
+	for i := range ycc.Cb {
+		ycc.Cb[i], ycc.Cr[i] = uint8(i*5), uint8(i*3)
+	}
+	for _, m := range []image.Image{src, ycc} {
+		b := m.Bounds()
+		for _, size := range []image.Point{b.Size(), {100, 60}, {b.Dx(), 40}, {31, b.Dy()}, {1, 1}, {b.Dx() - 1, b.Dy() - 1}, {400, 300}} {
+			want := image.NewRGBA(image.Rectangle{Max: size})
+			xdraw.BiLinear.Scale(want, want.Rect, m, b, xdraw.Src, nil)
+			got := scaled(m, size)
+			for i := range want.Pix {
+				if d := int(want.Pix[i]) - int(got.Pix[i]); d < -1 || d > 1 {
+					t.Fatalf("%T to %v: byte %d is %d, want %d", m, size, i, got.Pix[i], want.Pix[i])
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkScaled(b *testing.B) {
+	m := image.NewYCbCr(image.Rect(0, 0, 2000, 1500), image.YCbCrSubsampleRatio420)
+	b.Run("here", func(b *testing.B) {
+		for b.Loop() {
+			scaled(m, image.Pt(600, 450))
+		}
+	})
+	b.Run("library", func(b *testing.B) {
+		for b.Loop() {
+			dst := image.NewRGBA(image.Rect(0, 0, 600, 450))
+			xdraw.BiLinear.Scale(dst, dst.Rect, m, m.Rect, xdraw.Src, nil)
+		}
+	})
+}
+
+// Whatever a picture says of itself, taking it in and decoding it stays within
+// the limit and does not end the program.
+func FuzzPicture(f *testing.F) {
+	f.Add(pngOf(image.NewNRGBA(image.Rect(0, 0, 40, 30)), false))
+	f.Add(pngOf(image.NewNRGBA64(image.Rect(0, 0, 40, 30)), true))
+	f.Add(jpegOf(40, 30, false))
+	f.Add(jpegOf(40, 30, true))
+	f.Add([]byte("GIF89a\x10\x00\x10\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x10\x00\x10\x00\x00\x02\x02\x04\x01\x00;"))
+	webp, _ := base64.StdEncoding.DecodeString("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+	f.Add(webp)
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if d := (imageData{raw: raw}).checked(); d.w > 0 {
+			d.decode(d.bounded(image.Pt(100, 100)))
+		}
+		runtime.ReadMemStats(&after)
+		if n := after.TotalAlloc - before.TotalAlloc; n > maxDecode+(4<<20) {
+			t.Errorf("%d bytes took %d MB", len(raw), n>>20)
+		}
+	})
 }
