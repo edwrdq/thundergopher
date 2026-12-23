@@ -69,9 +69,16 @@ const tabs = [
         so older distributions may not run it.
       </p>
       <p class="install-note">
-        <strong>macOS is untested:</strong> nobody has run this on a Mac. It uses a prebuilt Mac binary if the
-        release has one, otherwise it builds from source and needs Go, git and the Xcode command line tools.
-        On macOS the <code>b</code> key and links use <code>open</code> (v0.1.2 or newer); that has compiled in CI but nobody has tried it on a Mac.
+        <strong>macOS 12 or newer is experimental:</strong> the maintainer has no Mac, so only automatic checks cover the
+        install and no person has tried it. The app goes to <code>~/Applications/thundergopher.app</code>, where Spotlight
+        and Launchpad find it, with a link at <code>~/.local/bin/thundergopher</code>. If an older install does not show
+        up there, run the same line again; your accounts and settings stay. With no prebuilt Mac binary it builds from
+        source and needs Go, git and the Xcode command line tools.
+      </p>
+      <p class="install-note">
+        If you download the Mac archive in a browser instead, drag the app to Applications. It is not notarized by Apple,
+        so macOS blocks it until you allow it in System Settings, Privacy &amp; Security. The <code>b</code> key and links
+        use <code>open</code> on a Mac; nobody has tried that yet.
       </p>
       <p class="install-note">
         The checksum catches a bad download, not a tampered release. Read{' '}

@@ -77,7 +77,8 @@ anything else ask the orchestrator.
 - Only Proton Mail via Bridge is tested by the maintainer on a real account.
   Gmail, iCloud, Fastmail, Yahoo presets exist but are untested. No OAuth, so
   no Outlook / Microsoft 365.
-- Linux first; Windows and macOS have experimental installers and are untested.
+- Linux first; Windows and macOS have experimental installers. No person has tried
+  either; CI checks the macOS install. Never write that macOS is tested.
   MIT licence. The version is the latest published GitHub release
   (`SITE.version`). The AUR package is published.
 - Memory: only numbers in `src/data/memory.ts`, from the docs named there. No
