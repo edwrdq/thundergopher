@@ -152,6 +152,7 @@ export const MOCK_HELP: [string, string][] = [
   ['s', 'star'],
   ['e', 'archive'],
   ['d', 'delete'],
+  ['H', 'HTML view'],
   ['b', 'HTML in browser'],
   ['?', 'all keys'],
 ];

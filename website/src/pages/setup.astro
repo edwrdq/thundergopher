@@ -10,12 +10,16 @@ import Panel from '../components/shell/Panel.astro';
 import { PROVIDERS } from '../data/providers';
 
 const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(--text-4)', no: 'var(--red)' };
-const wizard = (name: string) => [
+const wizard = (name: string, id: string) => [
   'Install thundergopher and start it. With no account the setup wizard opens by itself (or press a in settings).',
   `Choose ${name} as the provider.`,
-  'Enter your address and the password from the section below. It is masked.',
+  id === 'proton'
+    ? 'Enter your address and the password Bridge generated. It is masked.'
+    : id === 'custom'
+      ? 'Enter your address and your app password. It is masked.'
+      : 'Enter your address and your app password (help link below). It is masked.',
   'The connection test signs in to IMAP and SMTP. It never sends mail.',
-  'Pick a theme, decide about MCP (off by default), and save. The password goes to your OS keyring.',
+  'Pick a theme, choose how mail opens (plain text by default), decide about MCP (off by default), and save. The password goes to your OS keyring.',
 ];
 ---
 
@@ -25,7 +29,7 @@ const wizard = (name: string) => [
 >
   <div class="wrap setup-page">
     <header class="setup-head">
-      <p class="setup-kicker"><a href="/#setup">← home</a></p>
+      <p class="setup-kicker"><a href="/#setup">back to home</a></p>
       <h1 class="setup-title" tabindex="-1">Set up your account</h1>
       <p class="setup-lead">
         thundergopher signs in with an app password and talks IMAP and SMTP. These are the providers it has presets
@@ -39,7 +43,7 @@ const wizard = (name: string) => [
       <ul class="setup-list">
         <li>An <strong>app password</strong> from your provider, never your normal password. Each section links the provider's help page for it.</li>
         <li>A working OS keyring (for example gnome-keyring or KWallet). Passwords live only there. With no keyring nothing is saved, and the wizard tells you to start or unlock one.</li>
-        <li>Not installed yet? See <a href="/#install">install</a>. You can also try <code>thundergopher -demo</code> first: fake accounts and mail.</li>
+        <li>Not installed yet? See <a href="/#install">install</a>. You can also try <code class="setup-nowrap">thundergopher -demo</code> first: fake accounts and mail.</li>
       </ul>
     </Panel>
 
@@ -87,7 +91,7 @@ const wizard = (name: string) => [
                   </p>
                 )}
                 <ol class="setup-steps">
-                  {wizard(p.name).map((s) => <li>{s}</li>)}
+                  {wizard(p.name, p.id).map((s) => <li>{s}</li>)}
                 </ol>
                 {p.help && (
                   <p class="setup-p">
@@ -102,7 +106,7 @@ const wizard = (name: string) => [
     }
 
     <section id="troubleshooting" class="setup-prov" aria-labelledby="troubleshooting-h">
-      <Panel as="div" label="if the connection test fails" still>
+      <Panel as="div" label="troubleshooting" still>
         <h2 id="troubleshooting-h" class="setup-h2" tabindex="-1">If the connection test fails</h2>
         <ul class="setup-list">
           <li>The test shows the failure in plain words and never sends mail.</li>
@@ -113,7 +117,7 @@ const wizard = (name: string) => [
           <li>Reopen the wizard any time from settings with <code>a</code>.</li>
         </ul>
         <p class="setup-p">
-          Hit something the presets get wrong? Please
+          Hit something the presets get wrong? Please{' '}
           <a href="https://github.com/edwrdq/thundergopher/issues" rel="noopener">open an issue</a>. That is how the untested
           presets get checked.
         </p>
@@ -158,6 +162,13 @@ const wizard = (name: string) => [
     color: var(--text-2);
   }
   .setup-steps {
+    margin-top: var(--space-3);
+    padding-left: 2em; /* room for "1." inside the panel */
+  }
+  .setup-nowrap {
+    white-space: nowrap;
+  }
+  .setup-h2 + .setup-list {
     margin-top: var(--space-3);
   }
   .setup-list li + li,

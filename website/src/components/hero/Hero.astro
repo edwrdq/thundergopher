@@ -27,8 +27,7 @@ import { SITE } from '../../data/site';
           <p class="hero__tagline">{SITE.tagline}.</p>
           <p class="hero__lead">
             A native desktop client for IMAP and SMTP, written in Go with Gio. No Electron, no
-            webview, no browser engine. Driven from the keyboard, with 22 built-in themes and room
-            for your own.
+            webview, no browser engine. Driven from the keyboard, with 22 themes and room for your own.
           </p>
         </div>
         <div class="hero__side">
@@ -52,11 +51,11 @@ import { SITE } from '../../data/site';
     </Panel>
     <p class="hero__hint">
       <span class="hero__hint-keys">
-        click the inbox, then
+        click the inbox, then{' '}
         <Keycap k="j" size="sm" />
-        <Keycap k="k" size="sm" /> to move,
-        <Keycap k="Enter" size="sm" /> to open,
-        <Keycap k="Esc" size="sm" /> to go back.
+        <Keycap k="k" size="sm" /> to move,{' '}
+        <Keycap k="Enter" size="sm" /> to open,{' '}
+        <Keycap k="Esc" size="sm" /> to go back.{' '}
       </span>
       <span class="hero__hint-touch">tap a message to open it.</span>
       Not a screenshot: the real app is a native window.
@@ -66,10 +65,10 @@ import { SITE } from '../../data/site';
 
 <style is:global>
   .hero {
-    padding-block: var(--space-5) var(--space-6);
+    padding-block: var(--space-4) var(--space-6);
   }
   .hero__meta {
-    margin-bottom: var(--space-4);
+    margin-bottom: var(--space-3);
     color: var(--text-2);
     font-size: var(--fs-small);
     font-weight: 400;
@@ -85,7 +84,7 @@ import { SITE } from '../../data/site';
   .hero__grid {
     display: grid;
     gap: var(--space-4) var(--space-5);
-    margin-top: var(--space-5);
+    margin-top: var(--space-4);
   }
   @media (min-width: 960px) {
     .hero__grid {
@@ -94,17 +93,17 @@ import { SITE } from '../../data/site';
     }
   }
   .hero__tagline {
-    max-width: 30ch;
+    max-width: 34ch;
     color: var(--text-1);
-    font-size: var(--fs-h1);
+    font-size: var(--fs-hero-tagline);
     font-weight: 400;
     line-height: var(--lh-tight);
     letter-spacing: -0.01em;
     text-wrap: balance;
   }
   .hero__lead {
-    max-width: 58ch;
-    margin-top: var(--space-4);
+    max-width: 62ch;
+    margin-top: var(--space-3);
     color: var(--text-2);
     font-size: var(--fs-hero-lead);
     line-height: var(--lh-prose);
@@ -124,13 +123,16 @@ import { SITE } from '../../data/site';
     flex-wrap: wrap;
     gap: var(--space-3);
   }
+  .hero__facts > :last-child {
+    padding-right: 0;
+  }
   .hero__facts {
     color: var(--text-2);
     font-size: var(--fs-small);
   }
   .hero__frame {
     --panel-bg: var(--bg-3);
-    margin-top: var(--space-5);
+    margin-top: calc(var(--space-4) + 0.5em);
     padding: var(--space-2);
   }
   .hero__frame.panel {
@@ -148,6 +150,12 @@ import { SITE } from '../../data/site';
   }
   .hero__hint-touch {
     display: none;
+  }
+  /* already in the text above; without it the row fits a phone */
+  @media (max-width: 559.98px) {
+    .hero__facts > :nth-child(3) {
+      display: none;
+    }
   }
   @media (hover: none) and (pointer: coarse) {
     .hero__hint-keys {

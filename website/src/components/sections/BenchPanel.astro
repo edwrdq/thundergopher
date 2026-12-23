@@ -1,151 +1,165 @@
 ---
 /**
- * BenchPanel (bench-): PSS memory rows as a real table with static bars.
- * Data ONLY from docs/native-memory.md ("Real account, numbers only").
- * All values are PSS in MB.
+ * BenchPanel (bench-): memory as horizontal bars, in groups. The numbers, their
+ * conditions and their sources live in src/data/memory.ts. All groups share one
+ * scale that starts at zero, so bars can be compared by eye across groups, but
+ * each group states its own conditions.
  */
 import Panel from '../shell/Panel.astro';
+import { MEMORY_GROUPS, MEMORY_SOURCES } from '../../data/memory';
 
-const rows = [
-  { name: 'thundergopher', ctx: 'real Proton Bridge account, inbox loaded', v: 122, range: '121-123', own: true },
-  { name: 'thundergopher', ctx: 'after opening 20 small messages, back at the inbox', v: 194, range: '186-198', own: true },
-  { name: 'thundergopher', ctx: 'back at the inbox after 40 s idle', v: 166, range: '156-166', own: true },
-];
-const max = Math.max(...rows.map((r) => r.v));
-const SRC = 'https://github.com/edwrdq/thundergopher/blob/main/docs/native-memory.md';
+const max = Math.max(...MEMORY_GROUPS.flatMap((g) => g.bars.map((b) => b.mb)));
 ---
 
-<Panel as="figure" label="memory · lower is better" labelAs="figcaption" id="bench" still>
-  <table class="bench__table">
-    <caption class="sr-only">Memory (PSS, MB) of thundergopher in three states. Lower is better.</caption>
-    <thead class="sr-only">
-      <tr><th scope="col">case</th><th scope="col">bar</th><th scope="col">PSS in MB</th></tr>
-    </thead>
-    <tbody>
-      {
-        rows.map((r) => (
-          <tr class="bench__row">
-            <th scope="row" class="bench__name">
-              <span class="bench__title">{r.name}</span>
-              <span class="bench__ctx">{r.ctx}</span>
-            </th>
-            <td class="bench__barcell" aria-hidden="true">
-              <span class="bench__track">
-                <span class:list={['bench__fill', { 'bench__fill--own': r.own }]} style={`--w:${((r.v / max) * 100).toFixed(2)}%`} />
-              </span>
-            </td>
-            <td class="bench__val">
-              <span class="bench__num">{r.v}</span> MB
-              {r.range && <span class="bench__range">range {r.range}</span>}
-            </td>
-          </tr>
-        ))
-      }
-    </tbody>
-  </table>
+<Panel as="figure" label="memory in MB · lower is better" labelAs="figcaption" id="bench" still>
+  <div class="bench">
+    {
+      MEMORY_GROUPS.map((g) => (
+        <section class="bench__group" aria-labelledby={`bench-${g.id}`}>
+          <h3 class="bench__title" id={`bench-${g.id}`}>{g.title}</h3>
+          <p class="bench__cond">{g.conditions}</p>
+          <ul class="bench__rows" role="list">
+            {g.bars.map((b) => (
+              <li class="bench__row">
+                <span class="bench__name">
+                  {b.name}
+                  {b.ctx && <span class="bench__ctx">{b.ctx}</span>}
+                </span>
+                <span class="bench__plot">
+                  <span
+                    class:list={['bench__fill', { 'bench__fill--own': b.own }]}
+                    style={`--v:${(b.mb / max).toFixed(4)}`}
+                    aria-hidden="true"
+                  />
+                  <span class="bench__val"><strong>{b.mb}</strong> MB</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {g.note && <p class="bench__note">{g.note}</p>}
+        </section>
+      ))
+    }
 
-  <div class="bench__method">
-    <p>
-      PSS in MB, median of 3 runs, one machine: an Intel Raptor Lake-P UHD plus NVIDIA AD106M hybrid laptop, Wayland on KDE, Linux. thundergopher commit 3eb6478, measured 2026-12-19, real Proton Bridge account.
-    </p>
-    <ul class="bench__caveats">
-      <li>The numbers pre-date the newest features (title bar, compose and draft changes) and have not been re-measured.</li>
-      <li>About 26 MB PSS of every native number on this laptop is NVIDIA EGL libraries that do not render; Intel/AMD-only machines never load them.</li>
-      <li>Memory grows after opening messages (fallback fonts and text caches). A fix reduced it, but it stays above the first-inbox figure. That is why three rows are shown, not only the best one.</li>
-      <li>No other email client was measured.</li>
-    </ul>
-    <p><a href={SRC}>source: docs/native-memory.md</a></p>
+    <details class="bench__details">
+      <summary>how this was measured</summary>
+      <ul>
+        <li>
+          One laptop for everything: Intel graphics plus an NVIDIA GPU, Linux.
+        </li>
+        <li>
+          The first two groups: KDE on Wayland, 19 December 2026, just before v0.1.0. One Proton Bridge account. Medians of
+          2 to 3 runs. Not measured again since.
+        </li>
+        <li>
+          PSS counts a program's own memory plus its share of what it shares with others. For the Wails version it is the sum
+          of its 8 processes.
+        </li>
+        <li>
+          PSS leaves out graphics buffers. The native app had about 40 MB of them with the inbox open; they were not
+          measured for the Wails version.
+        </li>
+        <li>
+          About 26 MB of each native number is NVIDIA libraries that are loaded but do not draw. A laptop with only Intel or
+          AMD graphics never loads them.
+        </li>
+        <li>
+          The v0.2 group: 22 December 2026, demo mail, a second KWin without a screen, medians of three runs. It counts
+          memory only the app has, plus its window and graphics buffers.
+        </li>
+        <li>No other email client was measured.</li>
+      </ul>
+      <p>
+        Sources:{' '}
+        {MEMORY_SOURCES.map((s, i) => <>{i > 0 && ', '}<a href={s.href} rel="noopener">{s.label}</a></>)}
+      </p>
+    </details>
   </div>
 </Panel>
 
 <style>
-  .bench__table {
-    display: block;
-    width: 100%;
-    border-collapse: collapse;
-  }
-  .bench__table tbody {
+  .bench {
     display: grid;
     gap: var(--space-4);
+    padding-top: var(--space-2);
+  }
+  .bench__group + .bench__group,
+  .bench__details {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+  .bench__title {
+    font-size: 1em;
+  }
+  .bench__cond {
+    margin-top: var(--space-1);
+    color: var(--label-ink);
+    font-size: var(--fs-sm);
+  }
+  .bench__rows {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
   }
   .bench__row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'name val'
-      'bar bar';
-    gap: var(--space-2) var(--space-3);
-    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    align-items: center;
+  }
+  @media (min-width: 560px) {
+    .bench__row {
+      grid-template-columns: 13.5em minmax(0, 1fr);
+    }
   }
   .bench__name {
-    grid-area: name;
-    display: block;
-    text-align: left;
-    font-weight: 500;
     color: var(--text-1);
-  }
-  .bench__title {
-    display: block;
-    color: var(--text-1);
-    font-weight: 500;
+    font-weight: 400;
   }
   .bench__ctx {
     display: block;
-    color: var(--label-ink);
+    color: var(--text-3);
     font-size: var(--fs-sm);
     font-weight: 300;
   }
-  .bench__barcell {
-    grid-area: bar;
-    display: block;
-    padding: 0;
-  }
-  .bench__track {
-    display: block;
-    height: 0.9em;
-    background: var(--hover);
+  /* zero is the left line; the last 5em are kept free for the longest value */
+  .bench__plot {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+    border-left: 1px solid var(--text-4);
   }
   .bench__fill {
-    display: block;
-    height: 100%;
-    width: var(--w);
+    flex: none;
+    width: calc((100% - 5em) * var(--v));
+    height: 1.4em;
     background: var(--text-4);
   }
   .bench__fill--own {
     background: var(--accent);
   }
   .bench__val {
-    grid-area: val;
-    display: block;
-    text-align: right;
-    color: var(--text-1);
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .bench__num {
-    font-weight: 500;
-  }
-  .bench__range {
-    display: block;
-    color: var(--text-3);
-    font-size: var(--fs-sm);
-  }
-  .bench__method {
-    margin-top: var(--space-4);
-    padding-top: var(--space-3);
-    border-top: var(--border-thickness) solid var(--border);
-    color: var(--text-3);
+  .bench__note {
+    margin-top: var(--space-3);
+    color: var(--text-2);
     font-size: var(--fs-sm);
     line-height: var(--lh-prose);
   }
-  .bench__method > * + * {
+  .bench__details {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-prose);
+  }
+  .bench__details ul {
     margin-top: var(--space-2);
-  }
-  .bench__caveats {
     padding-left: 1.2em;
-    list-style: disc;
   }
-  .bench__caveats li + li {
-    margin-top: var(--space-1);
+  .bench__details li + li,
+  .bench__details p {
+    margin-top: var(--space-2);
   }
 </style>

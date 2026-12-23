@@ -33,7 +33,6 @@ const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(
                     setup help<span class="sr-only"> for {r.name}</span>
                   </a>
                 )}
-                {r.detail && <span class="prov-detail">{r.detail}</span>}
               </th>
               <td>{r.imap}</td>
               <td>{r.smtp}</td>
@@ -50,15 +49,13 @@ const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(
 </Panel>
 
 <ul class="prov-notes">
+  {rows.map((r) => r.detail && <li><strong>{r.name}:</strong> {r.detail}</li>)}
   <li>Presets only fill in hosts and ports. There is no autodiscovery.</li>
   <li>
-    Certificates are verified for every non-loopback host. Verification is relaxed only for loopback
-    addresses, because Bridge's certificate is self-signed. Plaintext is refused for non-loopback hosts.
+    Certificates are always checked, except for addresses on your own computer, because Bridge signs its own.
+    Unencrypted connections to any other host are refused.
   </li>
-  <li>
-    There is no plaintext password fallback: passwords live only in the OS keyring, and without one,
-    adding an account fails.
-  </li>
+  <li>Passwords live only in the OS keyring. Without one, adding an account fails.</li>
 </ul>
 
 <style>
@@ -96,13 +93,7 @@ const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(
     display: inline-block;
     margin-top: var(--space-1);
     min-height: 24px;
-  }
-  .prov-detail {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--text-2);
-    font-weight: 300;
-    line-height: var(--lh-prose);
+    white-space: nowrap;
   }
   .prov-table td:last-child {
     white-space: nowrap;
@@ -112,9 +103,10 @@ const swatch = { tested: 'var(--accent)', preset: 'var(--text-4)', custom: 'var(
   }
   .prov-notes {
     max-width: var(--measure);
-    margin: var(--space-4) 0 0;
+    margin: 0;
     padding-left: 1.2em;
     color: var(--text-2);
+    font-size: var(--fs-small);
     line-height: var(--lh-prose);
   }
   .prov-notes li + li {

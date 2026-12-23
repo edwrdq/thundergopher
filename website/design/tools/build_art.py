@@ -14,6 +14,7 @@ Outputs:
     website/src/components/shell/wordmark-path.ts    (path data of the default
                                                       wordmark for inline use)
 """
+import re
 from pathlib import Path
 
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -233,12 +234,20 @@ def labeled_panel(x, y, w, h, label, color, label_color, t=3, size=22,
     return "\n".join(out)
 
 
+def site_version():
+    """The version in src/data/site.ts, so the card cannot fall behind."""
+    m = re.search(r"version: '(v[\d.]+)'", (WEB / "src" / "data" / "site.ts").read_text())
+    if not m:
+        raise SystemExit("build_art.py: no version in src/data/site.ts")
+    return m[1]
+
+
 def og():
     W, H = 1200, 630
     o = [f'<path fill="{G["bg3"]}" d="{rect(0, 0, W, H)}"/>']
     # main panel
     px, py, pw, ph = 48, 52, 1104, 470
-    o.append(labeled_panel(px, py, pw, ph, "v0.1.0 · MIT", G["borderh"],
+    o.append(labeled_panel(px, py, pw, ph, f"{site_version()} · MIT", G["borderh"],
                            G["borderh"], bg=G["bg4"]))
     # default wordmark (C), scaled, bolt in the accent colour
     ww, wh, word, bd = wordmark_c_parts()

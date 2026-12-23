@@ -1,7 +1,7 @@
 ---
 /**
- * SetupSteps (#setup): the seven first-run wizard steps, README "First run".
- * Ordered list of labeled panels 01..07.
+ * SetupSteps (#setup): the eight first-run wizard steps, README "First run".
+ * Ordered list of labeled panels 01..08.
  */
 import Panel from '../shell/Panel.astro';
 
@@ -11,6 +11,7 @@ const steps = [
   { name: 'Account', line: 'Your address and an app password, masked. Never your normal password.' },
   { name: 'Connection test', line: 'Signs in to IMAP and SMTP. It never sends mail.' },
   { name: 'Theme', line: 'The highlighted theme previews live. Enter keeps it, Esc restores the old one.' },
+  { name: 'Reading', line: 'Open HTML mail in the HTML view, and load pictures from the internet. Both off by default.' },
   { name: 'MCP', line: 'Off by default. Optional.' },
   { name: 'Save', line: 'The password goes to the OS keyring. With no keyring, nothing is saved.' },
 ];
@@ -32,6 +33,12 @@ const steps = [
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+  /* eight steps: two full rows of four */
+  @media (min-width: 720px) {
+    .steps-list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
   .steps-name {
     color: var(--text-1);

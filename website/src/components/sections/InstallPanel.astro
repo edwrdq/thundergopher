@@ -45,6 +45,9 @@ const tabs = [
               <pre tabindex="0"><code><span aria-hidden="true">$ </span>{install.aurCommand}</code></pre>
               <CopyButton />
             </div>
+            <p class="install-note">
+              Or any other AUR helper. It builds the release from source and includes the optional MCP server.
+            </p>
           </>
         ) : (
           <p>Coming soon: an AUR package is planned.</p>
@@ -59,22 +62,29 @@ const tabs = [
         <CopyButton />
       </div>
       <p class="install-note">
-        It downloads the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to
+        It downloads the prebuilt x86_64 binary from the latest release, checks its sha256 and installs to{' '}
         <code>~/.local</code>; no Go or compiler needed. If there is no release for your machine, the binary
         will not run there, or the checksum is off, it builds from source instead (a minute or two; it needs Go,
         gcc and the headers, and on Arch it offers to install them with pacman). The binary is built on Arch,
         so older distributions may not run it.
       </p>
       <p class="install-note">
-        <strong>macOS is untested:</strong> nobody has run this on a Mac. It uses a prebuilt Mac binary if the
-        release has one, otherwise it builds from source and needs Go, git and the Xcode command line tools.
-        On macOS the <code>b</code> key and links use <code>open</code> (v0.1.2 or newer); that has compiled in CI but nobody has tried it on a Mac.
+        <strong>macOS 12 or newer is experimental:</strong> the maintainer has no Mac, so only automatic checks cover the
+        install and no person has tried it. The app goes to <code>~/Applications/thundergopher.app</code>, where Spotlight
+        and Launchpad find it, with a link at <code>~/.local/bin/thundergopher</code>. If an older install does not show
+        up there, run the same line again; your accounts and settings stay. With no prebuilt Mac binary it builds from
+        source and needs Go, git and the Xcode command line tools.
       </p>
       <p class="install-note">
-        The checksum catches a bad download, not a tampered release. Read
+        If you download the Mac archive in a browser instead, drag the app to Applications. It is not notarized by Apple,
+        so macOS blocks it until you allow it in System Settings, Privacy &amp; Security. The <code>b</code> key and links
+        use <code>open</code> on a Mac; nobody has tried that yet.
+      </p>
+      <p class="install-note">
+        The checksum catches a bad download, not a tampered release. Read{' '}
         <a href="https://github.com/edwrdq/thundergopher/blob/main/install.sh" rel="noopener">the script</a> first
-        if you do not want to pipe it into a shell. To force a source build put
-        <code>THUNDERGOPHER_FROM_SOURCE=1</code> before <code>bash</code>. To remove it, add
+        if you do not want to pipe it into a shell. To force a source build put{' '}
+        <code>THUNDERGOPHER_FROM_SOURCE=1</code> before <code>bash</code>. To remove it, add{' '}
         <code>-s -- uninstall</code> after <code>bash</code>, or run <code>./install.sh uninstall</code> in a checkout.
       </p>
     </div>
@@ -86,11 +96,11 @@ const tabs = [
         <CopyButton />
       </div>
       <p class="install-note">
-        <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to
+        <strong>Untested:</strong> nobody has run the app or this script on Windows. It installs to{' '}
         <code>%LOCALAPPDATA%\Programs\thundergopher</code>, adds that folder to your user PATH and makes a Start
         menu shortcut. No admin rights needed. With no release it builds from source if you have Go and git.
-        The <code>b</code> key and links use <code>rundll32</code> (v0.1.2 or newer), also untested. To remove it, set
-        <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read
+        The <code>b</code> key and links use <code>rundll32</code> (v0.1.2 or newer), also untested. To remove it, set{' '}
+        <code>$env:THUNDERGOPHER_UNINSTALL='1'</code> before the same command. Read{' '}
         <a href="https://github.com/edwrdq/thundergopher/blob/main/install.ps1" rel="noopener">the script</a> first
         if you like.
       </p>
@@ -116,10 +126,10 @@ const tabs = [
     <div class="install-demo">
       <h3 class="install-h">Try it without an account</h3>
       <div class="install-code">
-        <pre tabindex="0"><code><span aria-hidden="true">$ </span>./thundergopher -demo</code></pre>
+        <pre tabindex="0"><code><span aria-hidden="true">$ </span>thundergopher -demo</code></pre>
         <CopyButton />
       </div>
-      <p class="install-note">Fake accounts and mail. Sending only records the message in memory.</p>
+      <p class="install-note">Fake accounts and mail. Sending only records the message in memory. If you built it by hand, run <code class="install-nowrap">./thundergopher -demo</code> in that folder.</p>
     </div>
   </div>
 </Panel>
@@ -155,12 +165,12 @@ const tabs = [
   }
   .install-code {
     display: flex;
-    flex-direction: column;
     align-items: flex-start;
     gap: var(--space-2);
   }
   .install-code pre {
-    align-self: stretch;
+    flex: 1;
+    min-width: 0;
     margin: 0;
     padding: var(--panel-pad);
     background: var(--hover);
@@ -172,12 +182,20 @@ const tabs = [
   .install-code pre code {
     font-weight: 400;
   }
+  @media (max-width: 559.98px) {
+    .install-code pre {
+      font-size: var(--fs-small);
+    }
+  }
   .install-code pre [aria-hidden='true'] {
     color: var(--label-ink);
     user-select: none;
   }
   .install-note code {
     overflow-wrap: anywhere;
+  }
+  .install-note .install-nowrap {
+    white-space: nowrap;
   }
 </style>
 

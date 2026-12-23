@@ -1,56 +1,89 @@
 ---
-/** LimitsList (limits-): README "Known limits" and the roadmap. */
+/** LimitsList (limits-): README "Known limits", docs/html-view.md and docs/cpu-renderer.md, and the roadmap. */
 import Panel from '../shell/Panel.astro';
 
 const limits = [
-  ['HTML mail', 'The reader shows plain text; b opens a sanitised page in your browser.'],
-  ['Compose attachments', 'None yet. Attachments can be saved from the reader.'],
+  ['HTML view', 'One font, no text selection, and pictures attached to a mail (cid:) show only their alt text. Some layouts look plainer than in a browser.'],
+  ['Pictures from the internet', 'Loading them tells the sender. Not every tracking pixel can be recognised.'],
+  ['Attachments', 'You can save them from the reader, but not add them to a message you write.'],
   ['OAuth', 'None, so no Outlook.com or Microsoft 365.'],
-  ['Windows and macOS', 'Untested. Only Linux is documented.'],
-  ['X11 input method', 'No XIM, so CJK input there is likely unusable.'],
-  ['Memory', 'Not re-measured since the latest features; the numbers above are indicative only.'],
-  ['Drafts and Sent copies', 'Tested only against in-memory servers, plus one Proton Bridge account by hand. Other providers are untested.'],
-  ['Providers', 'The Gmail, iCloud, Fastmail and Yahoo presets are untested.'],
-  ['MCP', 'Only one MCP client (opencode) has been tested with it.'],
-  ['Window behaviour', 'A few things (closing the window, clipboard with other apps, some layouts) need a person in a real window to check.'],
+  ['Windows and macOS', 'No person has tried them. The macOS install is only checked automatically.'],
+  ['Providers', 'Only Proton Bridge was tried on a real account. The Gmail, iCloud, Fastmail and Yahoo presets are untested.'],
+  ['Drafts and sent copies', 'Saving and filing them was only tested against in-memory servers, not real providers.'],
+  ['X11 input methods', 'No XIM, so typing Chinese, Japanese or Korean there probably does not work.'],
+  ['CPU renderer', 'Linux only. Measured in a virtual display; not checked on a real screen yet.'],
+  ['Memory', 'With a real account, measured only before v0.1.0. v0.2 was measured with demo mail.'],
+  ['MCP', 'Tested with one client only, opencode.'],
+  ['Window behaviour', 'Closing with an open draft, the clipboard with other apps and some layouts still need a person to check them.'],
 ];
+// README "roadmap", same order. No dates.
 const roadmap = [
-  ['In-app HTML rendering', 'planned'],
-  ['AUR package', 'planned'],
+  ['Attachments when composing', 'Planned.'],
+  ['OAuth', 'Planned, for Outlook and Microsoft 365.'],
+  ['Windows and macOS', 'Planned. Today both are experimental.'],
+  ['Packaging', 'The AUR package is out. Others are planned.'],
 ];
 ---
 
-<div class="grid limits" style="--min:300px">
-  <Panel label="limits" labelAs="h3" id="limits-panel">
-    <ul class="limits__list">
-      {limits.map(([n, t]) => <li><strong>{n}.</strong> {t}</li>)}
+<div class="limits">
+  <Panel label="limits" labelAs="h3" id="limits-panel" still>
+    <ul class="limits__list limits__list--cols" role="list">
+      {limits.map(([n, t]) => <li><strong>{n}</strong><span>{t}</span></li>)}
     </ul>
   </Panel>
-  <Panel label="roadmap" labelAs="h3" id="roadmap-panel">
-    <ul class="limits__list">
-      {roadmap.map(([n, t]) => <li><strong>{n}:</strong> {t}</li>)}
-    </ul>
+  <Panel label="roadmap, roughly in this order" labelAs="h3" id="roadmap-panel" still>
+    <ol class="limits__list limits__list--row" role="list">
+      {roadmap.map(([n, t]) => <li><strong>{n}</strong><span>{t}</span></li>)}
+    </ol>
   </Panel>
 </div>
 
 <style>
   .limits {
-    align-items: start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space-4) + 0.5em);
   }
   .limits__list {
-    list-style: none;
-    padding: 0;
-    color: var(--text-2);
+    display: grid;
+    align-content: start;
+    column-gap: var(--space-4);
     line-height: var(--lh-prose);
   }
   .limits__list li {
-    padding-block: var(--row-pad);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--border);
+    color: var(--text-2);
+    font-size: var(--fs-small);
   }
-  .limits__list li + li {
-    border-top: var(--border-thickness) solid var(--border);
+  .limits__list li:first-child {
+    border-top: 0;
   }
   .limits__list strong {
+    display: block;
     color: var(--text-1);
+    font-size: var(--fs-body);
     font-weight: 500;
+  }
+  @media (min-width: 720px) {
+    .limits__list--cols {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .limits__list--cols li:nth-child(2) {
+      border-top: 0;
+    }
+  }
+  @media (min-width: 960px) {
+    /* twelve limits in three columns, the four roadmap items in one row */
+    .limits__list--cols {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .limits__list--row {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .limits__list--cols li:nth-child(3),
+    .limits__list--row li {
+      border-top: 0;
+    }
   }
 </style>
