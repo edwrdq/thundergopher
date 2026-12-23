@@ -461,7 +461,8 @@ Reference screenshots are third-party; never copy, trace or embed them.
 - Look at `/` and `/setup` at 1440, 768, 390 and 360px in gruvbox dark and
   light, and with JavaScript off. No sideways scroll, no touching panels.
 - Try: theme switch, `j` `k` `t` `?`, every tab list, the copy buttons, the
-  phone menu. No console errors, no requests to other hosts.
+  phone menu. No console errors, no requests to other hosts (on the live site only
+  Cloudflare Web Analytics, which Cloudflare adds; the footer says so).
 - A space before `<a>`, `<code>` or `<Keycap>` at the start of a new line is
   lost in the build; write `{' '}`.
 - `SITE.version` feeds `og.png` through build_art.py. After changing it run
